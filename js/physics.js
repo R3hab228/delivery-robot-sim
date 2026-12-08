@@ -937,6 +937,15 @@ window.MedBot = window.MedBot || {};
           tripped: false,
           smsSent: false
         },
+        hx711: {
+          vialsLoaded: true,
+          tareG: 64.0,
+          netG: 186.0,
+          rawAdc: 79701,
+          boxImpactG: 1.0,
+          peakBoxG: 1.0,
+          handoverTimer: 0
+        },
         imu: {
           axG: 0, ayG: 0, azG: 1.0,
           gzDps: 0,
@@ -1111,9 +1120,18 @@ window.MedBot = window.MedBot || {};
           cfg.lidTargetOpen = true;
           emitLog('[HRI:FACE_ID] Особистість підтверджено: Медсестра Анна (cos=0.89) → Відкриваю термобокс!');
         }
+      } else if (dNurse < 1.15 && sim.hri.faceVerified && sim.lidOpen > 0.75 && sim.sensors && sim.sensors.hx711 && sim.sensors.hx711.vialsLoaded) {
+        // Nurse Anna removes the 6 vaccine vials after 2.4 s -> HX711 detects -186 g drop and confirms handover!
+        sim.sensors.hx711.handoverTimer += dt;
+        if (sim.sensors.hx711.handoverTimer > 2.4) {
+          sim.sensors.hx711.vialsLoaded = false;
+          sim.sensors.hx711.handoverTimer = 0;
+          emitLog('[HX711:DELIVERED] Тензодатчик зафиксировал выдачу 6 ампул (-186 г → 0.0 г)! Доставка подтверждена.');
+        }
       } else if (dNurse > 1.45) {
         sim.hri.faceScanPct = 0;
         sim.hri.faceVerified = false;
+        if (sim.sensors && sim.sensors.hx711) sim.sensors.hx711.handoverTimer = 0;
       }
     }
 
@@ -2230,6 +2248,22 @@ window.MedBot = window.MedBot || {};
       if (sim.impactEventG > 2.2) {
         emitLog(`[MPU-6050:SHOCK] Удар при спрыгивании со ступеньки: ${sim.impactEventG.toFixed(2)} G!`);
       }
+
+      // 11d. HX711 5 kg Straight-Bar Load Cell + 4× Silicone M4 Anti-Vibration Mounts (2.6× shock attenuation on glass vials!)
+      const hx = sim.sensors.hx711;
+      if (hx) {
+        const trayG = 64.0;
+        const vialsG = hx.vialsLoaded ? 186.0 : 0.0; // 6× 31g medical glass vials = 186.0 g
+        // 4× elastomeric silicone bobbins attenuate vertical chassis drop shocks |aZ - 1G| by 62% (2.6× softer for glass ampoules!)
+        const dampedDeltaG = (imu.azG - 1.0) * 0.38;
+        const dampedAz = 1.0 + dampedDeltaG;
+        hx.boxImpactG += (dampedAz - hx.boxImpactG) * Math.min(1, dt * 14.0);
+        if (Math.abs(hx.boxImpactG) > hx.peakBoxG) hx.peakBoxG = Math.abs(hx.boxImpactG);
+        const adcNoiseG = Math.sin(sim.simTime * 19.7) * 0.18 + Math.cos(sim.simTime * 43.1) * 0.12;
+        const grossDynamicG = (trayG + vialsG) * Math.max(0.1, hx.boxImpactG);
+        hx.netG = hw.mainPower ? Math.max(-65, grossDynamicG - hx.tareG + adcNoiseG) : 0.0;
+        hx.rawAdc = hw.mainPower ? Math.round(hx.netG * 428.5) : 0;
+      }
     }
 
     // Status banner
@@ -2631,6 +2665,22 @@ window.MedBot = window.MedBot || {};
         if (!im || !h) return 'aZ=1.00G • Gz=0.0°/с';
         return `aZ=${im.azG.toFixed(2)}G (пик ${im.peakImpactG.toFixed(1)}G) • Gz=${im.gzDps.toFixed(1)}°/с • Тики L/R: ${h.encTicksL}/${h.encTicksR}`;
       }
+    },
+    loadCell: {
+      title: 'Тензодатчик веса HX711 (5 кг) + 4× Силиконовые виброопоры M4',
+      specs: 'Балка Al 80×12.7×12.7 мм + АЦП HX711 24-бит + 4× Ø16 мм виброопоры • ~160 грн',
+      desc: 'Балка тензодатчика под ложементом взвешивает ампулы до 0.2 г и физически подтверждает, что медсестра забрала вакцины (падение на -186 г). Четыре силиконовые виброопоры M4 между декой и термобоксом гасят ударные перегрузки на ступеньках в 2.6×, защищая стекло ампул.',
+      live: () => {
+        const hx = sim.sensors && sim.sensors.hx711;
+        const im = sim.sensors && sim.sensors.imu;
+        if (!hx) return '186.0 г (6 ампул) • 1.00G';
+        const st = hx.vialsLoaded ? '6 АМПУЛ В БОКСЕ' : 'БОКС ПУСТ (ВЫДАНО)';
+        return `Вес: ${hx.netG.toFixed(1)} г (${st}) • Удар бокса: ${hx.peakBoxG.toFixed(2)}G vs Шасси ${(im ? im.peakImpactG : 1.0).toFixed(2)}G`;
+      },
+      actions: [
+        { id: 'toggleVials', label: () => (sim.sensors && sim.sensors.hx711 && sim.sensors.hx711.vialsLoaded) ? 'Забрать 6 ампул (-186 г)' : 'Загрузить 6 ампул (+186 г)' },
+        { id: 'tareHx711', label: 'Обнулить тару (Tare)' }
+      ]
     }
   };
 

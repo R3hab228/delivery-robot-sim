@@ -168,6 +168,23 @@
       hw.cliffBrakeOn = !hw.cliffBrakeOn;
       A.playSwitchToggle(hw.cliffBrakeOn);
       appendLog(`[CLIFF:TCRT5000] Авто-тормоз при обрыве под бампером: ${hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'}.`);
+    } else if (actId === 'toggleVials') {
+      const hx = P.sim.sensors && P.sim.sensors.hx711;
+      if (hx) {
+        hx.vialsLoaded = !hx.vialsLoaded;
+        A.playClick(hx.vialsLoaded ? 660 : 480);
+        if (!P.cfg.lidTargetOpen) setLidOpen(true);
+        appendLog(hx.vialsLoaded
+          ? '[HX711:LOAD] В ложемент загружены 6 ампул вакцины (+186.0 г) — готов к доставке.'
+          : '[HX711:EMPTY] 6 ампул извлечены (-186.0 г → 0.0 г) — подтверждена выдача груза!');
+      }
+    } else if (actId === 'tareHx711') {
+      const hx = P.sim.sensors && P.sim.sensors.hx711;
+      if (hx) {
+        hx.tareG = 64.0 + (hx.vialsLoaded ? 186.0 : 0.0);
+        A.playBootBeep();
+        appendLog(`[HX711:TARE] Тара обнулена (ноль = ${hx.tareG.toFixed(1)} г, ADC 24-bit сброшен).`);
+      }
     }
     refreshInspector(true);
     const schMod = document.getElementById('schematicModal');
@@ -864,6 +881,13 @@
         sAeroVal.textContent = `${wStr} · Роса +${dMargin}°C`;
         sAeroVal.style.color = sim.env.windMs > 6.5 ? '#f59e0b' : '#38bdf8';
       }
+
+      const sWeightVal = document.getElementById('sWeightVal');
+      const hx = sim.sensors.hx711;
+      if (sWeightVal && hx) {
+        sWeightVal.textContent = `${hx.netG.toFixed(1)} г (${hx.vialsLoaded ? '6 ампул' : 'пуст'}) · ${hx.boxImpactG.toFixed(2)}G`;
+        sWeightVal.style.color = hx.vialsLoaded ? '#22c55e' : '#f59e0b';
+      }
     }
 
     // Sync Live Interactive SVG Electrical Schematic when open!
@@ -1090,6 +1114,10 @@
     } else if (pid === 'breatherValve') {
       R.setView({ camMode: 'orbit', yaw: P.sim.yaw - 1.55, pitch: 0.06, dist: 0.84, resetPan: true });
       syncCamButtons('orbit');
+    } else if (pid === 'loadCell') {
+      if (!P.cfg.lidTargetOpen) setLidOpen(true);
+      R.setView({ camMode: 'box', yaw: 0.65, pitch: 0.62, dist: 0.56, panX: 0.0, panY: 0.0, panZ: -0.06 });
+      syncCamButtons('box');
     }
     vs.selectedPartId = pid;
     refreshInspector();

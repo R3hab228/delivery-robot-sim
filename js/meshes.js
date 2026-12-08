@@ -354,6 +354,156 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Multi-polygon extruded laser-cut CNC sheet-metal plate with REAL PHYSICAL THROUGH-SLOTS (light & internals visible through slots!)
+  function buildMultiPolyPlate(gl, polys, thick) {
+    const hz = (thick || 0.0028) * 0.5;
+    const p = [], n = [], u = [], idx = [];
+    for (let pi = 0; pi < polys.length; pi++) {
+      const pts = polys[pi];
+      let cx = 0, cy = 0;
+      for (let i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; }
+      cx /= pts.length; cy /= pts.length;
+      const topC = p.length / 3;
+      p.push(cx, cy, hz); n.push(0, 0, 1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+      for (let i = 0; i < pts.length; i++) {
+        p.push(pts[i][0], pts[i][1], hz); n.push(0, 0, 1);
+        u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+      }
+      for (let i = 0; i < pts.length; i++) idx.push(topC, topC + 1 + i, topC + 1 + ((i + 1) % pts.length));
+
+      const botC = p.length / 3;
+      p.push(cx, cy, -hz); n.push(0, 0, -1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+      for (let i = 0; i < pts.length; i++) {
+        p.push(pts[i][0], pts[i][1], -hz); n.push(0, 0, -1);
+        u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+      }
+      for (let i = 0; i < pts.length; i++) idx.push(botC, botC + 1 + ((i + 1) % pts.length), botC + 1 + i);
+
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        const nx = dy / l, ny = -dx / l, bs = p.length / 3;
+        p.push(a[0], a[1], -hz, b[0], b[1], -hz, b[0], b[1], hz, a[0], a[1], hz);
+        for (let t = 0; t < 4; t++) n.push(nx, ny, 0);
+        u.push(0, 0, 1, 0, 1, 1, 0, 1);
+        idx.push(bs, bs + 1, bs + 2, bs, bs + 2, bs + 3);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Exact Laser-Cut 2.8 mm Steel Rear Fan Wall Tile (44×44 mm in YZ plane) with TRUE 32-Segment Circular Ø38 mm Through-Hole!
+  function buildFanWallHole(gl, halfY, halfZ, rHole, thick) {
+    const hx = (thick || 0.0028) * 0.5;
+    const segs = 32;
+    const p = [], n = [], u = [], idx = [];
+    const ringIn = [], ringOut = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const tY = Math.abs(ca) > 1e-6 ? halfY / Math.abs(ca) : 1e9;
+      const tZ = Math.abs(sa) > 1e-6 ? halfZ / Math.abs(sa) : 1e9;
+      const sc = Math.min(tY, tZ);
+      ringIn.push([ca * rHole, sa * rHole]);
+      ringOut.push([ca * sc, sa * sc]);
+    }
+    // Outer (-X) and Inner (+X) faces
+    for (const dirX of [-1, 1]) {
+      const xF = dirX * hx;
+      const bs = p.length / 3;
+      for (let i = 0; i <= segs; i++) {
+        const iy = ringIn[i][0], iz = ringIn[i][1];
+        const oy = ringOut[i][0], oz = ringOut[i][1];
+        p.push(xF, iy, iz, xF, oy, oz);
+        n.push(dirX, 0, 0, dirX, 0, 0);
+        u.push(iy / (halfY * 2) + 0.5, iz / (halfZ * 2) + 0.5, oy / (halfY * 2) + 0.5, oz / (halfZ * 2) + 0.5);
+      }
+      for (let i = 0; i < segs; i++) {
+        const k = bs + i * 2;
+        if (dirX < 0) idx.push(k, k + 1, k + 3, k, k + 3, k + 2);
+        else idx.push(k, k + 3, k + 1, k, k + 2, k + 3);
+      }
+    }
+    // Smooth cylindrical inner bore cut-wall (normals pointing radially inward toward fan center!)
+    const bsB = p.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const iy = ringIn[i][0], iz = ringIn[i][1];
+      p.push(-hx, iy, iz, hx, iy, iz);
+      n.push(0, -ca, -sa, 0, -ca, -sa);
+      u.push(i / segs, 0, i / segs, 1);
+    }
+    for (let i = 0; i < segs; i++) {
+      const k = bsB + i * 2;
+      idx.push(k, k + 2, k + 3, k, k + 3, k + 1);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Smooth Real-Life 40×40 mm Welded Chrome Wire Fan Finger Guard (3 smooth 32-seg torus rings + 4 radial struts + 4 M3 mounting eyelets!)
+  function buildFanGuard40Mesh(gl) {
+    const p = [], n = [], u = [], idx = [];
+    function addTorusYZ(xOff, cy, cz, R, rWire, segU, segV) {
+      const bs = p.length / 3;
+      for (let i = 0; i <= segU; i++) {
+        const th = (i / segU) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+        for (let j = 0; j <= segV; j++) {
+          const ph = (j / segV) * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph);
+          const rr = R + rWire * cp;
+          p.push(xOff + rWire * sp, cy + rr * ct, cz + rr * st);
+          n.push(sp, cp * ct, cp * st);
+          u.push(i / segU, j / segV);
+        }
+      }
+      const stride = segV + 1;
+      for (let i = 0; i < segU; i++) {
+        for (let j = 0; j < segV; j++) {
+          const a = bs + i * stride + j;
+          const b = bs + (i + 1) * stride + j;
+          idx.push(a, b, b + 1, a, b + 1, a + 1);
+        }
+      }
+    }
+    function addWireSeg(pA, pB, rWire, segV) {
+      let dx = pB[0] - pA[0], dy = pB[1] - pA[1], dz = pB[2] - pA[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      dx /= len; dy /= len; dz /= len;
+      let rx = 1, ry = 0, rz = 0;
+      if (Math.abs(dx) > 0.9) { rx = 0; ry = 1; rz = 0; }
+      let bx = dy * rz - dz * ry, by = dz * rx - dx * rz, bz = dx * ry - dy * rx;
+      const bl = Math.hypot(bx, by, bz) || 1;
+      bx /= bl; by /= bl; bz /= bl;
+      const ux = by * dz - bz * dy, uy = bz * dx - bx * dz, uz = bx * dy - by * dx;
+      const bs = p.length / 3;
+      for (let e = 0; e < 2; e++) {
+        const pt = e === 0 ? pA : pB;
+        for (let j = 0; j <= segV; j++) {
+          const ph = (j / segV) * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph);
+          const nx = bx * cp + ux * sp, ny = by * cp + uy * sp, nz = bz * cp + uz * sp;
+          p.push(pt[0] + nx * rWire, pt[1] + ny * rWire, pt[2] + nz * rWire);
+          n.push(nx, ny, nz);
+          u.push(e, j / segV);
+        }
+      }
+      const stride = segV + 1;
+      for (let j = 0; j < segV; j++) {
+        idx.push(bs + j, bs + stride + j, bs + stride + j + 1, bs + j, bs + stride + j + 1, bs + j + 1);
+      }
+    }
+    // 3 smooth concentric chrome rings sitting 2.2 mm proud of the fan face (-X)
+    addTorusYZ(-0.0022, 0, 0, 0.0070, 0.00068, 28, 7);
+    addTorusYZ(-0.0022, 0, 0, 0.0126, 0.00068, 32, 7);
+    addTorusYZ(-0.0022, 0, 0, 0.0178, 0.00072, 36, 7);
+    // 4 welded diagonal chrome wire ribs + 4 circular M3 corner screw eyelet loops (32×32 mm exact 4010 bolt spacing!)
+    for (const [sy, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+      const k = 0.7071;
+      addWireSeg([-0.0014, sy * 0.0070 * k, sz * 0.0070 * k], [-0.0014, sy * 0.0178 * k, sz * 0.0178 * k], 0.00072, 7);
+      addWireSeg([-0.0014, sy * 0.0178 * k, sz * 0.0178 * k], [-0.0003, sy * 0.0160, sz * 0.0160], 0.00072, 7);
+      addTorusYZ(-0.0003, sy * 0.0160, sz * 0.0160, 0.0028, 0.00065, 16, 6);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildExtrusion2020(gl) {
     const c = 0.45, o = 0.50, sw = 0.16, sd = 0.30;
     const ring = [
@@ -620,13 +770,55 @@ window.MedBot = window.MedBot || {};
       cone:         buildConeMesh(gl, 14),
       rock:         buildRockMesh(gl),
       grassTuft:    buildGrassTuftMesh(gl),
-      // New Sensor Harnesses: Bay Floor Water Leak Sensor + 2× Front TCRT5000 Cliff Sensors
+      // New Sensor Harnesses: Bay Floor Water Leak Sensor, 2× Front TCRT5000 Cliff Sensors, & HX711 5kg Load Cell!
       wireWaterSens:buildTubeMesh(gl, [[-0.120,-0.024,-0.056],[-0.145,0.015,-0.056],[-0.172,0.064,-0.044]], 0.00072, 6),
       wireCliffL:   buildTubeMesh(gl, [[0.264,0.135,0.060],[0.246,0.138,0.063],[0.246,0.148,0.068]], 0.00072, 6),
       wireCliffR:   buildTubeMesh(gl, [[0.264,-0.135,0.060],[0.246,-0.138,0.063],[0.246,-0.148,0.068]], 0.00072, 6),
-      // Exact 1:1 CNC Laser-Cut Chamfered Octagonal Nose Top Cover Plates (zero overhanging corners!)
-      coverPlateL:  buildFlatPlatePoly(gl, [[0.095,0.013],[0.227,0.013],[0.227,0.125],[0.159,0.193],[0.095,0.193]], 0.0028),
-      coverPlateR:  buildFlatPlatePoly(gl, [[0.095,-0.193],[0.159,-0.193],[0.227,-0.125],[0.227,0.011],[0.095,0.011]], 0.0028)
+      wireHx711:    buildTubeMesh(gl, [[-0.045,0.000,0.118],[0.035,0.065,0.105],[0.064,0.135,0.080],[0.035,0.165,0.066]], 0.00078, 6),
+      // Smooth Real-Life 40×40 mm Welded Chrome Wire Fan Finger Guard + Laser-Cut Circular-Hole Rear Fan Steel Wall Tile!
+      fanGuard40:   buildFanGuard40Mesh(gl),
+      fanWallHole:  buildFanWallHole(gl, 0.022, 0.022, 0.0190, 0.0028),
+      // Exact 1:1 CNC Laser-Cut Chamfered Octagonal Nose Top Cover Plates WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOTS!
+      coverPlateL:  (() => {
+        const sx0 = 0.114, sx1 = 0.188, sy0 = 0.052, sy1 = 0.120;
+        const polys = [
+          // Rear strip (x in [0.095, sx0])
+          [[0.095,0.013],[sx0,0.013],[sx0,0.193],[0.095,0.193]],
+          // Inner strip (y in [0.013, sy0])
+          [[sx0,0.013],[sx1,0.013],[sx1,sy0],[sx0,sy0]],
+          // Outer chamfered strip (y in [sy1, 0.193])
+          [[sx0,sy1],[sx1,sy1],[sx1,0.352-sx1],[0.159,0.193],[sx0,0.193]],
+          // Front chamfered strip (x in [sx1, 0.227])
+          [[sx1,0.013],[0.227,0.013],[0.227,0.125],[sx1,0.352-sx1]]
+        ];
+        // 5 solid 6.0 mm gold ribs separating 6 REAL physical through-cut cooling slots over RPi 5 Active Cooler!
+        const nSlots = 6, span = sx1 - sx0, pitch = span / nSlots, slotW = 0.0066, ribW = pitch - slotW;
+        for (let i = 1; i < nSlots; i++) {
+          const rx0 = sx0 + i * pitch - ribW * 0.5, rx1 = rx0 + ribW;
+          polys.push([[rx0, sy0], [rx1, sy0], [rx1, sy1], [rx0, sy1]]);
+        }
+        return buildMultiPolyPlate(gl, polys, 0.0028);
+      })(),
+      coverPlateR:  (() => {
+        const sx0 = 0.110, sx1 = 0.156, sy0 = -0.156, sy1 = -0.106;
+        const polys = [
+          // Rear strip (x in [0.095, sx0])
+          [[0.095,-0.193],[sx0,-0.193],[sx0,0.011],[0.095,0.011]],
+          // Inner strip (y in [sy1, 0.011] - holds Mast collar!)
+          [[sx0,sy1],[sx1,sy1],[sx1,0.011],[sx0,0.011]],
+          // Outer strip (y in [-0.193, sy0])
+          [[sx0,-0.193],[sx1,-0.193],[sx1,sy0],[sx0,sy0]],
+          // Front chamfered strip (x in [sx1, 0.227])
+          [[sx1,-0.193],[0.159,-0.193],[0.227,-0.125],[0.227,0.011],[sx1,0.011]]
+        ];
+        // 3 solid gold ribs separating 4 REAL physical through-cut slots over Audio/IRF520 bay!
+        const nSlots = 4, span = sx1 - sx0, pitch = span / nSlots, slotW = 0.0062, ribW = pitch - slotW;
+        for (let i = 1; i < nSlots; i++) {
+          const rx0 = sx0 + i * pitch - ribW * 0.5, rx1 = rx0 + ribW;
+          polys.push([[rx0, sy0], [rx1, sy0], [rx1, sy1], [rx0, sy1]]);
+        }
+        return buildMultiPolyPlate(gl, polys, 0.0028);
+      })()
     };
 
     const textures = {
@@ -1385,6 +1577,24 @@ window.MedBot = window.MedBot || {};
         ctx.fillStyle = '#0f172a'; ctx.fillRect(142, 34, 46, 42);
         ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
         ctx.fillText('TCRT5000 CLIFF', w / 2, 110);
+      }, false),
+
+      // Green HX711 24-Bit Load Cell Amplifier Breakout PCB (34×21 mm exact 1:1 silkscreen!)
+      hx711: makeCanvasTex(gl, 256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#0f6c3d'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#86efac'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // SOIC-16 HX711 ADC IC in center
+        ctx.fillStyle = '#11161f'; ctx.fillRect(88, 28, 80, 52);
+        ctx.fillStyle = '#cbd5e1';
+        for (let p = 0; p < 8; p++) {
+          ctx.fillRect(92 + p * 9.5, 22, 5, 7);
+          ctx.fillRect(92 + p * 9.5, 79, 5, 7);
+        }
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('HX711 24-BIT', w / 2, 112);
+        ctx.font = 'bold 14px monospace'; ctx.fillStyle = '#fde047';
+        ctx.textAlign = 'left'; ctx.fillText('E+ E- A-', 12, 24);
+        ctx.textAlign = 'right'; ctx.fillText('DT SCK', w - 12, 24);
       }, false),
 
       // Authentic Center Brushless Hub Sticker for 40x40x10 mm 12V Rear Exhaust Fan
