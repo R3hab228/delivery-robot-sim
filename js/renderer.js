@@ -1619,9 +1619,13 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.wireHeadL, mDeck, [0.08,0.09,0.11,1], 0.10, 0.54, T_AMB+4, 0, null, false, 'headlight');
       queuePart(meshes.wireHeadR, mDeck, [0.08,0.09,0.11,1], 0.10, 0.54, T_AMB+4, 0, null, false, 'headlight');
 
-      // 4) 4× Molded Black Rubber Shock-Absorbing Corner Bumpers + Rear Matte-Black Aluminum Carrying Grab Handle + 12× M4 Deck Bolts!
-      for (const [cxB, cyB] of [[0.324, 0.219],[0.324, -0.219],[-0.294, 0.219],[-0.294, -0.219]]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, cxB, cyB, 0.062, 0.024, 0.024, 0.018), [0.06,0.07,0.08,1], 0.04, 0.86, T_AMB+1, 0, null, true);
+      // 4) 4× Sleek Molded L-Channel EPDM Rubber Edge Corner Guards (smooth rounded corner radius + M3 retaining screws — ZERO clunky cubes!) + Rear Carrying Grab Handle + 12× M4 Deck Bolts!
+      for (const [cxB, cyB, rzB] of [[0.325, 0.220, 0],[0.325, -0.220, -Math.PI/2],[-0.295, -0.220, Math.PI],[-0.295, 0.220, Math.PI/2]]) {
+        const cgM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(cxB, cyB, 0.0615)), M.m4RotZ(rzB));
+        queuePart(meshes.cornerGuard, M.boxAt(cgM, 0, 0, 0, 1, 1, 0.0170), [0.07,0.08,0.10,1], 0.06, 0.82, T_AMB+1, 0, null, true);
+        // 2× Stainless M3 button-head retaining screws securing both slim rubber wings onto the bent gold sheet-metal flanges
+        queuePart(meshes.cyl, M.boxAt(cgM,  0.0036, -0.0165, -0.0012, 0.0044, 0.0044, 0.0012, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+1, 0, null, false);
+        queuePart(meshes.cyl, M.boxAt(cgM, -0.0165,  0.0036, -0.0012, 0.0044, 0.0044, 0.0012, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+1, 0, null, false);
       }
       // Heavy-duty black anodized rear carrying grab handle (mounted cleanly above rear WS2812B brake bar on 2 bolted standoffs!)
       queuePart(meshes.cyl, M.boxAt(mDeck, -0.312, 0, 0.086, 0.011, 0.011, 0.19, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
@@ -2035,14 +2039,43 @@ window.MedBot = window.MedBot || {};
       if (viewState.camMode !== 'fpv') {
         queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.312, 0.048, 0.062, 0.018), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain, true, 'camera');
         queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.352, 0.062, 0.084, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.205, my, 0.350, 0.024, 0.068, 0.031), [0.09,0.10,0.12,1], 0.12, 0.42, T_AMB+10, 0, null, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.217, my, 0.350, 0.004, 0.046, 0.024), [0.84,0.87,0.90,1], 0.65, 0.24, T_AMB+10, 0, null, false, 'camera');
-        queuePart(meshes.cyl, M.boxAt(mMast, 0.220, my, 0.350, 0.022, 0.022, 0.007, 0, Math.PI/2, 0), [0.07,0.08,0.10,1], 0.30, 0.24, T_AMB+10, 0, null, true, 'camera');
-        queuePart(meshes.cyl, M.boxAt(mMast, 0.224, my, 0.350, 0.013, 0.013, 0.004, 0, Math.PI/2, 0), [0.04,0.14,0.28,1], 0.12, 0.04, T_AMB+10, 0.15, null, false, 'camera');
-        queuePart(meshes.flatBox, M.boxAt(mMast, 0.220, my+0.022, 0.350, 0.003, 0.004, 0.004), [0.2,1.0,0.4,1], 0.1, 0.2, T_AMB+10, 0.95, null, false, 'camera');
-        // Aluminum LED headlamp bar + warm glowing emitter lens (clean 1:1 hardware, real headlamp cone rendered by PBR shader in Night/Fog!)
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.204, my, 0.324, 0.010, 0.050, 0.010), C_ALU, 0.88, 0.24, T_AMB+12, 0, null, false, 'camera');
-        queuePart(meshes.flatBox, M.boxAt(mMast, 0.210, my, 0.324, 0.003, 0.044, 0.006), [1.0,0.97,0.86,1], 0.1, 0.2, T_AMB+12, pwrOn ? 0.98 : 0.12, null, false, 'camera');
+        // REAL 1:1 Logitech C270 HD 720p Webcam (72×31×22 mm) + Bolted PETG Mast Adapter + Articulated Tilt Hinge + Multi-Element Coated Lens & RightSound Mic!
+        // 1) Bolted dark-grey PETG mast adapter plate flush against gold mast head (x=0.203) + 2× Stainless M3 mounting bolts & washers
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.2044, my, 0.342, 0.0034, 0.074, 0.020), [1,1,1,1], 0.08, 0.54, T_AMB+4, 0, tex.petg, true, 'camera');
+        for (const dyC of [-0.031, 0.031]) {
+          queuePart(meshes.cyl, M.boxAt(mMast, 0.2063, my + dyC, 0.342, 0.0064, 0.0064, 0.0008, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+3, 0, null, false, 'camera');
+          queuePart(meshes.cyl, M.boxAt(mMast, 0.2075, my + dyC, 0.342, 0.0046, 0.0046, 0.0018, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'camera');
+        }
+        // 2) Articulated black universal folding clamp & tilt hinge barrel underneath C270 body + side Stainless M3 pivot screw
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.210, my, 0.338, 0.012, 0.028, 0.008), [0.08,0.09,0.11,1], 0.14, 0.50, T_AMB+6, 0, null, true, 'camera');
+        queuePart(meshes.cyl,    M.boxAt(mMast, 0.214, my, 0.338, 0.0092, 0.0092, 0.030, Math.PI/2, 0, 0), [0.09,0.10,0.12,1], 0.16, 0.46, T_AMB+6, 0, null, true, 'camera');
+        queuePart(meshes.cyl,    M.boxAt(mMast, 0.214, my + 0.0158, 0.338, 0.0048, 0.0048, 0.0018, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+6, 0, null, false, 'camera');
+        queuePart(meshes.cyl,    M.boxAt(mMast, 0.214, my - 0.0158, 0.338, 0.0048, 0.0048, 0.0018, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+6, 0, null, false, 'camera');
+        // 3) Iconic Rounded Pill-Shaped Matte-Black C270 Body (74×29×20 mm) + Glossy Front Faceplate with Mic Grille & 'logitech HD 720p'!
+        queuePart(meshes.bevBox,  M.boxAt(mMast, 0.215, my, 0.355, 0.020, 0.054, 0.029), [0.08,0.09,0.11,1], 0.16, 0.46, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.cyl,     M.boxAt(mMast, 0.215, my + 0.027, 0.355, 0.020, 0.020, 0.0286), [0.08,0.09,0.11,1], 0.16, 0.46, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.cyl,     M.boxAt(mMast, 0.215, my - 0.027, 0.355, 0.020, 0.020, 0.0286), [0.08,0.09,0.11,1], 0.16, 0.46, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.2252, my, 0.355, 0.0014, 0.058, 0.0252), [1,1,1,1], 0.32, 0.22, T_AMB+10, 0, tex.c270Face, false, 'camera');
+        // 4) True Multi-Element Recessed Optical Lens Barrel + Chrome Accent Ring + Convex Sapphire-Coated Glass Lens + Dark Iris Pupil!
+        queuePart(meshes.c270LensBarrel, M.boxAt(mMast, 0.2275, my, 0.355, 0.0216, 0.0216, 0.0084, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.28, 0.16, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.c270ChromeRing, M.boxAt(mMast, 0.2305, my, 0.355, 0.0188, 0.0188, 0.0028, 0, Math.PI/2, 0), C_ALU, 0.96, 0.12, T_AMB+10, 0, null, false, 'camera');
+        queuePart(meshes.c270GlassDome,  M.boxAt(mMast, 0.2286, my, 0.355, 0.0134, 0.0134, 0.0046, 0, Math.PI/2, 0), [0.04,0.13,0.28,1], 0.30, 0.03, T_AMB+10, 0.14, null, false, 'camera');
+        queuePart(meshes.cyl,            M.boxAt(mMast, 0.2306, my, 0.355, 0.0052, 0.0052, 0.0010, 0, Math.PI/2, 0), [0.01,0.02,0.04,1], 0.12, 0.05, T_AMB+10, 0, null, false, 'camera');
+        queuePart(meshes.cyl,            M.boxAt(mMast, 0.2310, my + 0.0022, 0.3572, 0.0020, 0.0020, 0.0005, 0, Math.PI/2, 0), [0.46,0.82,1.0,1], 0.10, 0.04, null, 0.45, null, false, 'camera');
+        // 5) Flush Recessed Emerald-Green Streaming Activity LED inside right LED bezel + Rear Molded USB Strain-Relief Boot!
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.2260, my - 0.0181, 0.3553, 0.0008, 0.0040, 0.0026), pwrOn ? [0.16,0.98,0.44,1] : [0.06,0.14,0.08,1], 0.1, 0.2, null, pwrOn ? 0.96 : 0.0, null, false, 'camera');
+        queuePart(meshes.cyl,     M.boxAt(mMast, 0.2035, my + 0.023, 0.352, 0.0056, 0.0056, 0.0080, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.10, 0.68, T_AMB+6, 0, null, false, 'camera');
+        // 6) Upgraded Sleek Anodized Mast Auxiliary LED Headlamp Bar (4 individual SMD LED cells + M2.5 end screws!)
+        const mastLedOn = pwrOn && (hlOn || cfg.weather === 'night' || cfg.weather === 'fog');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.207, my, 0.323, 0.010, 0.056, 0.0092), [0.13,0.15,0.19,1], 0.78, 0.26, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.2122, my, 0.323, 0.0012, 0.044, 0.0062), [0.84,0.88,0.92,1], 0.85, 0.14, T_AMB+10, mastLedOn ? 0.35 : 0.0, null, false, 'camera');
+        for (let mi = 0; mi < 4; mi++) {
+          const lyM = my - 0.015 + mi * 0.010;
+          queuePart(meshes.flatBox, M.boxAt(mMast, 0.2130, lyM, 0.323, 0.0010, 0.0052, 0.0042), mastLedOn ? [1.0,0.98,0.90,1] : [0.96,0.74,0.16,1], 0.10, 0.18, T_AMB+12, mastLedOn ? 1.0 : 0.10, null, false, 'camera');
+        }
+        for (const eyM of [-0.0245, 0.0245]) {
+          queuePart(meshes.cyl, M.boxAt(mMast, 0.2124, my + eyM, 0.323, 0.0038, 0.0038, 0.0014, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+6, 0, null, false, 'camera');
+        }
         queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my+0.048, 0.344, 0.018, 0.024, 0.026), [1,1,1,1], 0.06, 0.56, T_AMB+5, 0, tex.petg, true, 'camera');
         // 3.0 mm brushed anodized gold aluminum RPLIDAR C1 top mounting plate
         queuePart(meshes.bevBox, M.boxAt(mLidar, 0.172, my, 0.391, 0.098, 0.098, 0.0035), [1,1,1,1], 0.88, 0.22, T_AMB+4, 0, tex.goldGrain, true, 'lidar');

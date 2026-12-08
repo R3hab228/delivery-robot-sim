@@ -685,6 +685,79 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Real 1:1 Low-Profile Molded L-Channel EPDM Rubber Deck Corner Guard (smooth rounded outer radius, zero chunky cubes!)
+  function buildCornerGuard(gl) {
+    const outer = [[0.0000, -0.0280], [0.0034, -0.0245], [0.0034, -0.0028]];
+    const cx = -0.0028, cy = -0.0028, r = 0.0062, arcSegs = 7;
+    for (let k = 1; k <= arcSegs; k++) {
+      const a = (k / arcSegs) * (Math.PI * 0.5);
+      outer.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    outer.push([-0.0245, 0.0034], [-0.0280, 0.0000]);
+    const inner = [[-0.0012, -0.0280], [-0.0012, -0.0245]];
+    for (let k = 0; k <= arcSegs; k++) inner.push([-0.0012, -0.0012]);
+    inner.push([-0.0245, -0.0012], [-0.0280, -0.0012]);
+    const p = [], n = [], u = [], idx = [], z0 = -0.5, z1 = 0.5;
+    function pushTri(a, b, c, nx, ny, nz) {
+      const bs = p.length / 3;
+      [a, b, c].forEach(v => { p.push(v[0], v[1], v[2]); n.push(nx, ny, nz); });
+      u.push(0,0, 1,0, 1,1);
+      idx.push(bs, bs+1, bs+2);
+    }
+    function pushQuad(v0, v1, v2, v3, nx, ny, nz) {
+      const bs = p.length / 3;
+      [v0, v1, v2, v3].forEach(v => { p.push(v[0], v[1], v[2]); n.push(nx, ny, nz); });
+      u.push(0,0, 1,0, 1,1, 0,1);
+      idx.push(bs, bs+1, bs+2, bs, bs+2, bs+3);
+    }
+    for (let k = 0; k < outer.length - 1; k++) {
+      const o0 = outer[k], o1 = outer[k + 1], i0 = inner[k], i1 = inner[k + 1];
+      // Top (+Z) & Bottom (-Z) caps
+      const sameI = (i0[0] === i1[0] && i0[1] === i1[1]);
+      if (sameI) {
+        pushTri([o0[0],o0[1],z1], [o1[0],o1[1],z1], [i0[0],i0[1],z1], 0, 0, 1);
+        pushTri([o1[0],o1[1],z0], [o0[0],o0[1],z0], [i0[0],i0[1],z0], 0, 0, -1);
+      } else {
+        pushQuad([o0[0],o0[1],z1], [o1[0],o1[1],z1], [i1[0],i1[1],z1], [i0[0],i0[1],z1], 0, 0, 1);
+        pushQuad([o1[0],o1[1],z0], [o0[0],o0[1],z0], [i0[0],i0[1],z0], [i1[0],i1[1],z0], 0, 0, -1);
+      }
+      // Outer smooth curved wall
+      const dx = o1[0] - o0[0], dy = o1[1] - o0[1], l = Math.hypot(dx, dy) || 1;
+      pushQuad([o0[0],o0[1],z0], [o1[0],o1[1],z0], [o1[0],o1[1],z1], [o0[0],o0[1],z1], dy/l, -dx/l, 0);
+      // Inner hugging wall (where non-degenerate)
+      if (!sameI) {
+        const idx2 = i1[0] - i0[0], idy2 = i1[1] - i0[1], il2 = Math.hypot(idx2, idy2) || 1;
+        pushQuad([i1[0],i1[1],z0], [i0[0],i0[1],z0], [i0[0],i0[1],z1], [i1[0],i1[1],z1], -idy2/il2, idx2/il2, 0);
+      }
+    }
+    // Two end caps
+    pushQuad([inner[0][0],inner[0][1],z0], [outer[0][0],outer[0][1],z0], [outer[0][0],outer[0][1],z1], [inner[0][0],inner[0][1],z1], 0, -1, 0);
+    const L = outer.length - 1;
+    pushQuad([outer[L][0],outer[L][1],z0], [inner[L][0],inner[L][1],z0], [inner[L][0],inner[L][1],z1], [outer[L][0],outer[L][1],z1], -1, 0, 0);
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Real 1:1 Logitech C270 HD 720p Optical Lens Barrel + Chrome Accent Ring + Multi-Coated Convex Glass Lens Dome!
+  function buildC270LensBarrel(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.36,-0.50, 0,-1],[0.50,-0.50, 0,-1],[0.50, 0.24, 1, 0],[0.46, 0.46, 0.72, 0.69],
+      [0.42, 0.50, 0, 1],[0.38, 0.46,-0.70, 0.71],[0.35, 0.16,-0.96, 0.28],
+      [0.27,-0.12,-0.92, 0.39],[0.21,-0.24, 0, 1],[0.00,-0.24, 0, 1]
+    ], segs || 32);
+  }
+  function buildC270ChromeRing(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.40,-0.50, 0,-1],[0.46,-0.50, 0,-1],[0.46, 0.30, 1, 0],[0.43, 0.50, 0.6, 0.8],
+      [0.40, 0.50, 0, 1],[0.39, 0.30,-0.7, 0.7],[0.39,-0.50,-1, 0]
+    ], segs || 32);
+  }
+  function buildC270GlassDome(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.48,-0.50, 0,-1],[0.48,-0.12, 1, 0],[0.44, 0.12, 0.55, 0.83],
+      [0.32, 0.34, 0.38, 0.92],[0.16, 0.46, 0.20, 0.98],[0.00, 0.50, 0, 1]
+    ], segs || 28);
+  }
+
   function buildTubeMesh(gl, rawPts, radius, radSegs) {
     radSegs = radSegs || 8;
     // Smooth Catmull-Rom spline subdivision -> realistic curved silicone wires with zero sharp kinks!
@@ -784,7 +857,11 @@ window.MedBot = window.MedBot || {};
       // ==================== UPPER DECK & EXTERNAL SENSOR WIRING (TRUE 1:1 REAL AWG SCALE + SMOOTH SPLINES!) ====================
       // Shielded USB cables (Ø3.0 mm -> r=0.00150): RPLIDAR C1 & Logitech C270 -> RPi 5 USB ports
       cableLidar:   buildTubeMesh(gl, [[0.148,-0.055,0.405],[0.145,-0.046,0.340],[0.148,-0.044,0.250],[0.148,-0.044,0.165],[0.156,-0.032,0.084],[0.194,0.015,0.082],[0.198,0.056,0.085],[0.184,0.056,0.085]], 0.00155, 8),
-      cableCam:     buildTubeMesh(gl, [[0.178,-0.040,0.342],[0.152,-0.032,0.295],[0.150,-0.036,0.250],[0.150,-0.036,0.165],[0.162,-0.015,0.082],[0.200,0.038,0.082],[0.200,0.075,0.085],[0.184,0.075,0.085]], 0.00145, 8),
+      cableCam:     buildTubeMesh(gl, [[0.203,-0.032,0.352],[0.188,-0.025,0.335],[0.154,-0.030,0.295],[0.150,-0.036,0.250],[0.150,-0.036,0.165],[0.162,-0.015,0.082],[0.200,0.038,0.082],[0.200,0.075,0.085],[0.184,0.075,0.085]], 0.00145, 8),
+      cornerGuard:    buildCornerGuard(gl),
+      c270LensBarrel: buildC270LensBarrel(gl, 32),
+      c270ChromeRing: buildC270ChromeRing(gl, 32),
+      c270GlassDome:  buildC270GlassDome(gl, 28),
       // Front tray braided silicone power/data harness loops (routed strictly INBOARD of 45° chamfer x+|y|<=0.326 so ZERO wires ever poke through walls!)
       cableRedLoop: buildTubeMesh(gl, [[0.035,0.168,0.064],[0.042,0.172,0.084],[0.132,0.170,0.092],[0.166,0.148,0.092],[0.194,0.112,0.092],[0.206,0.040,0.092],[0.204,-0.088,0.092],[0.186,-0.122,0.092],[0.142,-0.166,0.092],[0.042,-0.172,0.084],[0.035,-0.168,0.064]], 0.00240, 8),
       cableRedLoop2:buildTubeMesh(gl, [[0.048,0.164,0.064],[0.055,0.166,0.092],[0.130,0.164,0.102],[0.162,0.142,0.102],[0.188,0.108,0.102],[0.200,0.040,0.102],[0.198,-0.085,0.102],[0.180,-0.118,0.102],[0.138,-0.160,0.102],[0.055,-0.166,0.092],[0.048,-0.164,0.064]], 0.00200, 8),
@@ -1184,6 +1261,38 @@ window.MedBot = window.MedBot || {};
         for (let x = 28; x < w - 28; x += 6) {
           ctx.fillRect(x, 66, (x % 12 === 0) ? 3.5 : 1.5, 42);
         }
+      }, false),
+
+      // Authentic Logitech C270 HD 720p Front Faceplate Texture (Mirrored horizontally to read crisp L->R on +X flatBox face!)
+      c270Face: makeCanvasTex(gl, 512, 256, (ctx, w, h) => {
+        ctx.save();
+        ctx.translate(w, 0); ctx.scale(-1, 1);
+        // Dark metallic brushed titanium outer accent border
+        const gOut = ctx.createLinearGradient(0, 0, 0, h);
+        gOut.addColorStop(0, '#3a414d'); gOut.addColorStop(0.5, '#252a33'); gOut.addColorStop(1, '#1a1e26');
+        ctx.fillStyle = gOut; ctx.fillRect(0, 0, w, h);
+        // Glossy piano-black inner optical panel
+        const gIn = ctx.createLinearGradient(0, 14, 0, h - 14);
+        gIn.addColorStop(0, '#171b22'); gIn.addColorStop(0.35, '#0b0d12'); gIn.addColorStop(1, '#11141b');
+        ctx.fillStyle = gIn; ctx.fillRect(24, 14, w - 48, h - 28);
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 3; ctx.strokeRect(24, 14, w - 48, h - 28);
+        // Left side: RightSound acoustic microphone perforated grille (3×4 clean micro-dots!)
+        ctx.fillStyle = '#030508';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 4; c++) {
+            ctx.beginPath(); ctx.arc(70 + c * 18, 96 + r * 20, 4.2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.stroke();
+          }
+        }
+        // Subtle crisp 'logitech' & 'HD 720p' silkscreen print
+        ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('logitech', 98, 56);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 17px monospace';
+        ctx.fillText('HD 720p', 416, 206);
+        // Right side: dark pill-shaped LED bezel frame
+        ctx.fillStyle = '#07090d'; ctx.fillRect(394, 108, 44, 34);
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.5; ctx.strokeRect(394, 108, 44, 34);
+        ctx.restore();
       }, false),
 
       // Rear Black Anodized Aluminum Technical Warning & Port Nameplate
