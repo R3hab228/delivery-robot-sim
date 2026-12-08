@@ -1459,14 +1459,14 @@ window.MedBot = window.MedBot || {};
 
       // Brushed Anodized Gold 3.0 mm Sheet-Metal Upper Deck + Folded Edge Flanges + 2.5 mm Bent Octagonal Tray Walls!
       if (!showInt) {
-        // Real 3.0 mm sheet aluminum deck plate (top at z=0.0685) + 12 mm down-bent perimeter stiffening flanges (2.5 mm wall!)
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, 0, 0.067, 0.62, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        // Real 3.0 mm sheet aluminum deck plate (flatBox = true 90° laser-cut sheet corners, zero beveled corner gaps!)
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015, 0, 0.067, 0.62, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       } else {
         // In Cutaway mode, keep solid 3.0 mm gold sheet-metal floor under Raspberry Pi 5 & Mast Base (x in [0.092, 0.325]) + rear edge + side rails!
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015,  0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, -0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.2085, 0,     0.067, 0.233, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck,-0.275,  0,     0.067, 0.040, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015,  0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015, -0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.2085, 0,     0.067, 0.233, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.flatBox, M.boxAt(mDeck,-0.275,  0,     0.067, 0.040, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       }
       // 2.5 mm down-bent sheet-metal deck perimeter edge flanges (gives true stamped aluminum edge silhouette!)
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015,  0.219, 0.060, 0.62, 0.0028, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
