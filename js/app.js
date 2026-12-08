@@ -275,6 +275,13 @@
     document.getElementById('btnCom').classList.toggle('active-orange', vs.showCom);
   }
 
+  function toggleAirflow() {
+    vs.showAirflow = !vs.showAirflow;
+    document.getElementById('btnAirflow').classList.toggle('active-cyan', vs.showAirflow);
+    appendLog(`[CFD] 3D потоки воздуха (кулер 4010 + RPi 5 + ветер): ${vs.showAirflow ? 'ВКЛ' : 'ВЫКЛ'}`);
+    A.playClick(vs.showAirflow ? 620 : 440);
+  }
+
   function toggleAudio() {
     const next = !A.isEnabled();
     A.setEnabled(next);
@@ -316,7 +323,7 @@
     if (meta) meta.textContent = `${w.tAmb > 0 ? '+' : ''}${w.tAmb}°C · ${w.rhAmb}%`;
     const thTitle = document.getElementById('thermTitle');
     if (thTitle) thTitle.textContent = `Реальный нагрев (T_среды ${w.tAmb > 0 ? '+' : ''}${w.tAmb}°C)`;
-    appendLog(`[WEATHER] Режим «${w.label}»: T=${w.tAmb}°C, RH=${w.rhAmb}%, сцепление ×${w.muMul.toFixed(2)}, LiDAR до ${w.lidarMax.toFixed(1)} м.`);
+    appendLog(`[WEATHER] Режим «${w.name || wId}»: T=${w.tAmb}°C, RH=${w.rhAmb}%, сцепление ×${w.muMul.toFixed(2)}, LiDAR до ${w.lidarMax.toFixed(1)} м.`);
     A.playClick(wId === 'night' ? 380 : 540);
   }
 
@@ -407,6 +414,7 @@
     else if (e.code === 'KeyT') toggleThermal();
     else if (e.code === 'KeyL') toggleLidar();
     else if (e.code === 'KeyG') toggleForces();
+    else if (e.code === 'KeyP') toggleAirflow();
     else if (e.code === 'KeyC') toggleCom();
     else if (e.code === 'KeyK') toggleSchematic();
     else if (e.code === 'KeyM') toggleAudio();
@@ -786,6 +794,14 @@
         sWaterFanVal.textContent = `${wTxt} · ${rpm} об/м`;
         sWaterFanVal.style.color = wl.tripped ? '#ef4444' : (wl.alarm ? '#f59e0b' : '#38bdf8');
       }
+
+      const sAeroVal = document.getElementById('sAeroVal');
+      if (sAeroVal && sim.env) {
+        const dMargin = dht ? (dht.tempC - dht.dewPointC).toFixed(1) : '12.0';
+        const wStr = sim.env.windMs > 0.2 ? `${sim.env.windMs.toFixed(1)} м/с (${sim.env.aeroDragN.toFixed(1)} Н)` : 'Штиль';
+        sAeroVal.textContent = `${wStr} · Роса +${dMargin}°C`;
+        sAeroVal.style.color = sim.env.windMs > 6.5 ? '#f59e0b' : '#38bdf8';
+      }
     }
 
     // Sync Live Interactive SVG Electrical Schematic when open!
@@ -955,6 +971,7 @@
   document.getElementById('btnThermal').addEventListener('click', toggleThermal);
   document.getElementById('btnLidar').addEventListener('click', toggleLidar);
   document.getElementById('btnForces').addEventListener('click', toggleForces);
+  document.getElementById('btnAirflow').addEventListener('click', toggleAirflow);
   document.getElementById('btnCom').addEventListener('click', toggleCom);
   document.getElementById('btnSchematic').addEventListener('click', toggleSchematic);
   document.getElementById('btnCloseSch').addEventListener('click', toggleSchematic);

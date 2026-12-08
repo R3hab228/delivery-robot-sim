@@ -211,6 +211,7 @@ window.MedBot = window.MedBot || {};
       showLidar: true,
       showCom: false,
       showForces: true,
+      showAirflow: false,
       thermalView: false,
       cutawayView: false,
       explode: 0.0,        // Smooth animated Exploded CAD View factor (0..1)
@@ -773,6 +774,14 @@ window.MedBot = window.MedBot || {};
       addPickable('powerSwitch', M.m4Pt(mHull, [-0.180, 0.172, -0.025]), 0.026, 4);
       addPickable('xt60', M.m4Pt(mHull, [-0.220, 0.172, -0.025]), 0.026, 4);
       addPickable('fanRear', M.m4Pt(mHull, [-0.256, 0.078, 0.015]), 0.034, 3);
+      addPickable('breatherValve', M.m4Pt(mHull, [-0.180, -0.173, -0.025]), 0.026, 4);
+      function queueBreatherValve(parentM) {
+        // Real M12 IP67 Hydrophobic ePTFE (Gore-Tex) Pressure-Equalization Breather Vent Valve on right steel wall!
+        queuePart(meshes.cyl, M.boxAt(parentM, -0.180, -0.1710, -0.025, 0.0185, 0.0185, 0.0020, Math.PI/2, 0, 0), [0.06,0.07,0.09,1], 0.08, 0.80, T_AMB+2, 0, null, false, 'breatherValve');
+        queuePart(meshes.hexNut, M.boxAt(parentM, -0.180, -0.1745, -0.025, 0.0155, 0.0155, 0.0055, Math.PI/2, 0, 0), C_STL, 0.96, 0.16, T_AMB+2, 0, null, true, 'breatherValve');
+        queuePart(meshes.cyl, M.boxAt(parentM, -0.180, -0.1780, -0.025, 0.0120, 0.0120, 0.0030, Math.PI/2, 0, 0), C_ALU, 0.94, 0.18, T_AMB+2, 0, null, false, 'breatherValve');
+        queuePart(meshes.cyl, M.boxAt(parentM, -0.180, -0.1796, -0.025, 0.0085, 0.0085, 0.0010, Math.PI/2, 0, 0), C_WHT, 0.04, 0.88, T_AMB+2, 0.05, null, false, 'breatherValve');
+      }
       function queueRearHardware(parentM, xWall) {
         // Real Industrial Yellow Hazard E-Stop Collar Ring (Ø42mm) + Black Bezel + Depressible Red Mushroom Cap!
         queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0018, -0.082, 0.015, 0.042, 0.042, 0.003, 0, Math.PI/2, 0), [0.96,0.78,0.08,1], 0.18, 0.42, T_AMB+2, 0, null, false, 'estop');
@@ -805,6 +814,7 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.wireCharger, mHull, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
         }
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
+        queueBreatherValve(mHull);
         // Exact 1:1 40×40×10 mm 12V Brushless Exhaust Fan mounted flush on rear hull wall + E-Stop + Nameplate + 6× M4 Bolts!
         queueRearFan4010(mHull, -0.262);
         queueRearHardware(mHull, -0.260);
@@ -866,6 +876,10 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.wireCharger, chM, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
           }
           queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
+          // Right steel mounting boss ear holding M12 IP67 ePTFE Breather Valve at x = -0.180, y = -0.170 (symmetric to left power switch!)
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, -0.169, -0.028, 0.026, 0.0028, 0.036), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, false, 'breatherValve');
+          queueBreatherValve(chM);
+          queuePart(meshes.hexNut, M.boxAt(chM, -0.180, -0.165, -0.025, 0.016, 0.016, 0.004, Math.PI/2, 0, 0), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false, 'breatherValve');
         } else {
           // Exploded view: keep slim 16 mm perimeter stiffening lip on the tray so internals stay 100% open
           for (const sy of [0.168, -0.168]) {
@@ -1180,12 +1194,27 @@ window.MedBot = window.MedBot || {};
         // Rear 40×40×10 mm 12V Brushless Exhaust Fan (1:1 scale, real RPM spinning blades + chrome wire guard!) + E-Stop + XT60 + Main Switch!
         queueRearFan4010(chM, -0.252);
 
-        // Red Bay-Floor Water Leak Sensor PCB (40×16 mm with gold sensing combs at lowest rear drain pocket!)
+        // Red Bay-Floor Water Leak Sensor PCB (40×16 mm with gold sensing combs) + Rubber Duckbill Condensate Drain Valve!
         const wlSens = sim.sensors && sim.sensors.waterLeak;
         addPickable('waterSensor', M.m4Pt(chM, [-0.105, -0.024, -0.056]), 0.028, 3);
         queuePart(meshes.flatBox, M.boxAt(chM, -0.105, -0.024, -0.0585, 0.040, 0.016, 0.0020), [1,1,1,1], 0.24, 0.36, T_AMB+4, 0, tex.waterSensor, true, 'waterSensor');
         queuePart(meshes.flatBox, M.boxAt(chM, -0.120, -0.024, -0.0565, 0.004, 0.004, 0.0025), (wlSens && wlSens.alarm) ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'waterSensor');
         queuePart(meshes.wireWaterSens, chM, [0.16,0.72,0.96,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'waterSensor');
+        // Matte-black rubber condensate drain valve seated flush in lowest floor pocket next to Water Leak Sensor
+        queuePart(meshes.cyl, M.boxAt(chM, -0.140, -0.024, -0.0595, 0.011, 0.011, 0.0045), [0.06,0.07,0.09,1], 0.08, 0.82, T_AMB+2, 0, null, false, 'breatherValve');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.140, -0.024, -0.0570, 0.005, 0.005, 0.0015), [0.02,0.03,0.04,1], 0.1, 0.9, T_AMB+2, 0, null, false, 'breatherValve');
+
+        // Internal 1.5 mm Brushed Aluminum Cooling Airflow Baffles (channels front intake air cleanly across BTS7960 & DC-DC fins -> rear 4010 fan!)
+        addPickable('airBaffle', M.m4Pt(chM, [0.203, 0.056, -0.022]), 0.030, 2);
+        for (const s of [1, -1]) {
+          // Front intake splitter vane between DC-DC (y=±0.03) and BTS7960 (y=±0.083), zero wire collision!
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.203, s * 0.056, -0.022, 0.022, 0.0020, 0.046), C_ALU, 0.90, 0.24, T_AMB+6, 0, null, true, 'airBaffle');
+          queuePart(meshes.flatBox, M.boxAt(chM, 0.203, s * 0.061, -0.058, 0.020, 0.010, 0.0020), C_ALU, 0.90, 0.24, T_AMB+5, 0, null, false, 'airBaffle');
+          queuePart(meshes.cyl, M.boxAt(chM, 0.203, s * 0.062, -0.056, 0.004, 0.004, 0.002), C_STL, 0.95, 0.16, T_AMB+5, 0, null, false, 'airBaffle');
+        }
+        // Upper rear collector guide vane steering warm heatsink air toward the rear 4010 exhaust fan (y=+0.078, z=+0.015), well above floor cables!
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.185, 0.038, 0.015, 0.086, 0.0020, 0.034, 0, 0, -0.22), C_ALU, 0.90, 0.24, T_AMB+9, 0, null, true, 'airBaffle');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.228, 0.048, 0.015, 0.010, 0.014, 0.034), C_ALU, 0.90, 0.24, T_AMB+8, 0, null, false, 'airBaffle');
 
         queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.082, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'estop');
         if (exp > 0.12) {
@@ -1422,6 +1451,13 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0975, 0, 0.134, 0.008, 0.308, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
       for (let vi = 0; vi < 5; vi++) {
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0958, 0.042 + vi * 0.015, 0.104, 0.0014, 0.007, 0.036), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.6, 0, null, false);
+      }
+      // Radiant Crinkled-Foil Aluminum Thermal Heat Shield with 3.5 mm Air Gap on 4× White Nylon M3 Spacers (blocks RPi 5 heat from reaching +4°C Vaccine Box!)
+      addPickable('heatShield', M.m4Pt(mDeck, [0.099, 0.086, 0.102]), 0.036, 2);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0990, 0.086, 0.102, 0.0016, 0.124, 0.052), [1,1,1,1], 0.94, 0.16, sim.temp.rpi*0.55, 0, tex.foil, false, 'heatShield');
+      for (const [hyS, hzS] of [[0.030,0.081],[0.142,0.081],[0.030,0.123],[0.142,0.123]]) {
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.0968, hyS, hzS, 0.005, 0.005, 0.0035, 0, Math.PI/2, 0), C_WHT, 0.06, 0.50, T_AMB+4, 0, null, false, 'heatShield');
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.1004, hyS, hzS, 0.004, 0.004, 0.0014, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+4, 0, null, false, 'heatShield');
       }
       // 7-hole laser-cut circular speaker grille pattern flush on front-right 45° gold chamfer wall (sound exit for Ø40mm 3W speaker!)
       for (const [dx, dz] of [[0,0],[0.012,0],[-0.012,0],[0.006,0.010],[-0.006,0.010],[0.006,-0.010],[-0.006,-0.010]]) {
@@ -1958,6 +1994,81 @@ window.MedBot = window.MedBot || {};
           if (cLen > 0.012) {
             const wYawM = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
             queuePart(meshes.cyl, M.boxAt(wYawM, C.R_WHEEL*0.85, 0, cLen*0.5, 0.008, 0.008, cLen), [0.22,0.75,0.98,1], 0.1, 0.3, null, 0.85, null, false);
+          }
+        }
+      }
+
+      // 3D Live CFD Airflow & Wind Streamlines Visualization (SolidWorks Flow Simulation style — hotkey P!)
+      if (viewState.showAirflow && !thermal) {
+        const bayFlow = M.clamp((sim.bayFanRpm || 0) / 6500, 0, 1.15);
+        const rpiFlow = M.clamp((sim.fanRpm || 0) / 8000, 0, 1.15);
+        const hotFrac = M.clamp((Math.max(sim.temp.btsL, sim.temp.btsR) - 24) / 38, 0.15, 1.0);
+        function cfdColor(t, heat) {
+          const h = M.clamp(t * (0.45 + 0.55 * heat), 0, 1);
+          if (h < 0.45) {
+            const f = h / 0.45;
+            return [0.12 + f * 0.20, 0.72 + f * 0.22, 1.0 - f * 0.35, 1];
+          }
+          const f = (h - 0.45) / 0.55;
+          return [0.32 + f * 0.68, 0.94 - f * 0.58, 0.65 - f * 0.52, 1];
+        }
+        // 1) Lower Power Bay Internal Cooling Streamlines (3 Front Intakes -> BTS7960/DC-DC -> Rear 4010 Exhaust Vortex!)
+        if (bayFlow > 0.04) {
+          const intakeY = [0.108, 0.065, 0.0, -0.065, -0.108];
+          const spd = 0.55 + bayFlow * 1.45;
+          for (let si = 0; si < intakeY.length; si++) {
+            const y0 = intakeY[si];
+            for (let pi = 0; pi < 9; pi++) {
+              const u = ((sim.simTime * spd + si * 0.19 + pi / 9) % 1.0);
+              let lx, ly, lz, rotZ = 0, rotY = 0;
+              if (u < 0.72) {
+                const k = u / 0.72;
+                const sK = k * k * (3 - 2 * k);
+                lx = 0.29 - k * 0.55;
+                ly = y0 * (1 - sK) + 0.078 * sK + Math.sin(k * Math.PI) * (y0 > 0 ? 0.018 : -0.014);
+                lz = -0.018 * (1 - sK) + 0.015 * sK + Math.sin(k * Math.PI) * 0.012;
+                rotZ = Math.atan2((0.078 - y0) * 0.7, -0.55);
+              } else {
+                const k = (u - 0.72) / 0.28;
+                const swirl = sim.simTime * 14.0 + k * 7.5 + si * 1.25;
+                const rad = 0.012 + k * 0.026;
+                lx = -0.268 - k * (0.14 + bayFlow * 0.16);
+                ly = 0.078 + Math.cos(swirl) * rad;
+                lz = 0.015 + Math.sin(swirl) * rad;
+                rotY = 0.08 * Math.sin(swirl);
+              }
+              const lenS = 0.024 + bayFlow * 0.022;
+              queuePart(meshes.cyl, M.boxAt(chM, lx, ly, lz, 0.0055, 0.0055, lenS, 0, Math.PI/2 + rotY, rotZ), cfdColor(u, hotFrac), 0.1, 0.2, null, 0.92, null, false);
+            }
+          }
+        }
+        // 2) Upper RPi 5 Active Cooler CFD Streamlines (through coverPlateL vent slots -> Active Cooler heatsink!)
+        if (rpiFlow > 0.04 || (pwrOn && sim.temp.rpi > 35)) {
+          const rSpd = 0.45 + Math.max(0.25, rpiFlow) * 1.4;
+          const rHeat = M.clamp((sim.temp.rpi - 32) / 42, 0.2, 1.0);
+          for (let ri = 0; ri < 3; ri++) {
+            for (let pi = 0; pi < 5; pi++) {
+              const u = ((sim.simTime * rSpd + ri * 0.31 + pi / 5) % 1.0);
+              const lx = 0.132 + ri * 0.022 + Math.sin(u * Math.PI) * 0.012;
+              const ly = 0.062 + ri * 0.016;
+              const lz = u < 0.45 ? (0.195 - (u / 0.45) * 0.095) : (0.100 + ((u - 0.45) / 0.55) * 0.110);
+              const lOut = u < 0.45 ? lx - 0.012 : lx + (u - 0.45) * 0.045;
+              queuePart(meshes.cyl, M.boxAt(mDeck, lOut, ly, lz, 0.0048, 0.0048, 0.024), cfdColor(u, rHeat), 0.1, 0.2, null, 0.90, null, false);
+            }
+          }
+        }
+        // 3) External Mountain Wind Aerodynamic Streamlines flowing past the tall thermal box!
+        const wEnv = sim.env;
+        if (wEnv && wEnv.windMs > 0.35) {
+          const wAng = Math.atan2(wEnv.windWy, wEnv.windWx);
+          const wSpd = Math.min(2.2, 0.45 + wEnv.windMs * 0.14);
+          for (let wi = 0; wi < 7; wi++) {
+            const u = ((sim.simTime * wSpd + wi * 0.27) % 1.0) - 0.5;
+            const latOff = (wi - 3) * 0.16;
+            const zOff = 0.16 + (wi % 3) * 0.14;
+            const px = sim.x + Math.cos(wAng) * (u * 1.55) - Math.sin(wAng) * latOff;
+            const py = sim.y + Math.sin(wAng) * (u * 1.55) + Math.cos(wAng) * latOff;
+            queuePart(meshes.cyl, M.boxAt(I, px, py, sim.z + zOff, 0.006, 0.006, 0.16, 0, Math.PI/2, wAng), [0.48, 0.88, 1.0, 1], 0.1, 0.2, null, 0.80, null, false);
           }
         }
       }

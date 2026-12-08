@@ -97,6 +97,7 @@
         <button id="btnThermal" class="btn" title="Тепловизор FLIR (T)"><svg class="ico"><use href="#i-therm"/></svg><span>FLIR</span></button>
         <button id="btnLidar" class="btn active-cyan" title="RPLIDAR C1 + HC-SR04 (L)"><svg class="ico"><use href="#i-radar"/></svg><span>LiDAR</span></button>
         <button id="btnForces" class="btn active-green" title="3D векторы контактных сил (G)"><svg class="ico"><use href="#i-vectors"/></svg><span>Силы</span></button>
+        <button id="btnAirflow" class="btn" title="3D CFD-потоки воздуха охлаждения и ветра (P)"><svg class="ico"><use href="#i-fan"/></svg><span>Потоки</span></button>
         <button id="btnCom" class="btn" title="Центр масс (C)"><svg class="ico"><use href="#i-crosshair"/></svg><span>ЦМ</span></button>
         <button id="btnSchematic" class="btn" title="Живая интерактивная электросхема (K)"><svg class="ico"><use href="#i-zap"/></svg><span>Схема</span></button>
       </div>
@@ -353,6 +354,10 @@
           <div class="dyno-kpi sensor-pick" data-inspect="waterSensor" title="Клик — показать датчик протечки и вытяжной кулер 40мм">
             <span class="kpi-head"><svg class="ico"><use href="#i-fan"/></svg> Протечка IP54 + Кулер 40мм</span>
             <strong id="sWaterFanVal" style="color:var(--accent)">Сухо 0% · 2850 об/м</strong>
+          </div>
+          <div class="dyno-kpi sensor-pick" data-inspect="breatherValve" title="Клик — показать сапун IP67 ePTFE, теплоэкран и аэродинамику ветра">
+            <span class="kpi-head"><svg class="ico"><use href="#i-activity"/></svg> Сапун IP67 · Ветер · Аэро</span>
+            <strong id="sAeroVal" style="color:var(--accent)">Ветер 0.0 м/с · ΔT росы +12°C</strong>
           </div>
         </div>
       </div>

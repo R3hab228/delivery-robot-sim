@@ -78,11 +78,11 @@ window.MedBot = window.MedBot || {};
 
   // ==================== WEATHER & MOUNTAIN FIELD PROVING GROUND ====================
   const WEATHER_PRESETS = {
-    sun:   { name: 'Ясно',  tAmb: 23.0, rhAmb: 46, muMul: 1.00, lidarMax: 5.5, fogDens: 0.00, waterAdd: 0.000, wind: 0.6 },
-    rain:  { name: 'Дождь', tAmb: 14.0, rhAmb: 88, muMul: 0.62, lidarMax: 4.1, fogDens: 0.05, waterAdd: 0.014, wind: 1.9 },
-    fog:   { name: 'Туман', tAmb: 11.0, rhAmb: 94, muMul: 0.80, lidarMax: 2.4, fogDens: 0.34, waterAdd: 0.004, wind: 0.4 },
-    snow:  { name: 'Снег',  tAmb: -4.0, rhAmb: 74, muMul: 0.45, lidarMax: 3.3, fogDens: 0.11, waterAdd: 0.000, wind: 2.3 },
-    night: { name: 'Ночь',  tAmb: 12.0, rhAmb: 68, muMul: 0.92, lidarMax: 5.5, fogDens: 0.06, waterAdd: 0.000, wind: 0.7 }
+    sun:   { id: 'sun',   name: 'Ясно',  tAmb: 23.0, rhAmb: 46, muMul: 1.00, lidarMax: 5.5, fogDens: 0.00, waterAdd: 0.000, wind: 0.6 },
+    rain:  { id: 'rain',  name: 'Дождь', tAmb: 14.0, rhAmb: 88, muMul: 0.62, lidarMax: 4.1, fogDens: 0.05, waterAdd: 0.014, wind: 1.9 },
+    fog:   { id: 'fog',   name: 'Туман', tAmb: 11.0, rhAmb: 94, muMul: 0.80, lidarMax: 2.4, fogDens: 0.34, waterAdd: 0.004, wind: 0.4 },
+    snow:  { id: 'snow',  name: 'Снег',  tAmb: -4.0, rhAmb: 74, muMul: 0.45, lidarMax: 3.3, fogDens: 0.11, waterAdd: 0.000, wind: 2.3 },
+    night: { id: 'night', name: 'Ночь',  tAmb: 12.0, rhAmb: 68, muMul: 0.92, lidarMax: 5.5, fogDens: 0.06, waterAdd: 0.000, wind: 0.7 }
   };
 
   function getWeather() {
@@ -948,7 +948,12 @@ window.MedBot = window.MedBot || {};
         onMud: false,
         streamDist: 2.0,
         bellyInWater: false,
-        waterWarnLogged: false
+        waterWarnLogged: false,
+        windMs: 0,
+        windWx: 0,
+        windWy: 0,
+        aeroDragN: 0,
+        airDensity: 1.19
       },
       dyno: {
         locked: false,
@@ -1768,11 +1773,34 @@ window.MedBot = window.MedBot || {};
       for (let i = 0; i < 6; i++) { dyno.drumOmega[i] *= Math.pow(0.2, dt); dyno.drumRot[i] += dyno.drumOmega[i] * dt; }
     }
 
-    // 9. True 2D Planar Rigid-Body Equations of Motion + Realistic Belly High-Centering Concrete Friction!
+    // 9. True 2D Planar Rigid-Body Equations of Motion + Real Aerodynamic Wind Sail-Area Force (F = 0.5*rho*Cd*A*v^2)!
+    const rhoAir = 1.292 * (273.15 / (273.15 + tAmb));
+    const outdoorWindMul = cfg.obsType === 'field' ? 1.0 : ((cfg.weather === 'rain' || cfg.weather === 'snow' || cfg.weather === 'fog') ? 0.22 : 0.0);
+    const gust = 1.0 + 0.22 * Math.sin(sim.simTime * 0.65) + 0.11 * Math.cos(sim.simTime * 1.45);
+    const windSpd = (wth.wind || 0.4) * 4.2 * outdoorWindMul * gust;
+    const windAng = -2.18 + 0.18 * Math.sin(sim.simTime * 0.28);
+    const windWx = Math.cos(windAng) * windSpd;
+    const windWy = Math.sin(windAng) * windSpd;
+    const wFwd = windWx * cy + windWy * sy;
+    const wLat = -windWx * sy + windWy * cy;
+    const vRelFwd = sim.vFwd - wFwd;
+    const vRelLat = sim.vLat - wLat;
+    // Tall 14L medical box + mast sail area: frontal A=0.135 m², side A=0.175 m², Cd=1.05..1.12
+    const F_aeroFwd = 0.5 * rhoAir * 1.05 * 0.135 * vRelFwd * Math.abs(vRelFwd);
+    const F_aeroLat = -0.5 * rhoAir * 1.12 * 0.175 * vRelLat * Math.abs(vRelLat);
+    const M_aeroYaw = -0.065 * F_aeroLat;
+    if (sim.env) {
+      sim.env.windMs = windSpd;
+      sim.env.windWx = windWx;
+      sim.env.windWy = windWy;
+      sim.env.aeroDragN = Math.hypot(F_aeroFwd, F_aeroLat);
+      sim.env.airDensity = rhoAir;
+    }
+
     const F_slope = totalW * Math.sin(sim.pitch) * 0.55;
     const F_slopeLat = -totalW * Math.sin(sim.roll) * 0.65;
     const F_belly = sim.bellyHit ? (0.30 * totalW * sim.bellyLoadFrac * Math.tanh((sim.vFwd || cmdThr * 0.1) * 10.0)) : 0;
-    const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45);
+    const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45) + F_aeroFwd;
 
     if (dyno.locked) {
       sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0; sim.ax = 0; sim.ay = 0; sim.stalled = false;
@@ -1796,7 +1824,7 @@ window.MedBot = window.MedBot || {};
         sim.vFwd = Math.sign(sim.vFwd) * 0.06;
       }
 
-      const fLatNet = F_lat + F_slopeLat - mp.totalM * sim.vFwd * sim.vyaw;
+      const fLatNet = F_lat + F_slopeLat + F_aeroLat - mp.totalM * sim.vFwd * sim.vyaw;
       const dvLat = (fLatNet / (mp.totalM + kLatImplicit * dt)) * dt;
       sim.ay = dvLat / dt;
       sim.vLat = clamp(sim.vLat + dvLat, -1.2, 1.2);
@@ -1809,7 +1837,7 @@ window.MedBot = window.MedBot || {};
         sim.vyaw *= Math.pow(0.05, dt * 10);
       } else {
         const mDamp = sim.vyaw * (activeBrake ? 4.5 : 0.75);
-        const dVyaw = ((M_yaw - mDamp) / (mp.Izz + kYawImplicit * 0.35 * dt)) * dt;
+        const dVyaw = ((M_yaw + M_aeroYaw - mDamp) / (mp.Izz + kYawImplicit * 0.35 * dt)) * dt;
         sim.vyaw = clamp(sim.vyaw + dVyaw, -2.5, 2.5);
         if (activeBrake && Math.abs(sim.vyaw) < 0.02) sim.vyaw = 0;
       }
@@ -1959,7 +1987,8 @@ window.MedBot = window.MedBot || {};
     if (sim.bayFanRpm < 15) sim.bayFanRpm = 0;
     sim.bayFanAngle += (sim.bayFanRpm * Math.PI * 2 / 60.0) * dt;
 
-    const btsRth = 8.8 - 3.9 * clamp(sim.bayFanRpm / 6500.0, 0, 1);
+    const windCoolFactor = 1.0 + Math.min(0.45, (sim.env ? sim.env.windMs : 0) * 0.035);
+    const btsRth = (8.8 - 4.1 * clamp(sim.bayFanRpm / 6500.0, 0, 1)) / windCoolFactor;
     sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRth) / 8.5) * dt;
     sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRth) / 8.5) * dt;
 
@@ -2403,6 +2432,30 @@ window.MedBot = window.MedBot || {};
       actions: [
         { id: 'toggleCliffBrake', label: () => hw.cliffBrakeOn ? 'Выключить авто-тормоз обрыва' : 'Включить авто-тормоз обрыва' }
       ]
+    },
+    airBaffle: {
+      title: 'Внутренний воздушный дефлектор охлаждения (Алюминий 1.5 мм)',
+      specs: '2× профильных канала • Прямой обдув BTS7960 L/R и DC-DC → Кулер 4010',
+      desc: 'Направляет поток холодного воздуха от 3 передних ПВХ-сеток строго сквозь рёбра радиаторов драйверов BTS7960 и DC-DC к заднему вытяжному кулеру 40×40×10 мм, устраняя застойные горячие зоны. Включи «Потоки (P)» чтобы увидеть живой CFD-обдув!',
+      live: () => `Поток кулера: ${Math.round(sim.bayFanRpm || 0)} об/м • BTS L/R: ${sim.temp.btsL.toFixed(1)}°/${sim.temp.btsR.toFixed(1)}°C`
+    },
+    heatShield: {
+      title: 'Теплоотражающий фольгированный экран RPi 5 ↔ Термобокс (зазор 5 мм)',
+      specs: '140 × 62 × 2 мм • Алюминий + воздушный зазор 5 мм на 4× нейлоновых стойках M3',
+      desc: 'Установлен со стороны термобокса на поперечной перегородке: отражает инфракрасное тепло от горячего отсека Raspberry Pi 5 (50–75°C) и создаёт конвективный воздушный разрыв, защищая вакцины (+2…+8°C) от прогрева.',
+      live: () => `Разница T (RPi 5 → Бокс): ${sim.temp.rpi.toFixed(1)}°C | +${sim.temp.boxCold.toFixed(1)}°C (экран OK)`
+    },
+    breatherValve: {
+      title: 'Мембранный сапун IP67 M12 (ePTFE) + дренаж конденсата',
+      specs: 'Резьба M12×1.5 • Гидрофобная мембрана Gore-Tex • IP67 • Защита от росы • ~110 грн',
+      desc: 'Выравнивает давление внутри герметичного отсека при выезде из тёплой клиники (+23°C) на мороз (-4°C), не давая корпусу всасывать влагу через швы и предотвращая выпадение росы на платах. На дне отсека рядом с датчиком протечки установлен резиновый дренажный клапан.',
+      live: () => {
+        const d = sim.sensors && sim.sensors.dht22;
+        const margin = d ? (d.tempC - d.dewPointC).toFixed(1) : '12.0';
+        const w = sim.env ? sim.env.windMs.toFixed(1) : '0.0';
+        const rho = sim.env ? sim.env.airDensity.toFixed(2) : '1.19';
+        return `ΔP: 0.0 гПа • Запас до росы: +${margin}°C • Ветер: ${w} м/с (ρ=${rho} кг/м³)`;
+      }
     },
     voltmeter: {
       title: 'Цифровой мини-вольтметр 0.28" Red LED',
