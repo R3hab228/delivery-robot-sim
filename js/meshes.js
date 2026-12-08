@@ -992,10 +992,10 @@ window.MedBot = window.MedBot || {};
       headlightReflector: buildHeadlightReflector(gl, 28),
       headlightVisor:     buildHeadlightVisor(gl, 18),
       wireHx711:    buildTubeMesh(gl, [[-0.045,0.000,0.118],[0.035,0.065,0.105],[0.064,0.135,0.080],[0.035,0.165,0.066]], 0.00078, 6),
-      // Smooth Real-Life 40×40 mm Welded Chrome Wire Fan Finger Guard + Laser-Cut Circular-Hole Rear Fan Steel Wall Tile!
+      // Smooth Real-Life 40×40 mm Welded Chrome Wire Fan Finger Guard + Laser-Cut Circular-Hole Rear Fan Wall Tile (exact 2.0 mm АМг2)!
       fanGuard40:   buildFanGuard40Mesh(gl),
-      fanWallHole:  buildFanWallHole(gl, 0.022, 0.022, 0.0190, 0.0028),
-      // Exact 1:1 CNC Laser-Cut Chamfered Octagonal Nose Top Cover Plates WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOTS!
+      fanWallHole:  buildFanWallHole(gl, 0.022, 0.022, 0.0190, 0.0020),
+      // Exact 1:1 CNC Laser-Cut Chamfered Octagonal Nose Top Cover Plates (exact 2.0 mm АМг2) WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOTS!
       coverPlateL:  (() => {
         const sx0 = 0.114, sx1 = 0.188, sy0 = 0.052, sy1 = 0.120;
         const polys = [
@@ -1014,7 +1014,7 @@ window.MedBot = window.MedBot || {};
           const rx0 = sx0 + i * pitch - ribW * 0.5, rx1 = rx0 + ribW;
           polys.push([[rx0, sy0], [rx1, sy0], [rx1, sy1], [rx0, sy1]]);
         }
-        return buildMultiPolyPlate(gl, polys, 0.0028);
+        return buildMultiPolyPlate(gl, polys, 0.0020);
       })(),
       coverPlateR:  (() => {
         const sx0 = 0.110, sx1 = 0.156, sy0 = -0.156, sy1 = -0.106;
@@ -1034,9 +1034,9 @@ window.MedBot = window.MedBot || {};
           const rx0 = sx0 + i * pitch - ribW * 0.5, rx1 = rx0 + ribW;
           polys.push([[rx0, sy0], [rx1, sy0], [rx1, sy1], [rx0, sy1]]);
         }
-        return buildMultiPolyPlate(gl, polys, 0.0028);
+        return buildMultiPolyPlate(gl, polys, 0.0020);
       })(),
-      // Exact 1:1 Coplanar CNC Laser-Cut Brushed-Gold Side Pocket Covers WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOT STRIPS (Rear + Front Heat-Relief Zones!)
+      // Exact 1:1 Coplanar CNC Laser-Cut Brushed-Gold Side Pocket Covers (exact 2.0 mm АМг2) WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOT STRIPS!
       sideCoverL: (() => {
         const xMin = -0.2645, xMax = 0.0935, yMin = 0.131, yMax = 0.193, vy0 = 0.145, vy1 = 0.179;
         const rx0 = -0.232, rx1 = -0.172, fx0 = 0.032, fx1 = 0.074;
@@ -1046,19 +1046,17 @@ window.MedBot = window.MedBot || {};
           rect(rx0, rx1, yMin, vy0), rect(rx0, rx1, vy1, yMax),
           rect(fx0, fx1, yMin, vy0), rect(fx0, fx1, vy1, yMax)
         ];
-        // Rear-Left Vent Zone (5 exact 6.4 mm through-cut slots, 4 solid 7.0 mm ribs)
         const rN = 5, rSlot = 0.0064, rRib = ((rx1 - rx0) - rN * rSlot) / (rN - 1);
         for (let i = 0; i < rN - 1; i++) {
           const a = rx0 + (i + 1) * rSlot + i * rRib;
           polys.push(rect(a, a + rRib, vy0, vy1));
         }
-        // Front-Left Vent Zone over HX711 & front 12V grommet (4 exact 5.6 mm through-cut slots, 3 solid 6.53 mm ribs)
         const fN = 4, fSlot = 0.0056, fRib = ((fx1 - fx0) - fN * fSlot) / (fN - 1);
         for (let i = 0; i < fN - 1; i++) {
           const a = fx0 + (i + 1) * fSlot + i * fRib;
           polys.push(rect(a, a + fRib, vy0, vy1));
         }
-        return buildMultiPolyPlate(gl, polys, 0.0028);
+        return buildMultiPolyPlate(gl, polys, 0.0020);
       })(),
       sideCoverR: (() => {
         const xMin = -0.2645, xMax = 0.0935, yMin = -0.193, yMax = -0.131, vy0 = -0.179, vy1 = -0.145;
@@ -1069,19 +1067,17 @@ window.MedBot = window.MedBot || {};
           rect(rx0, rx1, yMin, vy0), rect(rx0, rx1, vy1, yMax),
           rect(fx0, fx1, yMin, vy0), rect(fx0, fx1, vy1, yMax)
         ];
-        // Rear-Right Vent Zone (5 exact 6.4 mm through-cut slots symmetrical to Rear-Left!)
         const rN = 5, rSlot = 0.0064, rRib = ((rx1 - rx0) - rN * rSlot) / (rN - 1);
         for (let i = 0; i < rN - 1; i++) {
           const a = rx0 + (i + 1) * rSlot + i * rRib;
           polys.push(rect(a, a + rRib, vy0, vy1));
         }
-        // Front-Right Vent Zone over front-right 12V grommet & IRF520/Audio pass-through (4 exact 5.6 mm through-cut slots!)
         const fN = 4, fSlot = 0.0056, fRib = ((fx1 - fx0) - fN * fSlot) / (fN - 1);
         for (let i = 0; i < fN - 1; i++) {
           const a = fx0 + (i + 1) * fSlot + i * fRib;
           polys.push(rect(a, a + fRib, vy0, vy1));
         }
-        return buildMultiPolyPlate(gl, polys, 0.0028);
+        return buildMultiPolyPlate(gl, polys, 0.0020);
       })()
     };
 
