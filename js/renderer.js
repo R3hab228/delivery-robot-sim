@@ -992,6 +992,87 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.bevBox, M.boxAt(mDeck, 0.114, -0.100, 0.081, 0.010, 0.004, 0.010), C_BLK, 0.16, 0.44, T_AMB+8, 0, null, false, 'medlock');
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.106, -0.095, 0.076, 0.0035, 0.0035, 0.002), lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'medlock');
       queuePart(meshes.wireLockPwr, mBox, [0.88,0.18,0.18,1], 0.08, 0.46, T_AMB+4, 0, null, false, 'medlock');
+
+      // ==================== SIDE POCKET UPGRADES (LEFT & RIGHT OF 14L MEDICAL BOX!) ====================
+      // 1) Neat Side Slotted PVC/PETG Cable Ducts (26 × 22 × 344 mm) with Removable Snap-On Covers (lift on mPlates during Explode!)
+      for (const s of [1, -1]) {
+        const dy = s * 0.176;
+        addPickable('cableDuct', M.m4Pt(mDeck, [-0.140, dy, 0.082]), 0.052, 2);
+        // Duct floor + outer solid wall against gold tray + slotted inner comb teeth + end caps
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.086, dy, 0.070, 0.344, 0.026, 0.0024), [0.11,0.13,0.16,1], 0.10, 0.54, T_AMB+2, 0, null, false, 'cableDuct');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.086, s*0.188, 0.080, 0.344, 0.0024, 0.021), [0.12,0.14,0.18,1], 0.10, 0.54, T_AMB+2, 0, null, false, 'cableDuct');
+        for (let ci = 0; ci < 9; ci++) {
+          const cx = -0.242 + ci * 0.038;
+          queuePart(meshes.flatBox, M.boxAt(mDeck, cx, s*0.164, 0.080, 0.026, 0.0024, 0.021), [0.12,0.14,0.18,1], 0.10, 0.54, T_AMB+2, 0, null, false, 'cableDuct');
+        }
+        for (const ex of [-0.257, 0.085]) {
+          queuePart(meshes.flatBox, M.boxAt(mDeck, ex, dy, 0.080, 0.003, 0.026, 0.021), [0.08,0.09,0.11,1], 0.10, 0.60, T_AMB+2, 0, null, false, 'cableDuct');
+        }
+        // Removable molded snap-on duct cover (splits cleanly around front silicone harness portal x in [0.016, 0.056]!)
+        queuePart(meshes.bevBox, M.boxAt(mPlates, -0.121, dy, 0.0915, 0.274, 0.028, 0.0030), [1,1,1,1], 0.12, 0.48, T_AMB+2, 0, tex.cableDuct, true, 'cableDuct');
+        queuePart(meshes.bevBox, M.boxAt(mPlates,  0.071, dy, 0.0915, 0.030, 0.028, 0.0030), [1,1,1,1], 0.12, 0.48, T_AMB+2, 0, tex.cableDuct, false, 'cableDuct');
+        // Rubber cable exit portal collar around front silicone loops
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.017, dy, 0.091, 0.004, 0.027, 0.004), [0.06,0.07,0.09,1], 0.06, 0.80, T_AMB+2, 0, null, false, 'cableDuct');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.055, dy, 0.091, 0.004, 0.027, 0.004), [0.06,0.07,0.09,1], 0.06, 0.80, T_AMB+2, 0, null, false, 'cableDuct');
+      }
+
+      // 2) Angled Anodized Black Aluminum Service Panel in Right Side Pocket (USB 3.0 RPi 5 + MANUAL UNLOCK + Wi-Fi / ROS 2 LEDs!)
+      addPickable('servicePanel', M.m4Pt(mDeck, [-0.015, -0.145, 0.118]), 0.056, 2);
+      // Twin 2.0 mm aluminum support legs bolted onto 3.0 mm gold deck
+      for (const sx of [-0.060, 0.030]) {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, sx, -0.145, 0.092, 0.003, 0.024, 0.044), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'servicePanel');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, sx, -0.145, 0.070, 0.014, 0.024, 0.0025), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'servicePanel');
+        queuePart(meshes.hexNut, M.boxAt(mDeck, sx, -0.145, 0.0725, 0.005, 0.005, 0.0025), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'servicePanel');
+      }
+      // Console housing tilted 22 deg toward right side & top for effortless real-world access!
+      const spM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(-0.015, -0.145, 0.116)), M.m4RotX(0.38));
+      queuePart(meshes.bevBox, M.boxAt(spM, 0, 0, -0.006, 0.106, 0.029, 0.013), [0.11,0.13,0.16,1], 0.65, 0.36, T_AMB+4, 0, null, true, 'servicePanel');
+      queuePart(meshes.flatBox, M.boxAt(spM, 0, 0, 0.0012, 0.103, 0.026, 0.0016), [1,1,1,1], 0.40, 0.34, T_AMB+4, 0.06, tex.servicePanel, false, 'servicePanel');
+      // 4× Stainless M2.5 faceplate corner screws
+      for (const [fx, fy] of [[-0.047,-0.010],[0.047,-0.010],[-0.047,0.010],[0.047,0.010]]) {
+        queuePart(meshes.cyl, M.boxAt(spM, fx, fy, 0.0026, 0.0035, 0.0035, 0.0015), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'servicePanel');
+      }
+      // Panel-Mount USB 3.0 Port (steel shield + recessed cavity + bright blue USB 3.0 tongue!)
+      queuePart(meshes.bevBox, M.boxAt(spM, -0.032, 0.001, 0.0032, 0.016, 0.009, 0.004), C_STL, 0.94, 0.18, T_AMB+5, 0, null, false, 'servicePanel');
+      queuePart(meshes.flatBox, M.boxAt(spM, -0.032, 0.001, 0.0054, 0.013, 0.0065, 0.001), [0.03,0.04,0.06,1], 0.1, 0.9, T_AMB+5, 0, null, false, 'servicePanel');
+      queuePart(meshes.flatBox, M.boxAt(spM, -0.032, 0.0028, 0.0057, 0.012, 0.0024, 0.0012), [0.08,0.48,0.98,1], 0.15, 0.25, T_AMB+5, 0.25, null, false, 'servicePanel');
+      // Anti-Vandal Chrome Pushbutton "MANUAL UNLOCK" (Ø12mm chrome bezel + glowing ring + push plunger!)
+      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0035, 0.014, 0.014, 0.004), C_STL, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
+      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0058, 0.0112, 0.0112, 0.0018), lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, null, 0.95, null, false, 'servicePanel');
+      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, lockUnlocked ? 0.0064 : 0.0076, 0.0085, 0.0085, 0.0032), C_ALU, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
+      // 2× Panel 5mm LEDs in Chrome Bezels: Wi-Fi (blinking cyan-blue) & ROS 2 (live green / purple AI / red fault!)
+      const wifiBlink = Math.sin(sim.simTime * 8.5) > -0.35;
+      const rosCol = P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]);
+      for (const [lx, lCol, lEm] of [[0.027, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.20,0.35,1], wifiBlink ? 0.96 : 0.25], [0.041, rosCol, 0.95]]) {
+        queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0032, 0.0078, 0.0078, 0.0032), C_STL, 0.94, 0.16, T_AMB+4, 0, null, false, 'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0054, 0.0052, 0.0052, 0.0028), lCol, 0.1, 0.18, null, lEm, null, false, 'servicePanel');
+      }
+      queuePart(meshes.wireSrvUsb,  mDeck, [0.09,0.10,0.12,1], 0.10, 0.48, T_AMB+5, 0, null, false, 'servicePanel');
+      queuePart(meshes.wireSrvCtrl, mDeck, [0.24,0.58,0.92,1], 0.08, 0.50, T_AMB+4, 0, null, false, 'servicePanel');
+
+      // 3) 2× Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) flush-mounted on Left & Right Gold Tray Walls!
+      for (let ti = 0; ti < 2; ti++) {
+        const s = ti === 0 ? 1 : -1;
+        const tf = sim.sensors && sim.sensors.sideTof ? sim.sensors.sideTof[ti] : null;
+        const tfDist = tf ? tf.dist : 2.0;
+        addPickable('sideTof', M.m4Pt(mDeck, [-0.085, s * 0.197, 0.114]), 0.040, 2);
+        // External 3D-printed dark-grey PETG flush bezel (24 × 18 × 4 mm) + 2× M2 stainless screws
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, s*0.197, 0.114, 0.025, 0.004, 0.018), [1,1,1,1], 0.06, 0.56, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        for (const ox of [-0.009, 0.009]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, s*0.1995, 0.114, 0.0028, 0.0028, 0.0018, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+3, 0, null, false, 'sideTof');
+        }
+        // Dark IR optical window + twin ruby-red 940nm VCSEL/SPAD lenses + live proximity status micro-LED
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1992, 0.114, 0.012, 0.0014, 0.0085), [0.04,0.05,0.08,1], 0.25, 0.08, T_AMB+5, 0, null, false, 'sideTof');
+        for (const ox of [-0.0028, 0.0028]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, s*0.2000, 0.114, 0.0032, 0.0032, 0.0012, Math.PI/2, 0, 0), [0.46,0.06,0.14,1], 0.18, 0.06, T_AMB+5, 0.22, null, false, 'sideTof');
+        }
+        const tfLed = tfDist < 0.25 ? [1.0,0.18,0.18,1] : (tfDist < 0.50 ? [0.98,0.72,0.12,1] : [0.76,0.34,1.0,1]);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1996, 0.107, 0.0030, 0.0012, 0.0024), tfLed, 0.1, 0.2, null, 0.95, null, false, 'sideTof');
+        // Internal Purple GY-530 VL53L0X Breakout PCB mounted cleanly on inside face of gold tray wall!
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1905, 0.114, 0.015, 0.0022, 0.012), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
+      }
+      queuePart(meshes.wireTofL, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
+      queuePart(meshes.wireTofR, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
       for (const s of [1, -1]) {
         // Lower side webs under silicone harness pass-through notches + protective black EPDM edge-trim strip
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.094, s*0.174, 0.075, 0.0028, 0.040, 0.014), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
@@ -1341,6 +1422,20 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.flatBox, bm, sCol, 0, 1, null, 0.72, null, false);
           if (sn.hit) {
             queuePart(meshes.cyl, M.boxAt(I, sn.hx, sn.hy, sn.hz, 0.026, 0.026, 0.026), sCol, 0.1, 0.2, null, 0.95, null, false);
+          }
+        }
+        // Render 2x Side Wall Laser ToF VL53L0X 940nm Beams (magenta clear / amber <500mm / red <250mm!)
+        const sideTof = sim.sensors && sim.sensors.sideTof;
+        if (sideTof) {
+          for (let ti = 0; ti < sideTof.length; ti++) {
+            const tf = sideTof[ti];
+            const tCol = tf.dist < 0.25 ? [1.0, 0.18, 0.18, 1] : (tf.dist < 0.50 ? [0.98, 0.72, 0.12, 1] : [0.76, 0.32, 1.0, 1]);
+            const wa = sim.yaw + (ti === 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+            const bm = M.m4Mul(M.m4Mul(M.m4Trans((tf.ox+tf.hx)*0.5, (tf.oy+tf.hy)*0.5, tf.oz), M.m4RotZ(wa)), M.m4Scale(tf.dist, 0.0024, 0.0024));
+            queuePart(meshes.flatBox, bm, tCol, 0, 1, null, 0.78, null, false);
+            if (tf.hit) {
+              queuePart(meshes.cyl, M.boxAt(I, tf.hx, tf.hy, tf.hz, 0.022, 0.022, 0.022), tCol, 0.1, 0.2, null, 0.98, null, false);
+            }
           }
         }
       }

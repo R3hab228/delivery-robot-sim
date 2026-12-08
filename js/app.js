@@ -585,6 +585,21 @@
         sLockVal.textContent = `${lk.locked ? 'ЗАБЛОКИРОВАН' : 'РАЗБЛОКИРОВАН'} · Циклов: ${lk.cycles}`;
         sLockVal.style.color = lk.locked ? '#22c55e' : '#f59e0b';
       }
+
+      const sTofVal = document.getElementById('sTofVal');
+      const tf = sim.sensors.sideTof;
+      if (sTofVal && tf && tf.length === 2) {
+        const minMm = Math.min(tf[0].mm, tf[1].mm);
+        sTofVal.textContent = `L ${tf[0].mm} · R ${tf[1].mm} мм${minMm < 250 ? ' · СТЕНА!' : ''}`;
+        sTofVal.style.color = minMm < 250 ? '#ef4444' : (minMm < 500 ? '#f59e0b' : '#c084fc');
+      }
+
+      const sSrvVal = document.getElementById('sSrvVal');
+      if (sSrvVal) {
+        const rosOk = !P.faults.lidarFault;
+        sSrvVal.textContent = `USB 3.0 · Wi-Fi OK · ${rosOk ? 'ROS 2' : 'ROS WARN'}`;
+        sSrvVal.style.color = rosOk ? '#38bdf8' : '#ef4444';
+      }
     }
 
     if (vs.selectedPartId) refreshInspector();
@@ -656,6 +671,8 @@
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
     if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate') setCamMode('bay');
+    else if (pid === 'servicePanel') { vs.camMode = 'orbit'; vs.yaw = -1.18; vs.pitch = 0.72; vs.dist = 0.82; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
+    else if (pid === 'sideTof') { vs.camMode = 'orbit'; vs.yaw = -1.45; vs.pitch = 0.28; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); if (!vs.showLidar) toggleLidar(); }
     else if (pid === 'coldchain' || pid === 'medlock' || pid === 'audio') { vs.camMode = 'orbit'; vs.yaw = -0.68; vs.pitch = 0.42; vs.dist = 1.02; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     else if (pid === 'sonar') { vs.camMode = 'orbit'; vs.yaw = 0.35; vs.pitch = 0.25; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     vs.selectedPartId = pid;

@@ -504,6 +504,54 @@ window.MedBot = window.MedBot || {};
         hz: op[2]
       };
     }
+
+    // 2× Side Wall Laser ToF Sensors (VL53L0X GY-530, 940 nm, 30..2000 mm, ±2 mm, Left +90° / Right -90°)
+    if (sim.sensors.sideTof) {
+      const TOF_MOUNTS = [
+        { name: 'L', pos: [-0.085,  0.199, 0.114], relA:  Math.PI * 0.5 },
+        { name: 'R', pos: [-0.085, -0.199, 0.114], relA: -Math.PI * 0.5 }
+      ];
+      for (let i = 0; i < 2; i++) {
+        const tm = TOF_MOUNTS[i];
+        const op = MB.Math.m4Pt(chM, tm.pos);
+        const wa = sim.yaw + tm.relA;
+        const dx = Math.cos(wa), dy = Math.sin(wa);
+        let bestT = 2.00;
+        function hitBoxTof(x0, x1, y0, y1) {
+          let tmin = -1e9, tmax = 1e9;
+          if (Math.abs(dx) > 1e-6) {
+            let t1 = (x0 - op[0]) / dx, t2 = (x1 - op[0]) / dx;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          } else if (op[0] < x0 || op[0] > x1) return;
+          if (Math.abs(dy) > 1e-6) {
+            let t1 = (y0 - op[1]) / dy, t2 = (y1 - op[1]) / dy;
+            if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          } else if (op[1] < y0 || op[1] > y1) return;
+          if (tmax >= Math.max(0.03, tmin) && tmin > 0.03 && tmin < bestT) bestT = tmin;
+        }
+        for (let k = 0; k < CLINIC_WALLS.length; k++) { const w = CLINIC_WALLS[k]; hitBoxTof(w.x0, w.x1, w.y0, w.y1); }
+        for (let k = 0; k < CLINIC_PROPS.length; k++) { const p = CLINIC_PROPS[k]; if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitBoxTof(p.x0, p.x1, p.y0, p.y1); }
+        if (cfg.obsType === 'clinic' && cfg.showPeople) {
+          for (let k = 0; k < people.length; k++) { const pe = people[k]; if (pe.active) hitBoxTof(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22); }
+        }
+        const hit = bestT < 1.98;
+        const jit = hit ? Math.sin(sim.simTime * 43 + i * 3.7) * 0.002 : 0;
+        const dist = clamp(bestT + jit, 0.03, 2.00);
+        sim.sensors.sideTof[i] = {
+          name: tm.name,
+          dist,
+          mm: Math.round(dist * 1000),
+          hit,
+          warn: dist < 0.25,
+          ox: op[0], oy: op[1], oz: op[2],
+          hx: op[0] + dx * dist,
+          hy: op[1] + dy * dist,
+          hz: op[2]
+        };
+      }
+    }
     return sim.sensors.sonar;
   }
 
@@ -610,6 +658,10 @@ window.MedBot = window.MedBot || {};
           { name: 'L', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: 0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0.5, hz: 0.26 },
           { name: 'C', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: 0.00, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0,   hz: 0.26 },
           { name: 'R', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: -0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: -0.5, hz: 0.26 }
+        ],
+        sideTof: [
+          { name: 'L', dist: 2.00, mm: 2000, hit: false, warn: false, ox: 0, oy: 0.2, oz: 0.29, hx: 0, hy: 2.2, hz: 0.29 },
+          { name: 'R', dist: 2.00, mm: 2000, hit: false, warn: false, ox: 0, oy: -0.2, oz: 0.29, hx: 0, hy: -2.2, hz: 0.29 }
         ],
         ina226: {
           busV: 13.22,
@@ -1826,6 +1878,33 @@ window.MedBot = window.MedBot || {};
       specs: 'Динамик Ø40мм 4Ω/3Вт + I²S MAX98357A + активный Buzzer Ø12мм • ~150 грн',
       desc: 'Голосовые уведомления робота воспроизводятся с Raspberry Pi 5 через I²S-усилитель MAX98357A на динамик Ø40 мм за перфорацией золотого борта. Активная пищалка Buzzer 5V у ESP32 подаёт звуковой сигнал заднего хода и аварии холодовой цепи.',
       live: () => `I²S MAX98357A: ГОТОВ • Buzzer 5V: ${(sim.vFwd < -0.05 || faults.fuseBlown) ? 'АКТИВЕН' : 'ОЖИДАНИЕ'}`
+    },
+    sideTof: {
+      title: '2× Боковые лазерные ToF-датчики стен VL53L0X (GY-530)',
+      specs: '13 × 10.5 мм • 940 нм VCSEL • 30–2000 мм (±2 мм) • I²C • ~180 грн (2×90 грн)',
+      desc: 'Установлены заподлицо в левый и правый золотые борта по центру медбокса в 3D-печатных PETG-рамках с ИК-окошком. Точно контролируют боковой зазор при проезде узких коридоров и дверных проёмов, где передние 3 сонара уже не видят.',
+      live: () => {
+        const tf = sim.sensors && sim.sensors.sideTof;
+        if (!tf) return 'L: 2000 мм • R: 2000 мм';
+        const st = (tf[0].warn || tf[1].warn) ? 'БЛИЗКО К СТЕНЕ!' : 'КОРИДОР ОК';
+        return `L: ${tf[0].mm} мм • R: ${tf[1].mm} мм • ${st}`;
+      }
+    },
+    servicePanel: {
+      title: 'Сервисная панель: USB 3.0 RPi 5 + MANUAL UNLOCK + Wi-Fi / ROS2',
+      specs: '104 × 28 мм (алюм. 2.0 мм) • USB-A 3.0 удлинитель + кнопка Ø12мм + 2× LED • ~160 грн',
+      desc: 'Установлена в правом кармане под наклоном 22° для удобного доступа сверху. Позволяет подключить флешку/клавиатуру к Raspberry Pi 5 без разборки корпуса, вручную разблокировать замок LY-03 кнопкой MANUAL UNLOCK и видеть статус Wi-Fi / ROS 2.',
+      live: () => {
+        const lk = sim.sensors && sim.sensors.medLock;
+        const ros = faults.lidarFault ? 'WARN (LiDAR)' : 'ROS2 ONLINE';
+        return `USB 3.0: READY • UNLOCK: ${lk && !lk.locked ? 'ОТКРЫТ' : 'ЗАКРЫТ'} • Wi-Fi: -54dBm • ${ros}`;
+      }
+    },
+    cableDuct: {
+      title: 'Боковые кабель-каналы с защитными съёмными крышками (26 × 22 мм)',
+      specs: '2× 344 × 26 × 22 мм • PETG/ПВХ короб с гребёнкой и защёлкой • ~90 грн',
+      desc: 'Проложены вдоль левого и правого золотых бортов. Аккуратно прячут шлейфы VL53L0X, коаксиал Wi-Fi, геркон MC-38, USB-удлинитель сервисной панели и силовые петли — провода не перетираются при вынимании термобокса. В режиме «Разборка» (E) крышки снимаются!',
+      live: () => 'Канал L: Wi-Fi + MC-38 + ToF L • Канал R: USB 3.0 + DS18B20 + ToF R'
     },
     sonar: {
       title: '3× Ультразвуковые сонары HC-SR04 (Бампер ближней зоны)',

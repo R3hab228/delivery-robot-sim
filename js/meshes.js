@@ -286,7 +286,12 @@ window.MedBot = window.MedBot || {};
       wireRtcI2c:   buildTubeMesh(gl, [[-0.195,-0.056,-0.048],[-0.195,0.005,-0.054],[-0.195,0.065,-0.042]], 0.0018, 6),
       wireBmsBal:   buildTubeMesh(gl, [[-0.035,0.008,0.036],[-0.022,0.022,0.036],[-0.014,0.038,0.028]], 0.0024, 6),
       wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.0018, 6),
-      wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.0020, 6)
+      wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.0020, 6),
+      // Side Pocket Upgrades: Service Panel USB 3.0 & Control Harness + 2× Side VL53L0X ToF I2C Leads (all routed inside side cable ducts!)
+      wireSrvUsb:   buildTubeMesh(gl, [[-0.036,-0.145,0.106],[-0.036,-0.172,0.082],[0.030,-0.172,0.082],[0.094,-0.172,0.088],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.0032, 7),
+      wireSrvCtrl:  buildTubeMesh(gl, [[0.012,-0.145,0.106],[0.012,-0.172,0.080],[0.035,-0.168,0.074],[0.035,-0.168,0.063]], 0.0020, 6),
+      wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.0018, 6),
+      wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.0018, 6)
     };
 
     const textures = {
@@ -786,6 +791,58 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('XY-MOS 400W', w / 2, 118);
         ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
         ctx.fillText('TRIG • VIN • VOUT', w / 2, 144);
+      }, false),
+
+      // Laser-Engraved Anodized Black Aluminum Service Panel Faceplate (USB 3.0 + MANUAL UNLOCK + WIFI / ROS2!)
+      servicePanel: makeCanvasTex(gl, 512, 160, (ctx, w, h) => {
+        ctx.fillStyle = '#11151d'; ctx.fillRect(0, 0, w, h);
+        // Subtle fine brushed anodized grain
+        ctx.fillStyle = 'rgba(255,255,255,0.025)';
+        for (let y = 0; y < h; y += 2) ctx.fillRect(0, y, w, 1);
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 5; ctx.strokeRect(5, 5, w - 10, h - 10);
+        // Top header technical strip
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(10, 10, w - 20, 26);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('SERVICE PANEL  •  RPi 5 DEBUG / OVERRIDE', w / 2, 28);
+        // Section dividers
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(175, 42); ctx.lineTo(175, 146); ctx.moveTo(345, 42); ctx.lineTo(345, 146); ctx.stroke();
+        // Bottom crisp white laser-engraved legends under USB-A, MANUAL UNLOCK, and WIFI/ROS2 LEDs
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 17px monospace';
+        ctx.fillText('USB 3.0', 92, 140);
+        ctx.fillStyle = '#f87171';
+        ctx.fillText('MANUAL UNLOCK', 260, 140);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 15px monospace';
+        ctx.fillText('Wi-Fi', 392, 140);
+        ctx.fillText('ROS 2', 462, 140);
+      }, false),
+
+      // Purple GY-530 VL53L0X Laser ToF 940nm Breakout PCB (13 × 10.5 mm)
+      vl53l0x: makeCanvasTex(gl, 128, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#581c87'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // Center dark VL53L0X optical LGA-12 package with twin IR apertures
+        ctx.fillStyle = '#090d16'; ctx.fillRect(36, 36, 56, 40);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.beginPath(); ctx.arc(52, 56, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(76, 56, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('VL53L0X', w / 2, 24);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px monospace';
+        ctx.fillText('VIN GND SDA SCL', w / 2, 110);
+      }, false),
+
+      // Matte Dark-Graphite Side Cable-Duct Snap-Cover Texture (realistic molded PVC/PETG longitudinal ridges & slot marks!)
+      cableDuct: makeCanvasTex(gl, 512, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, w, h);
+        // Longitudinal snap-lid bevel grooves
+        ctx.fillStyle = '#262c37'; ctx.fillRect(0, 10, w, 8); ctx.fillRect(0, h - 18, w, 8);
+        ctx.fillStyle = '#101319'; ctx.fillRect(0, 18, w, 3); ctx.fillRect(0, h - 21, w, 3);
+        // Subtle fine matte texture + periodic service clip ticks
+        ctx.fillStyle = 'rgba(255,255,255,0.035)';
+        for (let x = 24; x < w; x += 64) ctx.fillRect(x, 26, 4, h - 52);
+        ctx.fillStyle = '#64748b'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('CABLE DUCT  26x22  •  12V / I2C / USB', w / 2, h / 2 + 6);
       }, false),
 
       w3230: gl.createTexture(),
