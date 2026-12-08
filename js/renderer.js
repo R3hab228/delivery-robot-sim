@@ -567,16 +567,47 @@ window.MedBot = window.MedBot || {};
         if (exp > 0.12) {
           queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.048, 0.48, 0.34, 0.022), [1,1,1,1], 0.72, 0.36, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         }
-        // ========== 1:1 MILLIMETER-EXACT SHEET-METAL POWER BAY INTERIOR (480 × 340 × 125 mm, 3.0 mm Aluminum Base!) ==========
-        // Real 3.0 mm structural brushed aluminum base plate + 2.0 mm bent aluminum corner mounting L-brackets
+        // ========== 1:1 MILLIMETER-EXACT SHEET-METAL POWER BAY INTERIOR (480 × 340 × 125 mm, 3.0 mm Base + 2.0 mm Framed Cutaway Steel Walls!) ==========
+        // Real 3.0 mm structural brushed aluminum base plate + internal corner L-brackets
         queuePart(meshes.bevBox, M.boxAt(chM, -0.02, 0, -0.062, 0.48, 0.34, 0.0035), [0.22,0.25,0.30,1], 0.84, 0.28, T_AMB+3, 0, null, true, 'powerbay');
-        // 2.0 mm folded perimeter bottom stiffening lip
-        for (const sy of [0.168, -0.168]) {
-          queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, -0.054, 0.48, 0.0025, 0.016), [0.18,0.20,0.24,1], 0.82, 0.30, T_AMB+3, 0, null, false, 'powerbay');
-        }
         for (const [px, py] of [[-0.248,0.160],[-0.248,-0.160],[0.208,0.160],[0.208,-0.160]]) {
           queuePart(meshes.flatBox, M.boxAt(chM, px, py, -0.004, 0.012, 0.0025, 0.116), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
           queuePart(meshes.flatBox, M.boxAt(chM, px, py, -0.004, 0.0025, 0.012, 0.116), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
+        }
+        // In Cutaway (Разрез) mode, keep REAL 2.0 mm powder-coated black steel Front/Rear walls & framed Side Cutaway windows (never naked air!)
+        if (exp <= 0.12) {
+          // Solid 2.0 mm powder-coated steel Front Wall (+X) and Rear Wall (-X) + Rear Nameplate + External Fan Grille
+          queuePart(meshes.bevBox, M.boxAt(chM,  0.219, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.259, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.261, 0.06, 0.005, 0.006, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
+          // Left & Right 2.0 mm steel side walls with CNC-framed CAD inspection windows + M8 structural pillars!
+          for (const s of [1, -1]) {
+            const sy = s * 0.169;
+            // Continuous 24 mm lower sill + 16 mm upper mounting rail
+            queuePart(meshes.bevBox, M.boxAt(chM, -0.020, sy, -0.051, 0.480, 0.0028, 0.024), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+            queuePart(meshes.bevBox, M.boxAt(chM, -0.020, sy,  0.049, 0.480, 0.0028, 0.016), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+            // Machined bright steel cut-edge highlight along window sills (shows real 2.0 mm metal wall thickness!)
+            queuePart(meshes.flatBox, M.boxAt(chM, -0.020, sy, -0.0385, 0.440, 0.0030, 0.0018), C_ALU, 0.92, 0.20, T_AMB+3, 0, null, false, 'powerbay');
+            queuePart(meshes.flatBox, M.boxAt(chM, -0.020, sy,  0.0405, 0.440, 0.0030, 0.0018), C_ALU, 0.92, 0.20, T_AMB+3, 0, null, false, 'powerbay');
+            // Front solid cheek pillar + Rear solid cheek pillar (holds XT60 cleanly!)
+            queuePart(meshes.bevBox, M.boxAt(chM,  0.203, sy, -0.005, 0.034, 0.0028, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+            queuePart(meshes.bevBox, M.boxAt(chM, -0.237, sy, -0.005, 0.046, 0.0028, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+            // 2× Structural M8-rod load-bearing side wall ribs + rubber motor-wire grommets (connects pillow blocks to outer pivots!)
+            for (const rx of [0.060, -0.135]) {
+              queuePart(meshes.bevBox, M.boxAt(chM, rx, sy, -0.005, 0.032, 0.0028, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+              queuePart(meshes.cyl, M.boxAt(chM, rx, s * 0.171, -0.018, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
+            }
+          }
+          // Left steel mounting boss ear holding main red power rocker switch at x = -0.180 + external XT60/switch faces
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.169, -0.028, 0.026, 0.0028, 0.036), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.172, -0.025, 0.022, 0.008, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
+        } else {
+          // Exploded view: keep slim 16 mm perimeter stiffening lip on the tray so internals stay 100% open
+          for (const sy of [0.168, -0.168]) {
+            queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, -0.054, 0.48, 0.0025, 0.016), [0.18,0.20,0.24,1], 0.82, 0.30, T_AMB+3, 0, null, false, 'powerbay');
+          }
         }
 
         // 1. REAL 1:1 12.8V 12Ah LiFePO4 4S BATTERY PACK (151 × 98 × 84 mm) — sits cleanly BETWEEN the two M8 rods!
@@ -769,9 +800,11 @@ window.MedBot = window.MedBot || {};
         // Real 3.0 mm sheet aluminum deck plate (top at z=0.0685) + 12 mm down-bent perimeter stiffening flanges (2.5 mm wall!)
         queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, 0, 0.067, 0.62, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       } else {
+        // In Cutaway mode, keep solid 3.0 mm gold sheet-metal floor under Raspberry Pi 5 & Mast Base (x in [0.092, 0.325]) + rear edge + side rails!
         queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015,  0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
         queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, -0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.265, 0, 0.067, 0.12, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.2085, 0,     0.067, 0.233, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck,-0.275,  0,     0.067, 0.040, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       }
       // 2.5 mm down-bent sheet-metal deck perimeter edge flanges (gives true stamped aluminum edge silhouette!)
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015,  0.219, 0.060, 0.62, 0.0028, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
@@ -835,6 +868,25 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.hexNut, M.boxAt(mDeck, 0.188, s*0.201, bz, 0.007, 0.007, 0.005, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
         }
       }
+      // REAL 2.5 mm Bent Anodized Gold Interior Partition Bulkheads (Separates 14L Cold Box from RPi 5 & Mast Bay!)
+      // 1) Transverse main bulkhead at x = +0.094 with 7 mm folded top mounting flange + twin side cable-pass notches!
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.094, 0, 0.101, 0.0028, 0.308, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0975, 0, 0.134, 0.008, 0.308, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
+      for (const s of [1, -1]) {
+        // Lower side webs under silicone harness pass-through notches + protective black EPDM edge-trim strip
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.094, s*0.174, 0.075, 0.0028, 0.040, 0.014), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.094, s*0.174, 0.0825, 0.0046, 0.038, 0.0032), [0.07,0.08,0.10,1], 0.10, 0.72, T_AMB+2, 0, null, false);
+        // CNC aluminum bottom mounting L-angle + stainless M3 bolts securing bulkhead to 3.0 mm deck
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.100, s*0.105, 0.070, 0.010, 0.024, 0.0025), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, 0.102, s*0.105, 0.0725, 0.005, 0.005, 0.0025), C_STL, 0.94, 0.16, T_AMB+2, 0, null, false);
+      }
+      // 2) Longitudinal 2.5 mm divider wall at y = +0.012 separating RPi 5 compartment (y>0.012) from Mast bay (y<0.012), with USB cable arch!
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.135, 0.012, 0.101, 0.080, 0.0028, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.191, 0.012, 0.118, 0.032, 0.0028, 0.033), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.191, 0.012, 0.101, 0.032, 0.0046, 0.0032), [0.07,0.08,0.10,1], 0.10, 0.72, T_AMB+3, 0, null, false);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.217, 0.012, 0.101, 0.020, 0.0028, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      // Continuous 7 mm folded top support flange along divider wall (supports inner seam of both ventilated cover plates!)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.161, 0.012, 0.134, 0.132, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
 
       // 3× REAL 1:1 HC-SR04 ULTRASONIC SONARS (45 × 20 × 15 mm) on Front Golden Deck Edge (L +32°, C 0°, R -32°)!
       const sonarMounts = [
@@ -878,14 +930,19 @@ window.MedBot = window.MedBot || {};
         [0.112,-0.105, 0.012],                         // DS18B20 waterproof probe grommet
         [0.102, 0.042, 0.010],                         // W3230 power cable grommet
         [0.246, 0.148, 0.011], [0.252, 0.000, 0.011], [0.246, -0.148, 0.011], // 3x HC-SR04 grommets
+        [0.168, 0.056, 0.011], [0.122, 0.095, 0.011],  // RPi 5 floor-shelf DC-DC 5V & ESP32 USB-C pass-through grommets
         [-0.160, 0.168, 0.011]                         // Rear Wi-Fi coax grommet
       ];
       for (const [gx, gy, gd] of deckGrommets) {
         queuePart(meshes.cyl, M.boxAt(mDeck, gx, gy, 0.069, gd, gd, 0.005), [0.07,0.08,0.10,1], 0.12, 0.65, T_AMB+2, 0, null, false);
       }
 
-      // Raspberry Pi 5 (85×56×17 mm exact 1:1!) + Official Finned Active Cooler (lifts on mRpi!)
+      // Raspberry Pi 5 (85×56×17 mm exact 1:1!) mounted on 4× Brass M2.5 Standoffs + Official Finned Active Cooler (lifts on mRpi!)
       addPickable('rpi5', M.m4Pt(mRpi, [0.150, 0.078, 0.105]), 0.085, 1);
+      for (const [ox, oy] of [[-0.036,-0.022],[0.036,-0.022],[-0.036,0.022],[0.036,0.022]]) {
+        queuePart(meshes.hexNut, M.boxAt(mRpi, 0.145 + ox, 0.075 + oy, 0.0715, 0.0052, 0.0052, 0.0058), C_BRS, 0.92, 0.20, sim.temp.rpi*0.5, 0, null, false, 'rpi5');
+        queuePart(meshes.cyl,    M.boxAt(mRpi, 0.145 + ox, 0.075 + oy, 0.0772, 0.0044, 0.0044, 0.0018), C_STL, 0.95, 0.16, sim.temp.rpi*0.5, 0, null, false, 'rpi5');
+      }
       queuePart(meshes.flatBox, M.boxAt(mRpi, 0.145, 0.075, 0.075, 0.085, 0.056, 0.003), [1,1,1,1], 0.18, 0.42, sim.temp.rpi, 0, tex.rpi5, true, 'rpi5');
       queuePart(meshes.bevBox, M.boxAt(mRpi, 0.138, 0.075, 0.083, 0.064, 0.043, 0.006), C_ALU, 0.92, 0.22, sim.temp.rpi*0.92, 0, null, true, 'rpi5');
       for (let rf = -4; rf <= 4; rf++) {
