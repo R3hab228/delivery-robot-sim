@@ -233,7 +233,7 @@ window.MedBot = window.MedBot || {};
     // 3. DC-DC 12V->5V Buck Inductor Coil Whine (subtle 6.15 kHz, shifts with RPi 5 power draw!)
     const rpiW = sim.rpiPowerW || 4.0;
     dcdcOsc.frequency.setTargetAtTime(5950 + rpiW * 45, now, 0.08);
-    const dcdcVol = pwrOn ? Math.min(0.016, (0.0007 + (rpiW / 14) * 0.0018) * focusMul(['dcdc', 'esp32'])) : 0;
+    const dcdcVol = pwrOn ? Math.min(0.016, (0.0007 + (rpiW / 14) * 0.0018) * focusMul(['dcdc', 'mini360', 'esp32'])) : 0;
     dcdcGain.gain.setTargetAtTime(dcdcVol, now, 0.08);
 
     // 4. RPi 5 Active Cooler 30 mm Blower (0 / 3000 / 5000 / 8000 RPM real blade-pass frequency!)
@@ -366,10 +366,25 @@ window.MedBot = window.MedBot || {};
     o.start(now); o.stop(now + 0.075);
   }
 
+  // Authentic SIM800L 2G GSM 217 Hz TDMA transmission micro-burst!
+  function playGsmBurst() {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    [0.0, 0.09, 0.18, 0.34, 0.43].forEach(dt => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(217, now + dt);
+      g.gain.setValueAtTime(0.028, now + dt);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dt + 0.055);
+      o.connect(g); g.connect(c.destination);
+      o.start(now + dt); o.stop(now + dt + 0.06);
+    });
+  }
+
   MB.Audio = {
     setEnabled, setFocusPart, update, playClick,
     playEstopClick, playSwitchToggle, playSolenoidSnap,
-    playBootBeep, playBuzzerAlert, playFusePop,
+    playBootBeep, playBuzzerAlert, playFusePop, playGsmBurst,
     isEnabled: () => enabled
   };
 })(window.MedBot);

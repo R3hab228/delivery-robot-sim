@@ -49,6 +49,7 @@
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2.5 6 2.5 6-2.5v15l-6 2.5-6-2.5-6 2.5V6z"/><path d="M9 3.5v15M15 6v15"/></symbol>
     <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
     <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 010 8.4M7.8 16.2a6 6 0 010-8.4M19.1 4.9a10 10 0 010 14.2M4.9 19.1a10 10 0 010-14.2"/></symbol>
   </svg>
 
   <!-- Fullscreen 100vw x 100vh PBR WebGL Viewport -->
@@ -326,8 +327,12 @@
             <strong id="sTofVal" style="color:#c084fc">L 2000 · R 2000 мм</strong>
           </div>
           <div class="dyno-kpi sensor-pick" data-inspect="servicePanel" title="Клик — осмотреть сервис-панель (USB 3.0 / MANUAL UNLOCK)">
-            <span class="kpi-head"><svg class="ico"><use href="#i-chip"/></svg> Сервис-панель (USB 3.0 / ROS2)</span>
+            <span class="kpi-head"><svg class="ico"><use href="#i-cpu"/></svg> Сервис-панель (USB 3.0 / ROS2)</span>
             <strong id="sSrvVal" style="color:var(--accent)">USB 3.0 · Wi-Fi OK · ROS 2</strong>
+          </div>
+          <div class="dyno-kpi sensor-pick" data-inspect="sim800l" title="Клик — показать SIM800L, NRF24L01+, 2× Mini-360 и INA219 в отсеке">
+            <span class="kpi-head"><svg class="ico"><use href="#i-radio"/></svg> SIM800L · NRF24 · INA219</span>
+            <strong id="sGsmVal" style="color:var(--green)">2G -67dBm · NRF CH76 · 0.6А</strong>
           </div>
         </div>
       </div>
@@ -449,22 +454,24 @@
         <path id="wBatFuse" class="sch-wire flow-pwr" d="M 176 168 L 236 168" stroke="#ef4444" stroke-width="4"/>
         <path id="wFuseXy" class="sch-wire flow-pwr" d="M 332 168 L 392 168" stroke="#ef4444" stroke-width="4"/>
         <path id="wXyBus" class="sch-wire flow-pwr" d="M 508 168 L 570 168 L 570 90 L 635 90 M 570 168 L 635 168" stroke="#ef4444" stroke-width="3.5"/>
-        <!-- Main Power Switch -> Logic Bus (DC-DC, Fan, Lock) -->
-        <path id="wSwDcdc" class="sch-wire flow-pwr" d="M 355 168 L 355 288 L 415 288" stroke="#f59e0b" stroke-width="3"/>
-        <path id="wDcdcRpi" class="sch-wire flow-5v" d="M 555 288 L 635 288" stroke="#facc15" stroke-width="3"/>
+        <!-- Main Power Switch -> INA219 (R100 Logic) -> DC-DC 5V & 2x MH Mini-360 -->
+        <path id="wSwDcdc" class="sch-wire flow-pwr" d="M 355 168 L 355 244 L 385 244 M 489 244 L 510 244 L 510 288 L 525 288 M 489 244 L 510 244 L 510 352 L 499 352" stroke="#f59e0b" stroke-width="2.6"/>
+        <path id="wDcdcRpi" class="sch-wire flow-5v" d="M 609 288 L 635 288" stroke="#facc15" stroke-width="3"/>
+        <!-- Mini-360 #1 (4.1V) -> SIM800L & Mini-360 #2 (5.0V) -> ESP32 -->
+        <path id="wMiniOut" class="sch-wire flow-5v" d="M 499 362 L 542 362 L 542 412 M 499 352 L 585 352 L 585 398 L 635 398" stroke="#fb923c" stroke-width="2.2"/>
         <!-- Battery GND -> 50A/75mV Shunt -> GND Bus -->
-        <path id="wGndShunt" class="sch-wire flow-gnd" d="M 176 210 L 236 210 L 236 392 L 315 392" stroke="#64748b" stroke-width="4"/>
+        <path id="wGndShunt" class="sch-wire flow-gnd" d="M 176 210 L 210 210 L 210 426 L 236 426" stroke="#64748b" stroke-width="4"/>
         <!-- INA226 I2C & Kelvin Sense -->
-        <path id="wInaI2c" class="sch-wire flow-data" d="M 455 392 L 515 392 L 515 415 L 635 415" stroke="#a855f7" stroke-width="2"/>
+        <path id="wInaI2c" class="sch-wire flow-data" d="M 366 426 L 415 426 L 415 415 L 635 415" stroke="#a855f7" stroke-width="2"/>
         <!-- ESP32 <-> RPi 5 USB-C Data -->
         <path id="wEspUsb" class="sch-wire flow-data" d="M 718 338 L 718 378" stroke="#38bdf8" stroke-width="2.5"/>
         <!-- ESP32 -> BTS7960 PWM Control -->
         <path id="wEspPwm" class="sch-wire flow-data" d="M 785 395 L 820 395 L 820 128 L 795 128" stroke="#22d3ee" stroke-width="2"/>
         <!-- E-Stop -> XY-MOS Trigger -->
         <path id="wEstopTrig" class="sch-wire" d="M 450 86 L 450 138" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4 3"/>
-        <!-- Bus -> Fan 40mm & Lock LY-03 -->
-        <path id="wAuxFan" class="sch-wire flow-pwr" d="M 355 288 L 355 338 L 165 338" stroke="#f59e0b" stroke-width="2.2"/>
-        <path id="wAuxLock" class="sch-wire flow-data" d="M 795 436 L 835 436" stroke="#fb923c" stroke-width="2"/>
+        <!-- Bus -> Fan 40mm & Lock LY-03 & NRF24L01+ -->
+        <path id="wAuxFan" class="sch-wire flow-pwr" d="M 355 244 L 355 348 L 166 348" stroke="#f59e0b" stroke-width="2.2"/>
+        <path id="wAuxLock" class="sch-wire flow-data" d="M 795 436 L 835 436 M 795 310 L 835 310" stroke="#fb923c" stroke-width="2"/>
 
         <!-- CLICKABLE & LIVE HARDWARE NODES -->
         <!-- 1. XT60 Charge Port -->
@@ -530,11 +537,23 @@
           <text id="stNtcR" x="10" y="58" class="sch-sub">NTC: 25.0°C (клик=тест)</text>
         </g>
 
-        <!-- 8. DC-DC 12V->5V 5A -->
-        <g id="nDcdc" class="sch-node" transform="translate(415,256)">
-          <rect width="140" height="64" rx="6" class="sch-box"/>
-          <text x="10" y="20" class="sch-t">DC-DC 12V→5V 5A</text>
-          <text id="stDcdc" x="10" y="44" class="sch-v" fill="#facc15">5.08 В · 4.2 Вт</text>
+        <!-- 8. INA219 Logic Branch + DC-DC 12V->5V 5A + 2× MH Mini-360 -->
+        <g id="nIna219" class="sch-node" transform="translate(385,216)">
+          <rect width="104" height="54" rx="6" class="sch-box"/>
+          <text x="8" y="18" class="sch-t">INA219 (R100)</text>
+          <text id="stIna219" x="8" y="39" class="sch-v" fill="#60a5fa">0.64А · 8.5Вт</text>
+        </g>
+        <g id="nDcdc" class="sch-node" transform="translate(525,256)">
+          <rect width="84" height="64" rx="6" class="sch-box"/>
+          <text x="7" y="20" class="sch-t">DC-DC 5V</text>
+          <text id="stDcdc" x="7" y="42" class="sch-v" fill="#facc15">5.08В</text>
+          <text x="7" y="57" class="sch-sub">RPi 5 (5A)</text>
+        </g>
+        <g id="nMini360" class="sch-node" transform="translate(385,326)">
+          <rect width="114" height="56" rx="6" class="sch-box"/>
+          <text x="8" y="18" class="sch-t">2× MINI-360</text>
+          <text id="stMini360" x="8" y="38" class="sch-v" fill="#4ade80">4.1В / 5.0В</text>
+          <text x="8" y="51" class="sch-sub">GSM / ESP32</text>
         </g>
 
         <!-- 9. Raspberry Pi 5 + Peripherals -->
@@ -546,12 +565,18 @@
           <text x="10" y="82" class="sch-sub">LiDAR C1 · C270 · MAX98357A</text>
         </g>
 
-        <!-- 10. 50A/75mV Shunt + INA226 -->
-        <g id="nIna" class="sch-node" transform="translate(315,356)">
-          <rect width="140" height="72" rx="6" class="sch-box"/>
-          <text x="10" y="20" class="sch-t">INA226 + ШУНТ 50A</text>
-          <text id="stIna" x="10" y="43" class="sch-v" fill="#f59e0b">0.7 А (1.1 мВ)</text>
-          <text id="stInaMah" x="10" y="61" class="sch-sub">Расход: 0 мА·ч</text>
+        <!-- 10. 50A/75mV Shunt + INA226 & SIM800L GSM -->
+        <g id="nIna" class="sch-node" transform="translate(236,392)">
+          <rect width="130" height="66" rx="6" class="sch-box"/>
+          <text x="8" y="18" class="sch-t">INA226 + 50A</text>
+          <text id="stIna" x="8" y="39" class="sch-v" fill="#f59e0b">0.7А (1.1мВ)</text>
+          <text id="stInaMah" x="8" y="56" class="sch-sub">Расход: 0 мА·ч</text>
+        </g>
+        <g id="nSim800" class="sch-node clickable" data-sch-act="sendTestSms" transform="translate(495,412)">
+          <rect width="124" height="58" rx="6" class="sch-box"/>
+          <text x="8" y="18" class="sch-t">SIM800L GSM</text>
+          <text id="stSim800" x="8" y="38" class="sch-v" fill="#f87171">2G OK (SMS)</text>
+          <text x="8" y="52" class="sch-sub">4.1В + 1000µF</text>
         </g>
 
         <!-- 11. ESP32-WROOM-32 + Sensors -->
@@ -563,9 +588,15 @@
           <text id="stSensB" x="10" y="80" class="sch-sub">DS18B20 +3.8°C · 3×SR04 · 2×ToF</text>
         </g>
 
-        <!-- 12. Solenoid Lock LY-03 + IRF520 -->
+        <!-- 12. NRF24L01+ 2.4GHz Radio Call & Solenoid Lock LY-03 -->
+        <g id="nNrf" class="sch-node clickable" data-sch-act="nrfCallPost1" transform="translate(835,274)">
+          <rect width="108" height="68" rx="6" class="sch-box"/>
+          <text x="8" y="18" class="sch-t">NRF24L01+</text>
+          <text x="8" y="34" class="sch-sub">2.4 ГГц SPI</text>
+          <text id="stNrf" x="8" y="54" class="sch-v" fill="#38bdf8">ВЫЗОВ (КЛИК)</text>
+        </g>
         <g id="nLock" class="sch-node clickable" data-sch-act="manualUnlock" transform="translate(835,392)">
-          <rect width="106" height="72" rx="6" class="sch-box"/>
+          <rect width="108" height="72" rx="6" class="sch-box"/>
           <text x="10" y="20" class="sch-t">LY-03 ЗАМОК</text>
           <text x="10" y="36" class="sch-sub">IRF520 12В</text>
           <text id="stLock" x="10" y="58" class="sch-v" fill="#22c55e">ЗАКРЫТ</text>

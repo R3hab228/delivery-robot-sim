@@ -113,6 +113,42 @@
       A.playSwitchToggle(true);
       A.playSolenoidSnap(nextOpen);
       setLidOpen(nextOpen);
+    } else if (actId === 'sendTestSms') {
+      if (!hw.mainPower || P.faults.fuseBlown) { A.playBuzzerAlert(1); appendLog('[SIM800L] Отправка невозможна — нет питания 4.1В!'); }
+      else {
+        hw.gsmTxT = 1.8;
+        const g = P.sim.sensors && P.sim.sensors.sim800l;
+        if (g) { g.smsSent++; g.lastSms = `OK ${P.sim.voltage.toFixed(1)}V +${P.sim.temp.boxCold.toFixed(1)}C`; }
+        A.playGsmBurst();
+        appendLog(`[SIM800L:SMS #${g ? g.smsSent : 1}] (пик 1.85А от Mini-360 #1) → Врач: "MEDBOT OK | АКБ ${P.sim.voltage.toFixed(1)}В (${P.sim.soc.toFixed(0)}%) | Бокс +${P.sim.temp.boxCold.toFixed(1)}°C"`);
+      }
+    } else if (actId === 'toggleWifiBlackout') {
+      hw.wifiBlackout = !hw.wifiBlackout;
+      A.playSwitchToggle(!hw.wifiBlackout);
+      if (hw.wifiBlackout) {
+        hw.gsmTxT = 1.4;
+        A.playGsmBurst();
+        appendLog('[BLACKOUT] Wi-Fi клиники пропал! Переход на резерв: SIM800L 2G SMS + NRF24L01+ 2.4 ГГц!');
+      } else {
+        appendLog('[NET] Wi-Fi клиники восстановлен — ROS 2 телеметрия онлайн.');
+      }
+    } else if (actId === 'nrfCallPost1') {
+      if (!hw.mainPower) { A.playBuzzerAlert(1); appendLog('[NRF24L01+] Модуль обесточен!'); }
+      else {
+        const n = P.sim.sensors && P.sim.sensors.nrf24;
+        if (n) { n.packetsRx++; n.lastCmd = '0xA1 CALL_POST_1'; }
+        A.playBootBeep();
+        const bp = P.getBaseAndPostPos();
+        setLidOpen(false);
+        P.setNavTarget(bp.post.x, bp.post.y, 'Пост 1 (NRF24)');
+        appendLog(`[NRF24L01+:RX #${n ? n.packetsRx : 1}] Пакет 0xA1 от кнопки медсестры (CH 76, -52dBm) → Выезд на Пост 1!`);
+      }
+    } else if (actId === 'nrfRadioEstop') {
+      const n = P.sim.sensors && P.sim.sensors.nrf24;
+      if (n) { n.packetsRx++; n.lastCmd = '0xFF RADIO_ESTOP'; }
+      runHardwareAction('toggleEstop');
+      appendLog('[NRF24L01+:RX] Принят экстренный радио-пакет 0xFF RADIO E-STOP (<5 мс)!');
+      return;
     }
     refreshInspector(true);
     const schMod = document.getElementById('schematicModal');
@@ -688,9 +724,16 @@
 
       const sSrvVal = document.getElementById('sSrvVal');
       if (sSrvVal) {
-        const rosOk = !P.faults.lidarFault;
-        sSrvVal.textContent = `USB 3.0 · Wi-Fi OK · ${rosOk ? 'ROS 2' : 'ROS WARN'}`;
-        sSrvVal.style.color = rosOk ? '#38bdf8' : '#ef4444';
+        const rosOk = !P.faults.lidarFault && !(P.hw && P.hw.wifiBlackout);
+        sSrvVal.textContent = `USB 3.0 · ${P.hw && P.hw.wifiBlackout ? 'Wi-Fi OFF' : 'Wi-Fi OK'} · ${P.faults.lidarFault ? 'ROS WARN' : 'ROS 2'}`;
+        sSrvVal.style.color = rosOk ? '#38bdf8' : '#f59e0b';
+      }
+
+      const sGsmVal = document.getElementById('sGsmVal');
+      const g = sim.sensors.sim800l, n = sim.sensors.nrf24, i219 = sim.sensors.ina219;
+      if (sGsmVal && g && n && i219) {
+        sGsmVal.textContent = `${g.registered ? '2G ' + g.rssiDbm + 'dBm' : '2G OFF'} · NRF#${n.packetsRx} · Лог ${i219.currentA.toFixed(2)}А`;
+        sGsmVal.style.color = (P.hw && P.hw.gsmTxT > 0) ? '#f59e0b' : (g.registered ? '#22c55e' : '#ef4444');
       }
     }
 
@@ -736,6 +779,7 @@
     setWire('wXyBus', xyOk ? 'flow-pwr' : ((hw.estopPressed || fl.fuseBlown) ? 'fault-wire' : 'dead'), busSpeed);
     setWire('wSwDcdc', (pwr && fuseOk) ? 'flow-pwr' : 'dead', '1.1s');
     setWire('wDcdcRpi', (pwr && fuseOk) ? 'flow-5v' : 'dead', '0.9s');
+    setWire('wMiniOut', (pwr && fuseOk) ? 'flow-5v' : 'dead', hw.gsmTxT > 0 ? '0.35s' : '1.0s');
     setWire('wGndShunt', (pwr || hw.chargerPlugged) ? 'flow-gnd' : 'dead', busSpeed);
     setWire('wInaI2c', pwr ? 'flow-data' : 'dead', '1.2s');
     setWire('wEspUsb', pwr ? 'flow-data' : 'dead', '0.9s');
@@ -777,8 +821,24 @@
     document.getElementById('stBtsR').textContent = `${sim.iSideR.toFixed(1)} А · ШИМ ${Math.round(sim.dutyR*100)}%`;
     document.getElementById('stNtcR').textContent = `NTC: ${sim.temp.btsR.toFixed(1)}°C (клик=тест)`;
 
+    const i219 = sim.sensors && sim.sensors.ina219;
+    const m360 = sim.sensors && sim.sensors.mini360;
+    const g = sim.sensors && sim.sensors.sim800l;
+    const n = sim.sensors && sim.sensors.nrf24;
+    setNode('nIna219', (pwr && fuseOk) ? '' : 'off');
+    if (i219) document.getElementById('stIna219').textContent = (pwr && fuseOk) ? `${i219.currentA.toFixed(2)}А · ${i219.powerW.toFixed(1)}Вт` : '0.00А (ВЫКЛ)';
+    setNode('nMini360', (pwr && fuseOk) ? '' : 'off');
+    if (m360) document.getElementById('stMini360').textContent = (pwr && fuseOk) ? `${m360.vGsm.toFixed(1)}В / ${m360.vLogic.toFixed(1)}В` : '0.0В / 0.0В';
+    setNode('nSim800', 'clickable' + (!(pwr && fuseOk) ? ' off' : (hw.gsmTxT > 0 ? ' fault' : '')));
+    if (g) {
+      document.getElementById('stSim800').textContent = !(pwr && fuseOk) ? 'ВЫКЛ' : (hw.gsmTxT > 0 ? 'TX SMS 1.9А!' : `2G OK (#${g.smsSent})`);
+      document.getElementById('stSim800').setAttribute('fill', hw.gsmTxT > 0 ? '#facc15' : (g.registered ? '#4ade80' : '#64748b'));
+    }
+    setNode('nNrf', 'clickable' + (pwr ? '' : ' off'));
+    if (n) document.getElementById('stNrf').textContent = pwr ? `CH76 (#${n.packetsRx})` : 'ВЫКЛ';
+
     setNode('nDcdc', (pwr && fuseOk) ? '' : 'off');
-    document.getElementById('stDcdc').textContent = (pwr && fuseOk) ? `5.08 В · ${sim.rpiPowerW.toFixed(1)} Вт` : '0.00 В (ВЫКЛ)';
+    document.getElementById('stDcdc').textContent = (pwr && fuseOk) ? '5.08В' : '0.00В';
 
     setNode('nRpi', (pwr && fuseOk) ? '' : 'off');
     document.getElementById('stRpi').textContent = (pwr && fuseOk) ? `CPU ${Math.round(sim.cpuPct)}% · ${sim.temp.rpi.toFixed(1)}°C` : 'ОБЕСТОЧЕН';
@@ -871,7 +931,7 @@
   document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
-    if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate') setCamMode('bay');
+    if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate' || pid === 'sim800l' || pid === 'nrf24' || pid === 'mini360' || pid === 'ina219') setCamMode('bay');
     else if (pid === 'servicePanel') { vs.camMode = 'orbit'; vs.yaw = -1.18; vs.pitch = 0.72; vs.dist = 0.82; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     else if (pid === 'sideTof') { vs.camMode = 'orbit'; vs.yaw = -1.45; vs.pitch = 0.28; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); if (!vs.showLidar) toggleLidar(); }
     else if (pid === 'coldchain' || pid === 'medlock' || pid === 'audio') { vs.camMode = 'orbit'; vs.yaw = -0.68; vs.pitch = 0.42; vs.dist = 1.02; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }

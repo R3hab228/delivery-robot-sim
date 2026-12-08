@@ -132,6 +132,8 @@ window.MedBot = window.MedBot || {};
     estopPressed: false,   // Rear red E-Stop mushroom button (latched push/release -> cuts XY-MOS!)
     chargerPlugged: false, // Left-side XT60 14.6V 4A LiFePO4 smart charger
     rearFanOn: true,       // Rear 40x40x10 mm 12V exhaust fan toggle
+    wifiBlackout: false,   // Clinic Wi-Fi outage test -> SIM800L GSM + NRF24L01+ take over!
+    gsmTxT: 0,             // Active 2A SIM800L SMS transmission burst timer (s)
     testPulseL: 0,         // 1-second bench test pulse for Left BTS7960
     testPulseR: 0,         // 1-second bench test pulse for Right BTS7960
     espRebootT: 0          // 1.4-second ESP32 reboot sequence timer
@@ -719,6 +721,35 @@ window.MedBot = window.MedBot || {};
           energized: false,
           cycles: 0
         },
+        sim800l: {
+          registered: true,
+          rssiDbm: -67,
+          csq: 22,
+          smsSent: 0,
+          lastSms: 'Ожидание событий',
+          txPeakA: 0.04,
+          alertSmsColdSent: false,
+          alertSmsLidSent: false
+        },
+        nrf24: {
+          channel: 76,
+          rssiDbm: -52,
+          packetsRx: 0,
+          lastCmd: 'IDLE (250 kbps)'
+        },
+        mini360: {
+          vGsm: 4.10,
+          iGsm: 0.04,
+          vLogic: 5.02,
+          iLogic: 0.28
+        },
+        ina219: {
+          busV: 13.22,
+          shuntMv: 64.0,
+          currentA: 0.64,
+          powerW: 8.5,
+          r100Pct: 20
+        },
         imu: {
           axG: 0, ayG: 0, azG: 1.0,
           gzDps: 0,
@@ -1048,6 +1079,7 @@ window.MedBot = window.MedBot || {};
     if (hw.testPulseL > 0) hw.testPulseL = Math.max(0, hw.testPulseL - dt);
     if (hw.testPulseR > 0) hw.testPulseR = Math.max(0, hw.testPulseR - dt);
     if (hw.espRebootT > 0) hw.espRebootT = Math.max(0, hw.espRebootT - dt);
+    if (hw.gsmTxT > 0) hw.gsmTxT = Math.max(0, hw.gsmTxT - dt);
     const hwDriveCut = !hw.mainPower || hw.estopPressed || hw.chargerPlugged || hw.espRebootT > 0;
     if (hwDriveCut || sim.tipped) {
       sim.pidIntL = 0; sim.pidIntR = 0;
@@ -1781,6 +1813,50 @@ window.MedBot = window.MedBot || {};
         lk.energized = !lk.locked && sim.lidOpen < 0.35;
       }
 
+      // User's Real Hardware Modules: SIM800L GSM, NRF24L01+, 2× MH Mini-360 (4.1V & 5.0V), & INA219 (Logic Branch!)
+      const gsm = sim.sensors.sim800l;
+      const m360 = sim.sensors.mini360;
+      const i219 = sim.sensors.ina219;
+      if (gsm && m360 && i219) {
+        gsm.registered = hw.mainPower && !faults.fuseBlown;
+        const isTx = hw.mainPower && hw.gsmTxT > 0;
+        gsm.txPeakA = !hw.mainPower ? 0.0 : (isTx ? 1.85 : 0.042);
+        gsm.rssiDbm = -67 + Math.round(Math.sin(sim.simTime * 0.7) * 2);
+        // Auto-send real emergency GSM SMS if cold-chain breaks or lid stays open >8s!
+        if (gsm.registered && !ds.coldChainOk && !gsm.alertSmsColdSent) {
+          gsm.alertSmsColdSent = true;
+          gsm.smsSent++;
+          hw.gsmTxT = 1.6;
+          gsm.lastSms = `ALARM: Box +${ds.tempC.toFixed(1)}C!`;
+          emitLog(`[SIM800L:SMS #${gsm.smsSent}] → +380XX***: "ТРЕВОГА! Холодовая цепь +${ds.tempC.toFixed(1)}°C (норма 2–8°C)!"`);
+        } else if (ds.coldChainOk) {
+          gsm.alertSmsColdSent = false;
+        }
+        if (gsm.registered && reed.openAlarm && !gsm.alertSmsLidSent) {
+          gsm.alertSmsLidSent = true;
+          gsm.smsSent++;
+          hw.gsmTxT = 1.6;
+          gsm.lastSms = 'WARN: Lid open >8s!';
+          emitLog(`[SIM800L:SMS #${gsm.smsSent}] → +380XX***: "ВНИМАНИЕ! Крышка термобокса открыта >8 сек (MC-38)!"`);
+        } else if (!reed.openAlarm) {
+          gsm.alertSmsLidSent = false;
+        }
+
+        // MH Mini-360 #1 (4.10V dedicated to SIM800L + 1000uF cap) & #2 (5.02V clean ESP32 + sensors)
+        m360.iGsm = gsm.txPeakA;
+        m360.vGsm = !hw.mainPower ? 0.0 : (4.10 - (isTx ? 0.08 : 0.0));
+        m360.iLogic = !hw.mainPower ? 0.0 : (0.24 + (sim.sensors.medLock && sim.sensors.medLock.energized ? 0.12 : 0));
+        m360.vLogic = !hw.mainPower ? 0.0 : 5.02;
+
+        // INA219 (R100 = 0.1 Ohm, max 3.2A!) measuring ONLY Logic + RPi 5 + SIM800L branch!
+        const logicWatts = !hw.mainPower ? 0.0 : (sim.rpiPowerW / 0.88 + (m360.vGsm * m360.iGsm + m360.vLogic * m360.iLogic) / 0.91);
+        i219.busV = hw.mainPower ? Math.round(sim.voltage / 0.004) * 0.004 : 0.0; // Real 4 mV/LSB 12-bit INA219 ADC
+        i219.currentA = i219.busV > 1 ? logicWatts / i219.busV : 0.0;
+        i219.shuntMv = i219.currentA * 100.0; // R100 = 0.100 Ohm -> exact 100 mV/A!
+        i219.powerW = logicWatts;
+        i219.r100Pct = Math.min(100, Math.round((i219.currentA / 3.2) * 100));
+      }
+
       // 11c. REAL 6-AXIS MPU-6050 MEMS IMU (Accel + Gyro Thermal Drift + Lug/Tile Vibration + Drop Shock G!)
       const imu = sim.sensors.imu;
       const avgOm = (Math.abs(sim.wheels[0].omega) + Math.abs(sim.wheels[3].omega)) * 0.5;
@@ -1986,6 +2062,54 @@ window.MedBot = window.MedBot || {};
       specs: '2× TB-1504 (15А/600В) + латунные шины + XT30 + 6× клипс + 2× EMI-феррита',
       desc: 'Аккуратная радиолюбительская коммутация: латунные шины распределяют питание 12 AWG, барьерные колодки TB-1504 разветвляют BTS7960 на 3 мотора борта, а XT30 и JST-SM позволяют снимать ноги без паяльника.',
       live: () => `Ток шины L/R: ${sim.iSideL.toFixed(1)} А / ${sim.iSideR.toFixed(1)} А • Общий: ${Math.max(0, sim.current).toFixed(1)} А`
+    },
+    sim800l: {
+      title: 'GSM/GPRS модуль SIM800L + спиральная антенна + 1000µF',
+      specs: '25 × 23 × 4 мм • 2G Quad-Band • Питание 4.10В (Mini-360 #1) • Пик 2А',
+      desc: 'Автономный канал аварийного оповещения клиники: при блэкауте Wi-Fi, нарушении холодовой цепи (>8°C) или открытой крышке (>8 с) отправляет SMS врачу. Запитан от выделенного MH Mini-360 (4.1В) с электролитом 1000µF от просадок.',
+      live: () => {
+        const g = sim.sensors && sim.sensors.sim800l;
+        if (!g) return '2G OK';
+        return `${g.registered ? '2G В СЕТИ (' + g.rssiDbm + ' dBm)' : 'НЕТ ПИТАНИЯ'} • Ток: ${g.txPeakA.toFixed(2)} А • SMS: ${g.smsSent} (${g.lastSms})`;
+      },
+      actions: [
+        { id: 'sendTestSms', label: 'Отправить тест-SMS врачу' },
+        { id: 'toggleWifiBlackout', label: () => hw.wifiBlackout ? 'Вернуть Wi-Fi клиники' : 'Имитировать блэкаут Wi-Fi' }
+      ]
+    },
+    nrf24: {
+      title: 'Радиомодуль NRF24L01+ (2.4 ГГц SPI, резервный пульт / вызов)',
+      specs: '29 × 15 × 2 мм • 2.4 ГГц (CH 76, 250 kbps) • Питание 3.3В + 10µF • Короткий SPI',
+      desc: 'Прямой автономный радиоканал связи с задержкой <5 мс, работающий вообще без Wi-Fi роутера! Принимает вызов медсестры с беспроводной кнопки на Посту 1 и команды дистанционного радио E-Stop.',
+      live: () => {
+        const n = sim.sensors && sim.sensors.nrf24;
+        if (!n) return 'CH 76 • OK';
+        return `${hw.mainPower ? 'CH ' + n.channel + ' (' + n.rssiDbm + ' dBm)' : 'ВЫКЛ'} • Пакетов: ${n.packetsRx} • ${n.lastCmd}`;
+      },
+      actions: [
+        { id: 'nrfCallPost1', label: 'Кнопка вызова: Пост 1 (NRF24)' },
+        { id: 'nrfRadioEstop', label: 'Радио E-STOP (NRF24)' }
+      ]
+    },
+    mini360: {
+      title: '2× Понижающих DC-DC MH Mini-360 (MP2307: 4.1В GSM + 5.0В Логика)',
+      specs: '2× (17 × 11 × 4 мм) • КПД 91% • #1 = 4.10В (SIM800L) • #2 = 5.02В (ESP32/Датчики)',
+      desc: 'Два сверхкомпактных импульсных преобразователя разделяют питание: #1 держит точные 4.10В для SIM800L (без перегрева и сгорания от 5В), а #2 даёт чистое развязанное 5.0В для ESP32 и всех датчиков отдельно от RPi 5.',
+      live: () => {
+        const m = sim.sensors && sim.sensors.mini360;
+        if (!m) return '4.10В / 5.02В';
+        return `#1 SIM800L: ${m.vGsm.toFixed(2)}В (${m.iGsm.toFixed(2)}А) • #2 ESP32: ${m.vLogic.toFixed(2)}В (${m.iLogic.toFixed(2)}А)`;
+      }
+    },
+    ina219: {
+      title: 'Датчик тока INA219 (R100 0.1Ω, 3.2А) — Ветка логики и RPi 5',
+      specs: '25.5 × 22.3 мм • I²C (12-бит) • Шунт R100 (макс. 3.2А) • Раздельный учёт ИИ vs Моторы',
+      desc: 'Включён в разрыв входа 12В ветки электроники (DC-DC RPi 5 + 2× Mini-360), где ток 0.5–2.0 А — идеально в рабочем диапазоне штатного шунта R100 без перепайки! Позволяет на защите МАН точно разделять расход ИИ и моторов.',
+      live: () => {
+        const i = sim.sensors && sim.sensors.ina219;
+        if (!i) return '0.64А · 8.5Вт';
+        return `${i.busV.toFixed(2)}В • ${i.currentA.toFixed(2)}А (${i.shuntMv.toFixed(0)} мВ на R100) • ${i.powerW.toFixed(1)} Вт (${i.r100Pct}% от 3.2А)`;
+      }
     },
     bayclimate: {
       title: 'Климат и аудит отсека: DHT22 + 2× NTC 10K + RTC DS3231',

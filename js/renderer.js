@@ -806,7 +806,19 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.flatBox, M.boxAt(chM, bx + 0.002, yB + 0.020, -0.0305, 0.0038, 0.0038, 0.0025), btsOn ? [1.0,0.22,0.18,1] : [0.22,0.06,0.06,1], 0.1, 0.2, bt, btsOn ? 0.95 : 0, null, false, bid);
         });
 
-        // Waterproof Die-Cast Aluminum DC-DC 12V -> 5V 5A (25W) Converter (64×56×22 mm) with 5 cooling fins + epoxy base + rubber boots!
+        // Waterproof Die-Cast Aluminum DC-DC 12V -> 5V 5A (25W) Converter + Inline Blue INA219 (R100, Logic Branch!)
+        addPickable('ina219', M.m4Pt(chM, [0.106, 0.008, -0.048]), 0.026, 3);
+        for (const [ox, oy] of [[-0.010,-0.008],[0.010,-0.008],[-0.010,0.008],[0.010,0.008]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, 0.106+ox, 0.008+oy, -0.056, 0.0028, 0.0028, 0.008), C_BRS, 0.92, 0.20, T_AMB+6, 0, null, false, 'ina219');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, 0.106, 0.008, -0.0505, 0.0255, 0.0223, 0.0020), [1,1,1,1], 0.20, 0.40, T_AMB+8, 0, tex.ina219, true, 'ina219');
+        // Raised black R100 precision 0.1 Ohm SMD shunt + green 2-pin VIN+/VIN- screw terminal block!
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.106, 0.008, -0.0485, 0.0068, 0.0036, 0.0018), C_BLK, 0.16, 0.44, T_AMB+10, 0, null, false, 'ina219');
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.105, 0.000, -0.045, 0.015, 0.007, 0.008), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+8, 0, null, true, 'ina219');
+        for (const oxS of [-0.004, 0.004]) {
+          queuePart(meshes.cyl, M.boxAt(chM, 0.105+oxS, 0.000, -0.0405, 0.0036, 0.0036, 0.002), C_STL, 0.94, 0.16, T_AMB+8, 0, null, false, 'ina219');
+        }
+
         addPickable('dcdc', M.m4Pt(chM, [0.155, 0, -0.044]), 0.040, 3);
         queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.059, 0.068, 0.060, 0.0026), [0.24,0.68,0.96,1], 0.06, 0.62, T_AMB+14, 0, null, false, 'dcdc');
         queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.0565, 0.062, 0.054, 0.0035), [0.06,0.07,0.09,1], 0.14, 0.40, T_AMB+14, 0, null, false, 'dcdc');
@@ -862,6 +874,43 @@ window.MedBot = window.MedBot || {};
         addPickable('audio', M.m4Pt(chM, [-0.155, 0.034, -0.053]), 0.024, 2);
         queuePart(meshes.cyl, M.boxAt(chM, -0.155, 0.034, -0.053, 0.013, 0.013, 0.010), C_BLK, 0.14, 0.44, T_AMB+4, 0, null, true, 'audio');
         queuePart(meshes.cyl, M.boxAt(chM, -0.155, 0.034, -0.0475, 0.004, 0.004, 0.0015), C_WHT, 0.1, 0.5, T_AMB+4, 0, null, false, 'audio');
+
+        // ========== USER'S REAL MODULES: SIM800L (Red + Helix Antenna + 1000uF), NRF24L01+ (Black + Gold Antenna), 2× MH Mini-360! ==========
+        // 1) Crimson-Red SIM800L GSM/GPRS Module (25×23 mm) + Real 3D Helical Spring Antenna + 1000µF Electrolytic Cap!
+        const simX = -0.226, simY = 0.022;
+        addPickable('sim800l', M.m4Pt(chM, [simX, simY, -0.044]), 0.028, 3);
+        for (const [ox, oy] of [[-0.010,-0.009],[0.010,-0.009],[-0.010,0.009],[0.010,0.009]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, simX+ox, simY+oy, -0.056, 0.0026, 0.0026, 0.008), C_BRS, 0.92, 0.20, T_AMB+6, 0, null, false, 'sim800l');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, simX, simY, -0.051, 0.025, 0.023, 0.0022), [1,1,1,1], 0.22, 0.38, T_AMB+10, 0, tex.sim800l, true, 'sim800l');
+        queuePart(meshes.bevBox, M.boxAt(chM, simX, simY, -0.0485, 0.015, 0.014, 0.0028), C_STL, 0.94, 0.18, T_AMB+14, 0, null, true, 'sim800l');
+        // Real 3D 7-turn copper-nickel helical spring antenna soldered on corner pad!
+        queuePart(meshes.simHelix, M.m4Mul(chM, M.m4Trans(simX - 0.009, simY + 0.008, -0.050)), [0.88,0.68,0.34,1], 0.94, 0.18, T_AMB+6, 0, null, true, 'sim800l');
+        // Dedicated 1000µF 16V Electrolytic Capacitor (Ø10×16 mm) right beside SIM800L VCC/GND (prevents 2A SMS brownout!)
+        queuePart(meshes.cyl, M.boxAt(chM, simX + 0.014, simY + 0.015, -0.050, 0.010, 0.010, 0.016), [0.06,0.08,0.12,1], 0.22, 0.35, T_AMB+8, 0, null, true, 'sim800l');
+        queuePart(meshes.cyl, M.boxAt(chM, simX + 0.014, simY + 0.015, -0.0415, 0.009, 0.009, 0.0018), C_ALU, 0.94, 0.18, T_AMB+8, 0, null, false, 'sim800l');
+        // Authentic SIM800L Red NET LED (1 brief flash every 3s = 2G Registered, rapid blink during SMS TX!)
+        const gsmTxNow = pwrOn && P.hw && P.hw.gsmTxT > 0;
+        const gsmLedOn = pwrOn && !P.faults.fuseBlown && (gsmTxNow ? (Math.sin(sim.simTime * 24) > 0) : ((sim.simTime % 3.0) < 0.22));
+        queuePart(meshes.flatBox, M.boxAt(chM, simX + 0.009, simY - 0.008, -0.049, 0.0028, 0.0028, 0.0018), gsmLedOn ? [1.0,0.16,0.16,1] : [0.22,0.04,0.04,1], 0.1, 0.2, null, gsmLedOn ? 1.0 : 0, null, false, 'sim800l');
+
+        // 2) Matte-Black NRF24L01+ 2.4 GHz SPI Transceiver (29×15 mm) with Gold PCB Antenna + 10µF Cap (short SPI to ESP32!)
+        const nrfX = -0.138, nrfY = 0.088;
+        addPickable('nrf24', M.m4Pt(chM, [nrfX, nrfY, -0.046]), 0.028, 3);
+        queuePart(meshes.flatBox, M.boxAt(chM, nrfX, nrfY, -0.048, 0.015, 0.029, 0.0020, 0, 0, Math.PI/2), [1,1,1,1], 0.22, 0.38, T_AMB+6, 0, tex.nrf24, true, 'nrf24');
+        queuePart(meshes.bevBox, M.boxAt(chM, nrfX - 0.003, nrfY - 0.004, -0.046, 0.004, 0.007, 0.0025), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'nrf24');
+        queuePart(meshes.bevBox, M.boxAt(chM, nrfX - 0.004, nrfY + 0.008, -0.0445, 0.005, 0.010, 0.006), C_BLK, 0.14, 0.48, T_AMB+6, 0, null, false, 'nrf24');
+        // Tiny yellow 10µF decoupling cap right on NRF24 VCC/GND pins!
+        queuePart(meshes.cyl, M.boxAt(chM, nrfX + 0.003, nrfY + 0.010, -0.0445, 0.0045, 0.0045, 0.006), [0.95,0.78,0.10,1], 0.18, 0.36, T_AMB+6, 0, null, false, 'nrf24');
+
+        // 3) 2× Emerald-Green MH Mini-360 (MP2307) Buck Converters (17×11×4 mm): #1 = 4.10V SIM800L, #2 = 5.02V ESP32/Sensors!
+        addPickable('mini360', M.m4Pt(chM, [-0.165, -0.032, -0.052]), 0.026, 3);
+        for (const myM360 of [-0.022, -0.042]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.165, myM360, -0.0545, 0.017, 0.011, 0.0018), [1,1,1,1], 0.20, 0.40, T_AMB+10, 0, tex.mini360, true, 'mini360');
+          // Square shielded 4R7 SMD inductor + tiny brass trimpot voltage adjuster!
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.167, myM360, -0.0522, 0.0052, 0.0052, 0.0028), [0.16,0.18,0.22,1], 0.35, 0.45, T_AMB+12, 0, null, false, 'mini360');
+          queuePart(meshes.cyl, M.boxAt(chM, -0.160, myM360 + 0.002, -0.0525, 0.0032, 0.0032, 0.0018), C_BRS, 0.94, 0.18, T_AMB+10, 0, null, false, 'mini360');
+        }
 
         // Royal-Blue DS3231 RTC Module (38 × 22 mm) + SOIC-16 Chip + Chrome CR2032 Coin Cell with Clip — CLICKABLE 'bayclimate'!
         addPickable('bayclimate', M.m4Pt(chM, [-0.195, -0.070, -0.049]), 0.036, 2);
@@ -951,10 +1000,18 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.wireMotOutL2, chM, [0.14,0.48,0.92,1], 0.08, 0.44, sim.temp.btsL*0.85, 0, null, false, 'powerbay');
         queuePart(meshes.wireMotOutR1, chM, [0.96,0.74,0.12,1], 0.08, 0.44, sim.temp.btsR*0.85, 0, null, false, 'powerbay');
         queuePart(meshes.wireMotOutR2, chM, [0.14,0.48,0.92,1], 0.08, 0.44, sim.temp.btsR*0.85, 0, null, false, 'powerbay');
-        // DC-DC 12V->5V Input & Regulated 5V Rail -> RPi 5
-        queuePart(meshes.wireBusDcdcR, chM, C_RED, 0.08, 0.42, T_AMB+10, 0, null, false, 'powerbay');
-        queuePart(meshes.wireBusDcdcB, chM, C_BLK, 0.08, 0.45, T_AMB+10, 0, null, false, 'powerbay');
-        queuePart(meshes.wireDcdcRpi,  chM, [0.96,0.78,0.12,1], 0.08, 0.42, T_AMB+12, 0, null, false, 'powerbay');
+        // DC-DC 12V->5V Input (via INA219 R100!) & Regulated 5V Rail -> RPi 5
+        queuePart(meshes.wireBusDcdcR,  chM, C_RED, 0.08, 0.42, T_AMB+10, 0, null, false, 'ina219');
+        queuePart(meshes.wireIna219Out, chM, C_RED, 0.08, 0.42, T_AMB+10, 0, null, false, 'ina219');
+        queuePart(meshes.wireIna219I2c, chM, [0.22,0.58,0.98,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'ina219');
+        queuePart(meshes.wireBusDcdcB,  chM, C_BLK, 0.08, 0.45, T_AMB+10, 0, null, false, 'dcdc');
+        queuePart(meshes.wireDcdcRpi,   chM, [0.96,0.78,0.12,1], 0.08, 0.42, T_AMB+12, 0, null, false, 'dcdc');
+        // User's Real Modules Wiring: 2× MH Mini-360 (4.1V SIM800L & 5.0V ESP32), SIM800L UART, & NRF24L01+ short SPI!
+        queuePart(meshes.wireMiniIn,    chM, C_RED, 0.08, 0.44, T_AMB+8, 0, null, false, 'mini360');
+        queuePart(meshes.wireMiniSim,   chM, [0.96,0.54,0.12,1], 0.08, 0.44, T_AMB+9, 0, null, false, 'sim800l');
+        queuePart(meshes.wireSimUart,   chM, [0.94,0.84,0.22,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'sim800l');
+        queuePart(meshes.wireMiniEsp,   chM, [0.96,0.78,0.14,1], 0.08, 0.45, T_AMB+7, 0, null, false, 'mini360');
+        queuePart(meshes.wireNrfSpi,    chM, [0.32,0.78,0.48,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'nrf24');
         // ESP32 PWM Control, USB-C Data -> RPi 5, MPU-6050 I2C Ribbon, & Hall-Encoder Bundles!
         queuePart(meshes.wireEspPwm,   chM, [0.18,0.58,0.96,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
         queuePart(meshes.wireEspPwmR,  chM, [0.18,0.74,0.44,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
@@ -1123,10 +1180,11 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0035, 0.014, 0.014, 0.004), C_STL, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
       queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0058, 0.0112, 0.0112, 0.0018), lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, null, 0.95, null, false, 'servicePanel');
       queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, lockUnlocked ? 0.0064 : 0.0076, 0.0085, 0.0085, 0.0032), C_ALU, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
-      // 2× Panel 5mm LEDs in Chrome Bezels: Wi-Fi (blinking cyan-blue) & ROS 2 (live green / purple AI / red fault!)
-      const wifiBlink = Math.sin(sim.simTime * 8.5) > -0.35;
-      const rosCol = P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]);
-      for (const [lx, lCol, lEm] of [[0.027, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.20,0.35,1], wifiBlink ? 0.96 : 0.25], [0.041, rosCol, 0.95]]) {
+      // 2× Panel 5mm LEDs in Chrome Bezels: Wi-Fi (blinking cyan-blue, OFF during blackout!) & ROS 2 (live green / purple AI / red fault!)
+      const wifiUp = pwrOn && !(P.hw && P.hw.wifiBlackout);
+      const wifiBlink = wifiUp && Math.sin(sim.simTime * 8.5) > -0.35;
+      const rosCol = !pwrOn ? [0.06,0.08,0.10,1] : (P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]));
+      for (const [lx, lCol, lEm] of [[0.027, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.10,0.16,1], wifiBlink ? 0.96 : 0.0], [0.041, rosCol, pwrOn ? 0.95 : 0.0]]) {
         queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0032, 0.0078, 0.0078, 0.0032), C_STL, 0.94, 0.16, T_AMB+4, 0, null, false, 'servicePanel');
         queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0054, 0.0052, 0.0052, 0.0028), lCol, 0.1, 0.18, null, lEm, null, false, 'servicePanel');
       }

@@ -284,10 +284,26 @@ window.MedBot = window.MedBot || {};
       wireMotOutL2: buildTubeMesh(gl, [[0.136,0.093,-0.014],[0.118,0.140,-0.028],[0.088,0.156,-0.026],[0.060,0.168,-0.022]], 0.00170, 7),
       wireMotOutR1: buildTubeMesh(gl, [[0.136,-0.113,-0.014],[0.122,-0.146,-0.022],[0.090,-0.160,-0.022],[0.060,-0.168,-0.018]], 0.00170, 7),
       wireMotOutR2: buildTubeMesh(gl, [[0.136,-0.123,-0.014],[0.118,-0.140,-0.028],[0.088,-0.156,-0.026],[0.060,-0.168,-0.022]], 0.00170, 7),
-      // 18 AWG (Ø2.6 mm -> r=0.00135) DC-DC 12V->5V Input & Regulated 5V Rail -> RPi 5
-      wireBusDcdcR: buildTubeMesh(gl, [[0.078,0.095,-0.042],[0.104,0.048,-0.048],[0.123,0.014,-0.046]], 0.00140, 7),
+      // 18 AWG (Ø2.6 mm -> r=0.00135) DC-DC 12V->5V Input (routed cleanly through INA219 VIN+/VIN-!) & Regulated 5V Rail -> RPi 5
+      wireBusDcdcR: buildTubeMesh(gl, [[0.078,0.095,-0.042],[0.088,0.045,-0.048],[0.097,0.008,-0.044]], 0.00135, 7),
+      wireIna219Out:buildTubeMesh(gl, [[0.112,0.008,-0.044],[0.118,0.011,-0.045],[0.123,0.014,-0.046]], 0.00135, 7),
+      wireIna219I2c:buildTubeMesh(gl, [[0.106,0.019,-0.049],[0.078,0.056,-0.055],[-0.015,0.068,-0.055],[-0.118,0.072,-0.054],[-0.172,0.066,-0.042]], 0.00068, 6),
       wireBusDcdcB: buildTubeMesh(gl, [[0.078,-0.095,-0.042],[0.104,-0.048,-0.048],[0.123,-0.014,-0.046]], 0.00140, 7),
       wireDcdcRpi:  buildTubeMesh(gl, [[0.186,0.014,-0.044],[0.194,0.036,-0.012],[0.182,0.056,0.040],[0.162,0.056,0.075]], 0.00145, 7),
+      // User's Real Hardware Wiring: 2× MH Mini-360 (4.1V GSM & 5.0V ESP32), SIM800L UART, NRF24L01+ short SPI, & Helical Spring Antenna!
+      wireMiniIn:   buildTubeMesh(gl, [[0.114,0.002,-0.048],[0.050,-0.055,-0.055],[-0.115,-0.052,-0.055],[-0.156,-0.032,-0.052]], 0.00105, 6),
+      wireMiniSim:  buildTubeMesh(gl, [[-0.174,-0.022,-0.052],[-0.196,-0.004,-0.054],[-0.214,0.034,-0.052],[-0.220,0.022,-0.049]], 0.00110, 6),
+      wireSimUart:  buildTubeMesh(gl, [[-0.220,0.033,-0.049],[-0.216,0.048,-0.052],[-0.208,0.065,-0.042]], 0.00065, 6),
+      wireMiniEsp:  buildTubeMesh(gl, [[-0.174,-0.042,-0.052],[-0.175,0.015,-0.054],[-0.182,0.065,-0.042]], 0.00095, 6),
+      wireNrfSpi:   buildTubeMesh(gl, [[-0.145,0.088,-0.046],[-0.154,0.088,-0.047],[-0.162,0.088,-0.042]], 0.00085, 6),
+      simHelix:     buildTubeMesh(gl, (function () {
+        const hp = [[0, 0, 0], [0, 0, 0.004]];
+        for (let k = 0; k <= 28; k++) {
+          const a = k * (Math.PI * 0.5);
+          hp.push([Math.cos(a) * 0.0026, Math.sin(a) * 0.0026, 0.005 + k * 0.00062]);
+        }
+        return hp;
+      })(), 0.00048, 6),
       // 22 AWG Signal Looms (Ø1.9 mm -> r=0.00095) & Shielded USB-C (Ø2.8 mm -> r=0.00140)
       wireEspPwm:   buildTubeMesh(gl, [[-0.165,0.110,-0.042],[-0.118,0.142,-0.048],[0.010,0.150,-0.050],[0.108,0.148,-0.044],[0.168,0.112,-0.019]], 0.00100, 7),
       wireEspPwmR:  buildTubeMesh(gl, [[-0.165,0.066,-0.042],[-0.138,-0.072,-0.052],[0.010,-0.148,-0.052],[0.112,-0.146,-0.044],[0.168,-0.112,-0.019]], 0.00100, 7),
@@ -867,6 +883,76 @@ window.MedBot = window.MedBot || {};
         for (let x = 24; x < w; x += 64) ctx.fillRect(x, 26, 4, h - 52);
         ctx.fillStyle = '#64748b'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
         ctx.fillText('CABLE DUCT  26x22  •  12V / I2C / USB', w / 2, h / 2 + 6);
+      }, false),
+
+      // Iconic Crimson-Red SIM800L GSM/GPRS Module PCB (25 × 23 mm)
+      sim800l: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#b91c1c'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // Gold header pins along left & right edges
+        ctx.fillStyle = '#eab308';
+        for (let i = 0; i < 6; i++) {
+          ctx.beginPath(); ctx.arc(22, 36 + i * 36, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(w - 22, 36 + i * 36, 7, 0, Math.PI * 2); ctx.fill();
+        }
+        // Center metallic SIM800L RF module can
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(58, 52, 140, 146);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 4; ctx.strokeRect(58, 52, 140, 146);
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('SIM800L', w / 2, 118);
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText('GSM / GPRS', w / 2, 146);
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 14px monospace';
+        ctx.fillText('4.1V  TX  RX  NET', w / 2, 232);
+      }, false),
+
+      // Iconic Matte-Black NRF24L01+ 2.4 GHz Transceiver PCB with Gold Zigzag PCB Trace Antenna!
+      nrf24: makeCanvasTex(gl, 256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#0f131a'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // Bright gold PCB meander trace antenna on left third
+        ctx.strokeStyle = '#eab308'; ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(18, 108); ctx.lineTo(18, 22); ctx.lineTo(36, 22); ctx.lineTo(36, 98);
+        ctx.lineTo(54, 98); ctx.lineTo(54, 22); ctx.lineTo(72, 22); ctx.lineTo(72, 98);
+        ctx.lineTo(86, 98); ctx.stroke();
+        // Center QFN-20 nRF24L01+ chip & silver 16MHz crystal
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(108, 36, 48, 48);
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(166, 22, 22, 46);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('nRF24L01+', 164, 112);
+      }, false),
+
+      // Tiny Emerald-Green MH Mini-360 (MP2307) Buck Converter PCB (17 × 11 mm)
+      mini360: makeCanvasTex(gl, 192, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#15803d'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#86efac'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // 4 corner solder pads (IN+/IN-/OUT+/OUT-)
+        ctx.fillStyle = '#eab308';
+        for (const [cx, cy] of [[18,18],[18,h-18],[w-18,18],[w-18,h-18]]) {
+          ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(52, 24, 58, 58);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('4R7', 81, 60);
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 13px monospace';
+        ctx.fillText('MINI-360', w / 2, 112);
+      }, false),
+
+      // Classic Royal-Blue INA219 I2C Current Sensor PCB (25.5 × 22.3 mm) with Bold R100 Shunt!
+      ina219: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // Large black SMD R100 (0.1 Ohm) precision current-sense resistor
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(68, 72, 120, 62);
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(58, 72, 12, 62); ctx.fillRect(186, 72, 12, 62);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('R100', w / 2, 114);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 26px monospace';
+        ctx.fillText('INA219', w / 2, 48);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('LOGIC  3.2A MAX', w / 2, 174);
+        ctx.fillText('VCC GND SCL SDA', w / 2, 224);
       }, false),
 
       w3230: gl.createTexture(),
