@@ -716,7 +716,7 @@ window.MedBot = window.MedBot || {};
 
       // Exact 1:1 Rear 40×40×10 mm 12V DC Brushless Exhaust Fan (open shroud, 4 corner M3 bolts, 4 stator struts, spinning 7-blade impeller, hub sticker & chrome wire guard!)
       function queueRearFan4010(parentM, xCenter) {
-        const fy = 0.060, fz = 0.005;
+        const fy = 0.078, fz = 0.015;
         const rpmT = T_AMB + 6 + (sim.bayFanRpm || 0) * 0.0012;
         // 40×40×10 mm open square PBT shroud frame (4 perimeter walls around circular airflow tunnel!)
         queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy, fz + 0.0185, 0.010, 0.040, 0.0035), [0.10,0.11,0.14,1], 0.18, 0.48, rpmT, 0, null, true, 'fanRear');
@@ -769,10 +769,26 @@ window.MedBot = window.MedBot || {};
       const estopX = estopOn ? -0.258 : -0.266; // Physically depresses 8 mm inward when pressed!
       const swTilt = pwrOn ? 0.22 : -0.22;      // Red rocker physically flips between ON / OFF!
       addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17, 0);
-      addPickable('estop', M.m4Pt(mHull, [estopX, -0.08, 0.015]), 0.032, 4);
+      addPickable('estop', M.m4Pt(mHull, [estopX, -0.082, 0.015]), 0.032, 4);
       addPickable('powerSwitch', M.m4Pt(mHull, [-0.180, 0.172, -0.025]), 0.026, 4);
       addPickable('xt60', M.m4Pt(mHull, [-0.220, 0.172, -0.025]), 0.026, 4);
-      addPickable('fanRear', M.m4Pt(mHull, [-0.256, 0.060, 0.005]), 0.034, 3);
+      addPickable('fanRear', M.m4Pt(mHull, [-0.256, 0.078, 0.015]), 0.034, 3);
+      function queueRearHardware(parentM, xWall) {
+        // Real Industrial Yellow Hazard E-Stop Collar Ring (Ø42mm) + Black Bezel + Depressible Red Mushroom Cap!
+        queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0018, -0.082, 0.015, 0.042, 0.042, 0.003, 0, Math.PI/2, 0), [0.96,0.78,0.08,1], 0.18, 0.42, T_AMB+2, 0, null, false, 'estop');
+        queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0040, -0.082, 0.015, 0.031, 0.031, 0.006, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.20, 0.48, T_AMB+2, 0, null, false, 'estop');
+        queuePart(meshes.cyl, M.boxAt(parentM, estopX - 0.003, -0.082, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.12, 0.30, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
+        // Laser-Engraved Anodized Technical Nameplate cleanly below Fan & E-Stop (ZERO overlap!) + 4 real M2.5 stainless rivets!
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0016, 0.0, -0.036, 0.0020, 0.184, 0.034), [1,1,1,1], 0.42, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
+        for (const [ry, rz] of [[-0.085,-0.023],[0.085,-0.023],[-0.085,-0.049],[0.085,-0.049]]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0028, ry, rz, 0.0035, 0.0035, 0.002, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
+        }
+        // 6× Real 3D Stainless M4 Hex-Socket Rear Panel Bolts with Washers cleanly around steel service plate perimeter!
+        for (const [by, bz] of [[-0.152,0.045],[0.0,0.045],[0.152,0.045],[-0.152,-0.052],[0.0,-0.056],[0.152,-0.052]]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0016, by, bz, 0.009, 0.009, 0.0016, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'powerbay');
+          queuePart(meshes.hexNut, M.boxAt(parentM, xWall - 0.0036, by, bz, 0.0068, 0.0068, 0.0035, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
+        }
+      }
       if (!showInt) {
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         for (const side of [1, -1]) {
@@ -789,9 +805,9 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.wireCharger, mHull, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
         }
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
-        // Exact 1:1 40×40×10 mm 12V Brushless Exhaust Fan mounted flush on rear hull wall (visible spinning blades through chrome wire guard!)
+        // Exact 1:1 40×40×10 mm 12V Brushless Exhaust Fan mounted flush on rear hull wall + E-Stop + Nameplate + 6× M4 Bolts!
         queueRearFan4010(mHull, -0.262);
-        queuePart(meshes.cyl, M.boxAt(mHull, estopX, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
+        queueRearHardware(mHull, -0.260);
         // Front Intake Louver Slots + Black PVC Dust-Filter Mesh directly facing BTS7960 L/R & DC-DC!
         for (const vy of [0.095, 0.0, -0.095]) {
           queuePart(meshes.flatBox, M.boxAt(mHull, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
@@ -799,8 +815,6 @@ window.MedBot = window.MedBot || {};
         }
         // Continuous Black EPDM Splash-Seal Gasket Cord along top steel hull rim (IP54 clinic mop protection)
         for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(mHull, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
-        // Rear anodized aluminum technical warning & port nameplate!
-        queuePart(meshes.flatBox, M.boxAt(mHull, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
       } else {
         // In exploded mode, drop the 2.0 mm bent sheet-metal lower hull shell cleanly below the electronics!
         if (exp > 0.12) {
@@ -823,7 +837,7 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.flatBox, M.boxAt(chM, 0.2172, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
           }
           queuePart(meshes.bevBox, M.boxAt(chM, -0.259, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
-          queuePart(meshes.flatBox, M.boxAt(chM, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
+          queueRearHardware(chM, -0.260);
           // Black EPDM rubber splash-seal gasket cord around upper perimeter of black steel hull
           for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
           // Left & Right 2.0 mm steel side walls with CNC-framed CAD inspection windows + M8 structural pillars!
@@ -1173,8 +1187,10 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(chM, -0.120, -0.024, -0.0565, 0.004, 0.004, 0.0025), (wlSens && wlSens.alarm) ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'waterSensor');
         queuePart(meshes.wireWaterSens, chM, [0.16,0.72,0.96,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'waterSensor');
 
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.080, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'estop');
-        queuePart(meshes.cyl, M.boxAt(chM, estopX, -0.080, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.082, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'estop');
+        if (exp > 0.12) {
+          queuePart(meshes.cyl, M.boxAt(chM, estopX - 0.003, -0.082, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
+        }
         queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'xt60');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
 
@@ -1317,10 +1333,13 @@ window.MedBot = window.MedBot || {};
       for (const [cxB, cyB] of [[0.324, 0.219],[0.324, -0.219],[-0.294, 0.219],[-0.294, -0.219]]) {
         queuePart(meshes.bevBox, M.boxAt(mDeck, cxB, cyB, 0.062, 0.024, 0.024, 0.018), [0.06,0.07,0.08,1], 0.04, 0.86, T_AMB+1, 0, null, true);
       }
-      // Heavy-duty black anodized rear carrying grab handle (for lifting the 15.4 kg robot!)
-      queuePart(meshes.cyl, M.boxAt(mDeck, -0.320, 0, 0.064, 0.012, 0.012, 0.18, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
-      for (const hy of [-0.084, 0.084]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.307, hy, 0.064, 0.028, 0.014, 0.014), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, false);
+      // Heavy-duty black anodized rear carrying grab handle (mounted cleanly above rear WS2812B brake bar on 2 bolted standoffs!)
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.312, 0, 0.086, 0.011, 0.011, 0.19, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
+      for (const hy of [-0.088, 0.088]) {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.290, hy, 0.086, 0.048, 0.014, 0.012), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, false);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.268, hy, 0.086, 0.005, 0.024, 0.024), [0.12,0.14,0.18,1], 0.75, 0.28, T_AMB+1, 0, null, false);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.094, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.078, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
       }
       // 12× Stainless M4 Button-Head Fasteners neatly lining the 3.0 mm gold sheet-metal deck flanges!
       for (const bxM of [-0.24, -0.13, -0.02, 0.09, 0.20, 0.29]) {
@@ -1598,6 +1617,19 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.056, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
       queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.075, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
 
+      // 10× Real Physical Welded M3 Corner Mounting Ears + Brass Threaded PEM Rivnuts on Fixed Nose Frame (mDeck) — EVERY cover bolt screws right into its tapped metal boss!
+      const coverBolts = [
+        [0.103,  0.185], [0.154,  0.185], [0.219,  0.121], [0.219,  0.021], [0.103,  0.021],
+        [0.103, -0.185], [0.154, -0.185], [0.219, -0.121], [0.219,  0.002], [0.103,  0.002]
+      ];
+      for (const [bxB, byB] of coverBolts) {
+        // Folded 14×14 mm gold aluminum corner mounting tab welded flush to wall flange at z = 0.1335
+        queuePart(meshes.flatBox, M.boxAt(mDeck, bxB, byB, 0.1335, 0.015, 0.015, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
+        // Brass M3 threaded PEM rivnut / knurled standoff boss underneath tab + dark tapped M3 thread hole!
+        queuePart(meshes.cyl, M.boxAt(mDeck, bxB, byB, 0.1300, 0.0068, 0.0068, 0.0055), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false);
+        queuePart(meshes.cyl, M.boxAt(mDeck, bxB, byB, 0.1350, 0.0034, 0.0034, 0.0012), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+2, 0, null, false);
+      }
+
       if (!cut || exp > 0.05) {
         // Exact 1:1 CNC Laser-Cut Octagonal-Chamfered Top Cover Plates (sit 100% FLUSH on perimeter flanges, ZERO protruding corners!)
         const mPlZ = M.m4Mul(mPlates, M.m4Trans(0, 0, 0.1362));
@@ -1618,12 +1650,11 @@ window.MedBot = window.MedBot || {};
         }
         // Rubber cable-pass grommet behind mast collar where LiDAR & Camera cables drop cleanly inside!
         queuePart(meshes.cyl, M.boxAt(mPlates, 0.139, -0.055, 0.138, 0.016, 0.016, 0.005), [0.07,0.08,0.10,1], 0.10, 0.72, T_AMB+3, 0, null, false);
-        // 8× Stainless M3 Countersunk/Hex Flange Fasteners sitting strictly INSIDE the chamfered plate perimeter!
-        for (const [sx, sy] of [
-          [0.106,  0.180], [0.156,  0.180], [0.214,  0.118], [0.214,  0.025],
-          [0.106, -0.180], [0.156, -0.180], [0.214, -0.118], [0.214, -0.004]
-        ]) {
-          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.139, 0.0065, 0.0065, 0.0030), C_STL, 0.95, 0.14, T_AMB+2);
+        // 10× Real Stainless M3 Hex-Socket Flange Bolts + Washers + Threaded M3 Shanks (align 1:1 with the 10 brass PEM rivnuts below!)
+        for (const [sx, sy] of coverBolts) {
+          queuePart(meshes.cyl,    M.boxAt(mPlates, sx, sy, 0.1379, 0.0085, 0.0085, 0.0010), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false);
+          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.1396, 0.0062, 0.0062, 0.0028), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false);
+          queuePart(meshes.cyl,    M.boxAt(mPlates, sx, sy, 0.1325, 0.0030, 0.0030, 0.0060), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false);
         }
       }
       queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, 0.192, 0.115, 0.018, 0.018, 0.018), C_BRS, 0.92, 0.18, T_AMB+2);

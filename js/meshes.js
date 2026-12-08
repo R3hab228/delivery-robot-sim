@@ -11,12 +11,20 @@ window.MedBot = window.MedBot || {};
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const isPow2 = v => (v & (v - 1)) === 0;
+    if (isPow2(w) && isPow2(h)) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } else {
+      // WebGL 1 requires LINEAR + CLAMP_TO_EDGE (no mipmap) for NPOT textures — prevents black render!
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
     return t;
   }
 
@@ -589,7 +597,7 @@ window.MedBot = window.MedBot || {};
       wireEstopB:   buildTubeMesh(gl, [[-0.222,-0.086,0.006],[-0.198,-0.092,-0.048],[-0.128,-0.096,-0.054],[0.032,-0.070,-0.054],[0.072,0.038,-0.044]], 0.00165, 7),
       wireXt60Pos:  buildTubeMesh(gl, [[-0.220,0.152,-0.025],[-0.180,0.152,-0.025],[-0.115,0.154,-0.052],[0.030,0.152,-0.052],[0.078,0.124,-0.042]], 0.00155, 7),
       wireXt60Neg:  buildTubeMesh(gl, [[-0.220,0.145,-0.030],[-0.175,0.136,-0.054],[-0.128,-0.128,-0.054],[0.030,-0.134,-0.054],[0.078,-0.124,-0.042]], 0.00155, 7),
-      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.060,-0.012],[-0.228,0.092,-0.048],[-0.180,0.144,-0.030]], 0.00072, 6),
+      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.078,-0.002],[-0.228,0.098,-0.048],[-0.180,0.144,-0.030]], 0.00072, 6),
       // 26 AWG Sensor Leads (NTC 10K, DHT22, DS3231, BMS Balance, LY-03 Lock, MAX98357A Speaker)
       wireNtcL:     buildTubeMesh(gl, [[0.155,0.080,-0.036],[0.118,0.078,-0.052],[0.010,0.136,-0.054],[-0.120,0.134,-0.054],[-0.175,0.068,-0.042]], 0.00062, 6),
       wireNtcR:     buildTubeMesh(gl, [[0.155,-0.080,-0.036],[0.118,-0.078,-0.052],[0.010,-0.140,-0.054],[-0.125,-0.135,-0.054],[-0.172,0.068,-0.042]], 0.00062, 6),
@@ -794,14 +802,9 @@ window.MedBot = window.MedBot || {};
           ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
           ctx.fillRect(Math.random()*w, Math.random()*h, 2, 2);
         }
-        // Bent sheet-metal flange seam lines along top/bottom & corners
-        ctx.strokeStyle = 'rgba(148,163,184,0.18)'; ctx.lineWidth = 2;
+        // Bent sheet-metal flange seam lines along top/bottom & corners (real 3D M4 bolts rendered in geometry!)
+        ctx.strokeStyle = 'rgba(148,163,184,0.16)'; ctx.lineWidth = 2;
         ctx.strokeRect(10, 10, w - 20, h - 20);
-        // Stainless M4 hex-socket sheet-metal rivets/bolts around perimeter
-        for (const [sx, sy] of [[24,24],[w/2,24],[w-24,24],[24,h-24],[w/2,h-24],[w-24,h-24]]) {
-          ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI*2); ctx.fill();
-          ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, Math.PI*2); ctx.fill();
-        }
       }, false),
 
       // 3D-Printed Dark-Grey PETG Micro-Layer Texture (0.2 mm FDM lines for genuine plastic mounts/collars!)
