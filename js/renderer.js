@@ -327,6 +327,7 @@ window.MedBot = window.MedBot || {};
     function queueWheel(w, idx, sim) {
       const T_AMB = MB.Physics.CONST.T_AMB;
       let baseW = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
+      baseW = M.m4Mul(baseW, M.m4RotX(-sim.roll));
       baseW = M.m4Mul(baseW, M.m4RotX(-Math.PI / 2));
       baseW = M.m4Mul(baseW, M.m4RotZ(w.rot));
       const tireT = sim.temp.tires[idx];
@@ -366,8 +367,8 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.86,0.90,0.94,1], 0.95, 0.14, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
       addPickable('wheel', [w.x, w.y, w.z], 0.095);
 
-      // Rubber motor axle dust boot on inner side of hub (protects JGB37-520 gearbox from dust & stream splashes!)
-      const fenderM = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
+      // Rubber motor axle dust boot on inner side of hub (tilts cleanly with chassis roll!)
+      const fenderM = M.m4Mul(M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw)), M.m4RotX(-sim.roll));
       const inSign = idx < 3 ? -1 : 1;
       queuePart(meshes.cyl, M.boxAt(fenderM, 0, inSign * 0.042, 0, 0.028, 0.028, 0.014, Math.PI/2, 0, 0), [0.06,0.07,0.08,1], 0.05, 0.84, sim.temp.motorCase[idx], 0, null, false, 'wheel');
 
@@ -2520,10 +2521,13 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.bevBox, M.boxAt(mBox, 0.095, -0.012, 0.232, 0.008, 0.030, 0.028), [0.06,0.14,0.34,1], 0.18, 0.40, T_AMB+4, 0, null, true, 'rpi5');
       queuePart(meshes.flatBox, M.boxAt(mBox, 0.100, -0.012, 0.232, 0.002, 0.025, 0.018), [1,1,1,1], 0.05, 0.16, null, 0.90, tex.oled, false, 'rpi5');
 
-      // 4. Exact 6-DOF Rigid 2020 Suspension + Routed Wires + 6x Bolted Motor Clamps + 6x Wheels
+      // 4. Exact 6-DOF Rigid 2020 Suspension + Routed Wires + 6x Bolted Motor Clamps + 6x Wheels (tilts cleanly with chassis roll!)
       const cy = Math.cos(sim.yaw), sy = Math.sin(sim.yaw);
+      const crR = Math.cos(-sim.roll), srR = Math.sin(-sim.roll);
       function sidePoint(w, dLat, dz) {
-        return [w.x - dLat * sy, w.y + dLat * cy, w.z + dz];
+        const lyR = dLat * crR - dz * srR;
+        const lzR = dLat * srR + dz * crR;
+        return [w.x - lyR * sy, w.y + lyR * cy, w.z + lzR];
       }
 
       for (let s = 0; s < 2; s++) {
@@ -2563,7 +2567,7 @@ window.MedBot = window.MedBot || {};
           const isDead = P.faults.motorDead[idx];
           const expLat = sign * 0.14 * exp;
           const wx = w.x - expLat * sy, wy = w.y + expLat * cy;
-          const wYawM = M.m4Mul(M.m4Trans(wx, wy, w.z), M.m4RotZ(sim.yaw));
+          const wYawM = M.m4Mul(M.m4Mul(M.m4Trans(wx, wy, w.z), M.m4RotZ(sim.yaw)), M.m4RotX(-sim.roll));
           // 3D-Printed Dark-Grey PETG Motor Clamp Collar (with FDM layer texture + 2x M3 Stainless Clamping Bolts!)
           queuePart(meshes.bevBox, M.boxAt(wYawM, 0, dIn, 0.018, 0.034, 0.028, 0.026), [1,1,1,1], 0.06, 0.56, mT*0.65, 0, tex.petg, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn, 0, 0.044, 0.044, 0.030, Math.PI/2, 0, 0), [1,1,1,1], 0.06, 0.56, mT*0.80, 0, tex.petg, true, 'wheel');

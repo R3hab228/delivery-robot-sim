@@ -1765,19 +1765,45 @@ window.MedBot = window.MedBot || {};
     sim.dutyL += clamp(rawDutyL - sim.dutyL, -maxSlew, maxSlew);
     sim.dutyR += clamp(rawDutyR - sim.dutyR, -maxSlew, maxSlew);
 
-    // 5. Exact Rigid-Length 2020 Rocker-Bogie Arc Kinematics in 3D (rotated by yaw, pitch, roll!)
+    // 5. Exact Rigid-Length 2020 Rocker-Bogie Arc Kinematics in 3D (rotated by yaw, pitch, roll — zero wheel-into-wheel overlap!)
     const dyLeg = 0.240 - 0.185;
     function rigidWheelLocalX(wi, wz, side) {
       const axL = wi < 2 ? 0.060 : -0.135;
       const yPivot = (side === 0 ? 1 : -1) * 0.185;
       const apexW = localToWorld(axL, yPivot, 0.016);
-      const dz = (wz + 0.016) - apexW[2];
+      const dz = ((wz + 0.016) - apexW[2]) / Math.max(0.72, Math.abs(cr));
       const L = wi === 0 ? CONST.L_LEG_W1 : (wi === 1 ? CONST.L_LEG_W2 : CONST.L_LEG_W3);
       const sgn = wi === 0 ? 1 : -1;
-      const dx2 = Math.max(0.0025, L * L - dyLeg * dyLeg - dz * dz);
-      // local X offset relative to hull X-axis
+      // Enforce real physical bogie stop: min horizontal reach prevents 164 mm tires from EVER touching each other!
+      const minReach = wi === 0 ? 0.115 : (wi === 1 ? 0.078 : 0.095);
+      const dx2 = Math.max(minReach * minReach, L * L - dyLeg * dyLeg - dz * dz);
       const xApexChassis = axL * cp - 0.016 * sp;
       return xApexChassis + sgn * Math.sqrt(dx2);
+    }
+
+    // Exact Rigid-Body Point Transform on ISO Hydraulic Tilt Table (pivots cleanly around downhill tire contact line!)
+    function tiltWorldPt(lx, ly, lzGround) {
+      const rad = (lab.tilt.angleDeg * Math.PI) / 180;
+      const extraT = lab.tilt.extraTilt || 0;
+      if (lab.tilt.mode === 'roll') {
+        const lyp = -0.28;
+        const ly1 = lyp + (ly - lyp) * Math.cos(extraT) - lzGround * Math.sin(extraT);
+        const lz1 = (ly - lyp) * Math.sin(extraT) + lzGround * Math.cos(extraT);
+        return [
+          lx,
+          ly1 * Math.cos(rad) - lz1 * Math.sin(rad),
+          TILT_GEO.zPivot + ly1 * Math.sin(rad) + lz1 * Math.cos(rad)
+        ];
+      } else {
+        const lxp = -0.26;
+        const lx1 = lxp + (lx - lxp) * Math.cos(extraT) - lzGround * Math.sin(extraT);
+        const lz1 = (lx - lxp) * Math.sin(extraT) + lzGround * Math.cos(extraT);
+        return [
+          lx1 * Math.cos(rad) - lz1 * Math.sin(rad),
+          ly,
+          TILT_GEO.zPivot + lx1 * Math.sin(rad) + lz1 * Math.cos(rad)
+        ];
+      }
     }
 
     function placeWheelWorld(w) {
@@ -2395,53 +2421,81 @@ window.MedBot = window.MedBot || {};
       }
     }
 
-    // Post-integration HARD Z-projection pass (guarantees 0.00 mm wheel penetration!)
-    for (let i = 0; i < 6; i++) {
-      const w = sim.wheels[i];
-      w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
-      const ly = CONST.WY_SIDE[w.side];
-      w.x = sim.x + w.localX * cy2 - ly * sy2;
-      w.y = sim.y + w.localX * sy2 + ly * cy2;
-      const pc = solveWheelContacts3D(w.x, w.y, w.z, blocks);
-      if (dyno.locked) {
-        w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004;
-      } else if (w.z < pc.zMin) {
-        w.z = pc.zMin;
+    // Post-integration HARD Z-projection pass (guarantees 0.00 mm wheel penetration AND exact rigid spacing on Tilt Table!)
+    if (cfg.obsType === 'tilt') {
+      const targetExtra = sim.tipped ? 0.28 : (lab.tilt.critDeg > 0 ? 0.055 : 0.0);
+      lab.tilt.extraTilt = (lab.tilt.extraTilt || 0) + (targetExtra - (lab.tilt.extraTilt || 0)) * Math.min(1, dt * 8.5);
+      const chP = tiltWorldPt(0, 0, CONST.Z_CHASSIS_NOM);
+      sim.x = chP[0]; sim.y = chP[1]; sim.z = chP[2]; sim.vz = 0; sim.yaw = 0; sim.vyaw = 0;
+      const radT = (lab.tilt.angleDeg * Math.PI) / 180;
+      if (lab.tilt.mode === 'roll') {
+        sim.pitch = 0; sim.vpitch = 0;
+        sim.roll = -(radT + lab.tilt.extraTilt); sim.vroll = 0;
+      } else {
+        sim.roll = 0; sim.vroll = 0;
+        sim.pitch = (radT + lab.tilt.extraTilt); sim.vpitch = 0;
+      }
+      sim.rockerAng[0] = 0; sim.rockerAng[1] = 0; sim.bogieAng[0] = 0; sim.bogieAng[1] = 0;
+      for (let i = 0; i < 6; i++) {
+        const w = sim.wheels[i];
+        w.localX = CONST.WX[w.wi];
+        const wp = tiltWorldPt(CONST.WX[w.wi], CONST.WY_SIDE[w.side], CONST.R_WHEEL);
+        w.x = wp[0]; w.y = wp[1]; w.z = wp[2]; w.vz = 0;
+        const uphill = lab.tilt.mode === 'roll' ? (w.side === 0) : (w.wi < 2);
+        w.inAir = uphill && lab.tilt.extraTilt > 0.012;
+      }
+    } else {
+      lab.tilt.extraTilt = 0;
+      for (let i = 0; i < 6; i++) {
+        const w = sim.wheels[i];
         w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
+        const ly = CONST.WY_SIDE[w.side];
         w.x = sim.x + w.localX * cy2 - ly * sy2;
         w.y = sim.y + w.localX * sy2 + ly * cy2;
-        const pc2 = solveWheelContacts3D(w.x, w.y, w.z, blocks);
-        if (w.z < pc2.zMin) w.z = pc2.zMin;
+        const pc = solveWheelContacts3D(w.x, w.y, w.z, blocks);
+        if (dyno.locked) {
+          w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004;
+        } else if (w.z < pc.zMin) {
+          w.z = pc.zMin;
+          w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
+          w.x = sim.x + w.localX * cy2 - ly * sy2;
+          w.y = sim.y + w.localX * sy2 + ly * cy2;
+          const pc2 = solveWheelContacts3D(w.x, w.y, w.z, blocks);
+          if (w.z < pc2.zMin) w.z = pc2.zMin;
+        }
       }
-    }
+      // Hard physical wheel-to-wheel separation guard (prevents 164 mm tires from EVER clipping into each other!)
+      for (let s = 0; s < 2; s++) {
+        const w1 = sim.wheels[s * 3], w2 = sim.wheels[s * 3 + 1], w3 = sim.wheels[s * 3 + 2];
+        const ly = CONST.WY_SIDE[s];
+        if (w1.localX - w2.localX < 0.188) {
+          w1.localX = w2.localX + 0.188;
+          w1.x = sim.x + w1.localX * cy2 - ly * sy2;
+          w1.y = sim.y + w1.localX * sy2 + ly * cy2;
+        }
+        if (w2.localX - w3.localX < 0.188) {
+          w3.localX = w2.localX - 0.188;
+          w3.x = sim.x + w3.localX * cy2 - ly * sy2;
+          w3.y = sim.y + w3.localX * sy2 + ly * cy2;
+        }
+      }
 
-    // 10. Rocker-Bogie Differential Averaging + Inertia-Coupled Heave / Pitch / Roll
-    const zSide = [0, 0];
-    for (let s = 0; s < 2; s++) {
-      const w1 = sim.wheels[s * 3], w2 = sim.wheels[s * 3 + 1], w3 = sim.wheels[s * 3 + 2];
-      sim.bogieAng[s] += (Math.atan2(w1.z - w2.z, Math.max(0.08, w1.localX - w2.localX)) - sim.bogieAng[s]) * Math.min(1, dt * 22);
-      sim.rockerAng[s] += (Math.atan2(0.5 * (w1.z + w2.z) - w3.z, Math.max(0.15, 0.5 * (w1.localX + w2.localX) - w3.localX)) - sim.rockerAng[s]) * Math.min(1, dt * 22);
-      zSide[s] = (w1.z + w2.z + w3.z) / 3.0;
-    }
-    // Centrifugal body lean during fast turns + Rocker-Bogie terrain roll + Hydraulic Tilt Table exact plane & tipping!
-    let tPitch = sim.tipped ? (mp.alphaCritDeg * Math.PI / 180 + 0.16) : 0.5 * (sim.rockerAng[0] + sim.rockerAng[1]) * 0.62 - clamp(sim.ax * 0.015, -0.05, 0.05);
-    let tRoll = Math.atan2(zSide[0] - zSide[1], CONST.TRACK_B) + clamp((aCentLat * mp.comZ) / (CONST.G * CONST.TRACK_B) * 0.35, -0.10, 0.10);
-    if (cfg.obsType === 'tilt') {
-      const tRad = (lab.tilt.angleDeg * Math.PI) / 180;
-      if (lab.tilt.mode === 'roll') {
-        tPitch = 0;
-        const liftExtra = lab.tilt.critDeg > 0 && !sim.tipped ? 0.045 : 0;
-        tRoll = sim.tipped ? -(tRad + 0.30) : -(tRad + liftExtra);
-      } else {
-        tRoll = 0;
-        const liftExtra = lab.tilt.critDeg > 0 && !sim.tipped ? 0.045 : 0;
-        tPitch = sim.tipped ? (tRad + 0.28) : (tRad + liftExtra);
+      // 10. Rocker-Bogie Differential Averaging + Inertia-Coupled Heave / Pitch / Roll
+      const zSide = [0, 0];
+      for (let s = 0; s < 2; s++) {
+        const w1 = sim.wheels[s * 3], w2 = sim.wheels[s * 3 + 1], w3 = sim.wheels[s * 3 + 2];
+        sim.bogieAng[s] += (Math.atan2(w1.z - w2.z, Math.max(0.08, w1.localX - w2.localX)) - sim.bogieAng[s]) * Math.min(1, dt * 22);
+        sim.rockerAng[s] += (Math.atan2(0.5 * (w1.z + w2.z) - w3.z, Math.max(0.15, 0.5 * (w1.localX + w2.localX) - w3.localX)) - sim.rockerAng[s]) * Math.min(1, dt * 22);
+        zSide[s] = (w1.z + w2.z + w3.z) / 3.0;
       }
+      // Centrifugal body lean during fast turns + Rocker-Bogie terrain roll!
+      const tPitch = sim.tipped ? (mp.alphaCritDeg * Math.PI / 180 + 0.16) : 0.5 * (sim.rockerAng[0] + sim.rockerAng[1]) * 0.62 - clamp(sim.ax * 0.015, -0.05, 0.05);
+      const tRoll = Math.atan2(zSide[0] - zSide[1], CONST.TRACK_B) + clamp((aCentLat * mp.comZ) / (CONST.G * CONST.TRACK_B) * 0.35, -0.10, 0.10);
+      const tZ = 0.5 * (zSide[0] + zSide[1]) + (CONST.Z_CHASSIS_NOM - CONST.R_WHEEL) - (sim.wheels[0].deflMm * 0.0006);
+      sim.vz += ((tZ - sim.z) * 90 * (15.4 / mp.totalM) - sim.vz * 17) * dt; sim.z += sim.vz * dt;
+      sim.vpitch += ((tPitch - sim.pitch) * (48 / mp.Iyy) - sim.vpitch * (11.5 / Math.sqrt(mp.Iyy))) * dt; sim.pitch += sim.vpitch * dt;
+      sim.vroll += ((tRoll - sim.roll) * (42 / mp.Ixx) - sim.vroll * (10.5 / Math.sqrt(mp.Ixx))) * dt; sim.roll += sim.vroll * dt;
     }
-    const tZ = 0.5 * (zSide[0] + zSide[1]) + (CONST.Z_CHASSIS_NOM - CONST.R_WHEEL) - (sim.wheels[0].deflMm * 0.0006);
-    sim.vz += ((tZ - sim.z) * 90 * (15.4 / mp.totalM) - sim.vz * 17) * dt; sim.z += sim.vz * dt;
-    sim.vpitch += ((tPitch - sim.pitch) * (48 / mp.Iyy) - sim.vpitch * (11.5 / Math.sqrt(mp.Iyy))) * dt; sim.pitch += sim.vpitch * dt;
-    sim.vroll += ((tRoll - sim.roll) * (42 / mp.Ixx) - sim.vroll * (10.5 / Math.sqrt(mp.Ixx))) * dt; sim.roll += sim.vroll * dt;
 
     // 11. RPi 5 Active Cooler PWM Fan Curve (+ Fan Failure + Dust Clogging Thermal Stress!) + 30A Fuse Auto-Trip
     const clogFrac = clamp((lab.dust.clogPct || 0) / 100.0, 0, 1);
