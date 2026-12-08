@@ -263,8 +263,11 @@
     } else if (preset === 'back') {
       R.setView({ camMode: 'orbit', yaw: sy + Math.PI, pitch: 0.08, dist: 1.02, panX: -0.08, panY: 0.0, panZ: -0.02 });
       syncCamButtons('orbit');
-    } else if (preset === 'side') {
+    } else if (preset === 'left' || preset === 'side') {
       R.setView({ camMode: 'orbit', yaw: sy + Math.PI * 0.5, pitch: 0.08, dist: 1.24, panX: 0.0, panY: 0.0, panZ: -0.02 });
+      syncCamButtons('orbit');
+    } else if (preset === 'right') {
+      R.setView({ camMode: 'orbit', yaw: sy - Math.PI * 0.5, pitch: 0.08, dist: 1.24, panX: 0.0, panY: 0.0, panZ: -0.02 });
       syncCamButtons('orbit');
     } else if (preset === 'top') {
       R.setView({ camMode: 'orbit', yaw: sy + 0.01, pitch: 1.46, dist: 1.38, resetPan: true });
@@ -348,7 +351,9 @@
   function toggleAirflow() {
     vs.showAirflow = !vs.showAirflow;
     document.getElementById('btnAirflow').classList.toggle('active-cyan', vs.showAirflow);
-    appendLog(`[CFD] 3D потоки воздуха (кулер 4010 + RPi 5 + ветер): ${vs.showAirflow ? 'ВКЛ' : 'ВЫКЛ'}`);
+    const cfdEl = document.getElementById('cfdLegend');
+    if (cfdEl) cfdEl.classList.toggle('hidden', !vs.showAirflow);
+    appendLog(`[CFD] 3D потоки воздуха (P-Q кулеров + Dittus-Boelter + обтекание): ${vs.showAirflow ? 'ВКЛ' : 'ВЫКЛ'}`);
     A.playClick(vs.showAirflow ? 620 : 440);
   }
 
@@ -888,6 +893,13 @@
         sWeightVal.textContent = `${hx.netG.toFixed(1)} г (${hx.vialsLoaded ? '6 ампул' : 'пуст'}) · ${hx.boxImpactG.toFixed(2)}G`;
         sWeightVal.style.color = hx.vialsLoaded ? '#22c55e' : '#f59e0b';
       }
+
+      const cfdReadout = document.getElementById('cfdReadout');
+      if (cfdReadout && vs.showAirflow && sim.cfd) {
+        const c = sim.cfd;
+        const reg = c.buoyancyMode ? 'Конвекция' : (c.reynoldsNum > 2300 ? 'Турб.' : 'Ламин.');
+        cfdReadout.textContent = `Q ${c.totalFlow_m3h.toFixed(1)} м³/ч · ΔP ${c.bayStaticPa.toFixed(1)} Па · v ${c.velExhL_ms.toFixed(1)}/${c.velExhR_ms.toFixed(1)} м/с · Q̇ ${c.heatRemovedW.toFixed(1)} Вт · Re ${c.reynoldsNum} (${reg})`;
+      }
     }
 
     // Sync Live Interactive SVG Electrical Schematic when open!
@@ -1092,6 +1104,87 @@
     }
   });
   document.querySelectorAll('.cad-view-btn').forEach(b => b.addEventListener('click', () => applyCadPreset(b.dataset.view)));
+
+  // ==================== INTERACTIVE 3D CAD VIEWCUBE + LIVE RGB X/Y/Z AXES ====================
+  const viewCubeEl = document.getElementById('viewCube');
+  const viewCubeStage = document.getElementById('viewCubeStage');
+  const viewAxesCanvas = document.getElementById('viewAxesCanvas');
+  const vcCtx = viewAxesCanvas ? viewAxesCanvas.getContext('2d') : null;
+  let vcDrag = false, vcMoved = false, vcLx = 0, vcLy = 0, vcDownX = 0, vcDownY = 0;
+
+  if (viewCubeStage) {
+    viewCubeStage.addEventListener('pointerdown', e => {
+      vcDrag = true; vcMoved = false;
+      vcDownX = vcLx = e.clientX; vcDownY = vcLy = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!vcDrag) return;
+      const dx = e.clientX - vcLx, dy = e.clientY - vcLy;
+      vcLx = e.clientX; vcLy = e.clientY;
+      if (Math.hypot(e.clientX - vcDownX, e.clientY - vcDownY) > 4) vcMoved = true;
+      if (vcMoved) {
+        vs.targetYaw -= dx * 0.011;
+        vs.targetPitch = MB.Math.clamp(vs.targetPitch + dy * 0.011, -1.46, 1.50);
+      }
+    });
+    window.addEventListener('pointerup', () => { vcDrag = false; });
+    viewCubeEl.querySelectorAll('.vc-face').forEach(face => {
+      face.addEventListener('click', e => {
+        if (vcMoved) { e.preventDefault(); vcMoved = false; return; }
+        applyCadPreset(face.dataset.view);
+      });
+    });
+  }
+
+  function updateViewCube() {
+    if (!viewCubeEl || !vcCtx) return;
+    const vm = R.getRobotViewMat();
+    if (!vm) return;
+    // Exact WebGL Robot-Space -> CSS 3D orthonormal matrix (Cube +Z = Front +X, +X = Left +Y, -Y = Top +Z!)
+    viewCubeEl.style.transform =
+      `matrix3d(${vm[4].toFixed(4)},${(-vm[5]).toFixed(4)},${vm[6].toFixed(4)},0,` +
+      `${(-vm[8]).toFixed(4)},${vm[9].toFixed(4)},${(-vm[10]).toFixed(4)},0,` +
+      `${vm[0].toFixed(4)},${(-vm[1]).toFixed(4)},${vm[2].toFixed(4)},0,0,0,0,1)`;
+
+    // Draw crisp HiDPI depth-sorted 3D RGB Coordinate Axes (X Red = Front, Y Green = Left, Z Blue = Up!)
+    const cw = viewAxesCanvas.width, ch = viewAxesCanvas.height;
+    vcCtx.clearRect(0, 0, cw, ch);
+    const cx = cw * 0.5, cy = ch * 0.5;
+    const axisLen = 84;
+    const axes = [
+      { lbl: 'X', col: '#ef4444', vx: vm[0],  vy: -vm[1],  vz: vm[2]  }, // +X Robot Front (Red)
+      { lbl: 'Y', col: '#22c55e', vx: vm[4],  vy: -vm[5],  vz: vm[6]  }, // +Y Robot Left  (Green)
+      { lbl: 'Z', col: '#38bdf8', vx: vm[8],  vy: -vm[9],  vz: vm[10] }  // +Z Robot Up    (Blue)
+    ].sort((a, b) => a.vz - b.vz);
+
+    for (let i = 0; i < axes.length; i++) {
+      const ax = axes[i];
+      const ex = cx + ax.vx * axisLen;
+      const ey = cy + ax.vy * axisLen;
+      const front = ax.vz >= -0.05;
+      vcCtx.save();
+      vcCtx.globalAlpha = front ? 0.96 : 0.45;
+      vcCtx.strokeStyle = ax.col;
+      vcCtx.lineWidth = front ? 3.2 : 2.2;
+      vcCtx.lineCap = 'round';
+      vcCtx.beginPath();
+      vcCtx.moveTo(cx, cy);
+      vcCtx.lineTo(ex, ey);
+      vcCtx.stroke();
+
+      // Axis endpoint circular badge with crisp X / Y / Z letter
+      vcCtx.fillStyle = ax.col;
+      vcCtx.beginPath();
+      vcCtx.arc(ex, ey, 11.5, 0, Math.PI * 2);
+      vcCtx.fill();
+      vcCtx.fillStyle = '#090d14';
+      vcCtx.font = 'bold 13px monospace';
+      vcCtx.textAlign = 'center';
+      vcCtx.textBaseline = 'middle';
+      vcCtx.fillText(ax.lbl, ex, ey + 0.5);
+      vcCtx.restore();
+    }
+  }
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
     if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate' || pid === 'sim800l' || pid === 'nrf24' || pid === 'mini360' || pid === 'ina219' || pid === 'waterSensor' || pid === 'airBaffle') {
@@ -1338,6 +1431,7 @@
     syncDriveInputs();
     for (let i = 0; i < 8; i++) P.stepPhysics(fdt / 8);
     R.renderFrame(fdt);
+    updateViewCube();
     syncUI(fdt);
     requestAnimationFrame(frame);
   }

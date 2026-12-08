@@ -1339,19 +1339,40 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('ROS 2', 462, 140);
       }, false),
 
-      // Purple GY-530 VL53L0X Laser ToF 940nm Breakout PCB (13 × 10.5 mm)
-      vl53l0x: makeCanvasTex(gl, 128, 128, (ctx, w, h) => {
-        ctx.fillStyle = '#581c87'; ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
-        // Center dark VL53L0X optical LGA-12 package with twin IR apertures
-        ctx.fillStyle = '#090d16'; ctx.fillRect(36, 36, 56, 40);
-        ctx.fillStyle = '#7f1d1d';
-        ctx.beginPath(); ctx.arc(52, 56, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(76, 56, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'center';
-        ctx.fillText('VL53L0X', w / 2, 24);
-        ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px monospace';
-        ctx.fillText('VIN GND SDA SCL', w / 2, 110);
+      // Purple GY-530 VL53L0X Laser ToF 940nm Breakout PCB (13 × 10.5 mm — high-res 1:1 silkscreen!)
+      vl53l0x: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#4c1d95'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 6; ctx.strokeRect(6, 6, w - 12, h - 12);
+        // Subtle copper PCB routing traces
+        ctx.strokeStyle = 'rgba(192,132,252,0.22)'; ctx.lineWidth = 3;
+        for (let i = 0; i < 6; i++) {
+          const px = 38 + i * 36;
+          ctx.beginPath(); ctx.moveTo(px, 224); ctx.lineTo(px, 168); ctx.stroke();
+        }
+        // Left & right gold-plated M2.5 mounting pads
+        for (const cx of [28, w - 28]) {
+          ctx.fillStyle = '#eab308'; ctx.beginPath(); ctx.arc(cx, 128, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(cx, 128, 8, 0, Math.PI * 2); ctx.fill();
+        }
+        // 6 gold-plated I2C header solder pads along bottom edge
+        for (let i = 0; i < 6; i++) {
+          const px = 38 + i * 36;
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(px, 224, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(px, 224, 5, 0, Math.PI * 2); ctx.fill();
+        }
+        // SMD 2.8V SOT-23 LDO voltage regulator & 0402 pull-up resistors
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(46, 56, 24, 18);
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(184, 58, 18, 10); ctx.fillRect(184, 74, 18, 10);
+        // Center LGA-12 optical VL53L0X package silkscreen outline + dark IR window
+        ctx.fillStyle = '#090d16'; ctx.fillRect(68, 92, 120, 72);
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.strokeRect(66, 90, 124, 76);
+        // Left VCSEL emitter (crimson-ruby) & right SPAD receiver (deep sapphire)
+        ctx.fillStyle = '#991b1b'; ctx.beginPath(); ctx.arc(102, 128, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1e3a8a'; ctx.beginPath(); ctx.arc(154, 128, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('GY-530 VL53L0X', w / 2, 38);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('VIN GND SCL SDA', w / 2, 198);
       }, false),
 
       // Matte Dark-Graphite Side Cable-Duct Snap-Cover Texture (realistic molded PVC/PETG longitudinal ridges & slot marks!)

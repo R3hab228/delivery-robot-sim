@@ -355,6 +355,32 @@ body.drawer-closed #teleBar { max-width: calc(100vw - 20px); }
   background: linear-gradient(90deg, #06b6d4, #1d4ed8, #7e22ce, #dc2626, #f97316, #facc15, #ffffff);
 }
 
+/* Live CFD Thermo-Fluid Readout Pill (cleanly positioned beside 3D ViewCube, zero overlap with Inspector or FLIR!) */
+#cfdLegend {
+  position: fixed;
+  bottom: 34px;
+  left: 152px;
+  z-index: 25;
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  pointer-events: none;
+  border-left: 3px solid var(--cyan);
+}
+.cfd-tag {
+  font-weight: 800;
+  color: var(--cyan);
+  letter-spacing: 0.5px;
+}
+.cfd-bar {
+  width: 68px;
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #14adff, #34f0b8, #facc15, #f97316, #ef4444);
+}
+
 /* CAD Property Inspector Card */
 #inspectCard {
   position: fixed;
@@ -725,45 +751,106 @@ input.switch:checked::after {
 #scopeCanvas { height: 76px; }
 #dynoCanvas { height: 112px; }
 
-/* ==================== COMPACT CAD CAMERA QUICK-VIEW BAR (BOTTOM-LEFT) ==================== */
-#cadViewBar {
+/* ==================== INTERACTIVE 3D CAD VIEWCUBE + RGB X/Y/Z AXES (BOTTOM-LEFT) ==================== */
+#viewCubeDock {
   position: fixed;
   bottom: 34px;
   left: 10px;
   z-index: 26;
-  padding: 4px 6px;
+  padding: 6px 8px 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 132px;
+}
+#viewCubeStage {
+  position: relative;
+  width: 116px;
+  height: 112px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: calc(100vw - 500px);
-  flex-wrap: wrap;
+  justify-content: center;
+  perspective: 320px;
+  cursor: grab;
+  touch-action: none;
 }
-body.drawer-closed #cadViewBar { max-width: calc(100vw - 180px); }
-.cad-bar-lbl {
-  font-size: 9.5px;
+#viewCubeStage:active { cursor: grabbing; }
+#viewAxesCanvas {
+  position: absolute;
+  inset: 0;
+  width: 116px;
+  height: 112px;
+  pointer-events: none;
+}
+.vc-cube {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.vc-face {
+  position: absolute;
+  inset: 0;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 1.5px solid rgba(148, 163, 184, 0.42);
+  background: rgba(24, 31, 44, 0.88);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
   font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.5px;
-  padding-left: 3px;
-}
-.cad-bar-btns {
-  display: inline-flex;
+  letter-spacing: 0.35px;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backface-visibility: hidden;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.38);
+}
+body.theme-light .vc-face {
+  background: rgba(241, 245, 249, 0.92);
+  border-color: rgba(71, 85, 105, 0.42);
+  color: #1e293b;
+  box-shadow: inset 0 0 8px rgba(15, 23, 42, 0.10);
+}
+.vc-face:hover {
+  background: rgba(2, 132, 199, 0.88);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+.vc-bottom {
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+.vc-front  { transform: translateZ(28px); }
+.vc-back   { transform: rotateY(180deg) translateZ(28px); }
+.vc-left   { transform: rotateY(90deg)  translateZ(28px); }
+.vc-right  { transform: rotateY(-90deg) translateZ(28px); }
+.vc-top    { transform: rotateX(90deg)  translateZ(28px); }
+.vc-bottom { transform: rotateX(-90deg) translateZ(28px); }
+
+.vc-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
-  flex-wrap: wrap;
+  width: 100%;
 }
 .cad-view-btn {
-  padding: 3px 7px !important;
-  font-size: 10.5px !important;
-  height: 22px;
+  padding: 2px 3px !important;
+  font-size: 9.5px !important;
+  height: 20px;
 }
-.cad-view-btn[data-view="under"],
-.cad-view-btn[data-view="inside"] {
-  border-color: rgba(56, 189, 248, 0.36);
+.cad-view-btn.vc-accent {
+  border-color: rgba(56, 189, 248, 0.42);
   color: var(--accent);
 }
-.cad-view-btn[data-view="under"]:hover,
-.cad-view-btn[data-view="inside"]:hover {
+.cad-view-btn.vc-accent:hover {
   background: var(--accent-bg);
   color: #ffffff;
   border-color: var(--accent);

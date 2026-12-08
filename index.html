@@ -132,6 +132,13 @@
     <span>+4°C</span><span class="flir-bar"></span><span>95°C+</span>
   </div>
 
+  <!-- Live CFD Thermo-Fluid HUD Pill (visible when Потоки / P is active!) -->
+  <div id="cfdLegend" class="cad-float mono hidden hud-chrome">
+    <span class="cfd-tag">CFD</span>
+    <span id="cfdReadout">Q 8.4 м³/ч · ΔP -4.2 Па · v 1.3 м/с · Q̇ 3.2 Вт · Re 1120</span>
+    <span class="cfd-bar"></span>
+  </div>
+
   <!-- CAD Component Property Inspector Card -->
   <aside id="inspectCard" class="cad-float hidden hud-chrome">
     <div class="ins-head">
@@ -150,18 +157,23 @@
     <div id="insActions" class="ins-actions"></div>
   </aside>
 
-  <!-- Compact Desktop CAD Camera View Presets Bar (Underside / Inside Bay / Isometric / Reset) -->
-  <nav id="cadViewBar" class="cad-float hud-chrome" aria-label="Ракурсы CAD">
-    <span class="cad-bar-lbl mono">ВИД</span>
-    <div class="cad-bar-btns">
+  <!-- Interactive 3D CAD ViewCube with Live RGB X/Y/Z Coordinate Axes (Fusion 360 / SolidWorks Style) -->
+  <nav id="viewCubeDock" class="cad-float hud-chrome" aria-label="3D CAD Видовой куб с осями">
+    <div id="viewCubeStage" title="Клик по грани — ракурс • Перетаскивание — вращение 360°">
+      <canvas id="viewAxesCanvas" width="232" height="232"></canvas>
+      <div id="viewCube" class="vc-cube">
+        <button type="button" class="vc-face vc-front"  data-view="front">СПЕРЕДИ</button>
+        <button type="button" class="vc-face vc-back"   data-view="back">СЗАДИ</button>
+        <button type="button" class="vc-face vc-left"   data-view="left">СЛЕВА</button>
+        <button type="button" class="vc-face vc-right"  data-view="right">СПРАВА</button>
+        <button type="button" class="vc-face vc-top"    data-view="top">СВЕРХУ</button>
+        <button type="button" class="vc-face vc-bottom" data-view="under">СНИЗУ</button>
+      </div>
+    </div>
+    <div class="vc-actions">
       <button data-view="iso" class="btn sm cad-view-btn" title="Изометрия 3/4">Изо</button>
-      <button data-view="front" class="btn sm cad-view-btn" title="Вид спереди: броня, дифференциал, Skid-Plate">Спереди</button>
-      <button data-view="back" class="btn sm cad-view-btn" title="Вид сзади: 2× кулера 4010, E-STOP, шильдик">Сзади</button>
-      <button data-view="side" class="btn sm cad-view-btn" title="Вид сбоку: приточная ПВХ-сетка и подвеска">Сбоку</button>
-      <button data-view="top" class="btn sm cad-view-btn" title="Вид сверху">Сверху</button>
-      <button data-view="under" class="btn sm cad-view-btn" title="Заглянуть под днище: Skid-Plate, болты, моторы (пол скрывается автоматически)">Снизу</button>
-      <button data-view="inside" class="btn sm cad-view-btn" title="Заглянуть внутрь силового отсека (включает разрез и ближний зум)">Внутрь</button>
-      <button data-view="reset" class="btn sm cad-view-btn" title="Сбросить сдвиг и центр камеры (Z)">Центр</button>
+      <button data-view="inside" class="btn sm cad-view-btn vc-accent" title="Внутрь силового отсека (включает разрез)">Внутрь</button>
+      <button data-view="reset" class="btn sm cad-view-btn" title="Сбросить центр и сдвиг (Z)">Центр</button>
     </div>
   </nav>
 

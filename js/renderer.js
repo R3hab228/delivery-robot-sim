@@ -1623,26 +1623,41 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.wireSrvUsb,  mDeck, [0.09,0.10,0.12,1], 0.10, 0.48, T_AMB+5, 0, null, false, 'servicePanel');
       queuePart(meshes.wireSrvCtrl, mDeck, [0.24,0.58,0.92,1], 0.08, 0.50, T_AMB+4, 0, null, false, 'servicePanel');
 
-      // 3) 2× Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) flush-mounted on Left & Right Gold Tray Walls!
+      // 3) 2× REAL 1:1 Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) in Stepped Recessed PETG Optical Hood Bezels!
       for (let ti = 0; ti < 2; ti++) {
         const s = ti === 0 ? 1 : -1;
         const tf = sim.sensors && sim.sensors.sideTof ? sim.sensors.sideTof[ti] : null;
         const tfDist = tf ? tf.dist : 2.0;
-        addPickable('sideTof', M.m4Pt(mDeck, [-0.085, s * 0.197, 0.114]), 0.040, 2);
-        // External 3D-printed dark-grey PETG flush bezel (24 × 18 × 4 mm) + 2× M2 stainless screws
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, s*0.197, 0.114, 0.025, 0.004, 0.018), [1,1,1,1], 0.06, 0.56, T_AMB+3, 0, tex.petg, true, 'sideTof');
-        for (const ox of [-0.009, 0.009]) {
-          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, s*0.1995, 0.114, 0.0028, 0.0028, 0.0018, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+3, 0, null, false, 'sideTof');
+        const yBase = s * 0.1958;
+        addPickable('sideTof', M.m4Pt(mDeck, [-0.085, s * 0.198, 0.114]), 0.042, 2);
+        // Black EPDM rubber dust/splash gasket seated flush against 2.5 mm gold side wall (clean dark border!)
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0005, 0.114, 0.029, 0.0010, 0.021), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, false, 'sideTof');
+        // Stepped 4-wall Matte-Graphite PETG Protective Optical Hood Bezel (TRUE recessed center cavity 15×12 mm — shields SPAD from ceiling glare!)
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.1215, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.1065, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0955, yBase + s * 0.0026, 0.114, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0745, yBase + s * 0.0026, 0.114, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        // Real Purple GY-530 VL53L0X Breakout PCB visibly seated inside the optical recess (15×12 mm!)
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0014, 0.114, 0.0155, 0.0016, 0.0122), [1,1,1,1], 0.22, 0.36, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
+        // Real Dark Optical LGA-12 VL53L0X Chip Package (7.6×4.6×1.6 mm) with glossy ruby bandpass window + central optical baffle!
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0028, 0.1145, 0.0086, 0.0018, 0.0052), [0.06,0.07,0.10,1], 0.32, 0.14, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0038, 0.1145, 0.0010, 0.0008, 0.0042), C_ALU, 0.90, 0.20, T_AMB+6, 0, null, false, 'sideTof');
+        // Left Optical Aperture: 940 nm VCSEL Laser Emitter (gold-bronze emitter bezel Ø2.2 mm + ruby-crimson IR lens Ø1.5 mm!)
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0037, 0.1145, 0.0024, 0.0024, 0.0010, Math.PI/2, 0, 0), C_BRS, 0.92, 0.22, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0041, 0.1145, 0.0016, 0.0016, 0.0008, Math.PI/2, 0, 0), pwrOn ? [0.68,0.06,0.12,1] : [0.16,0.04,0.06,1], 0.18, 0.06, T_AMB+6, pwrOn ? 0.45 : 0, null, false, 'sideTof');
+        // Right Optical Aperture: SPAD Photodiode Receiver Array (chrome ring Ø2.8 mm + deep glossy sapphire collector lens Ø2.1 mm!)
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0037, 0.1145, 0.0029, 0.0029, 0.0010, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0041, 0.1145, 0.0021, 0.0021, 0.0008, Math.PI/2, 0, 0), [0.06,0.14,0.34,1], 0.20, 0.05, T_AMB+6, 0.14, null, false, 'sideTof');
+        // 2× True-Scale Stainless M2.5 Socket-Head Bolts + Dark Hex Socket Recesses clamping left & right mounting ears!
+        for (const ox of [-0.0105, 0.0105]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0049, 0.114, 0.0036, 0.0036, 0.0015, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'sideTof');
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0057, 0.114, 0.0017, 0.0017, 0.0005, Math.PI/2, 0, 0), [0.05,0.06,0.08,1], 0.2, 0.75, T_AMB+3, 0, null, false, 'sideTof');
         }
-        // Dark IR optical window + twin ruby-red 940nm VCSEL/SPAD lenses + live proximity status micro-LED
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1992, 0.114, 0.012, 0.0014, 0.0085), [0.04,0.05,0.08,1], 0.25, 0.08, T_AMB+5, 0, null, false, 'sideTof');
-        for (const ox of [-0.0028, 0.0028]) {
-          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, s*0.2000, 0.114, 0.0032, 0.0032, 0.0012, Math.PI/2, 0, 0), [0.46,0.06,0.14,1], 0.18, 0.06, T_AMB+5, 0.22, null, false, 'sideTof');
-        }
-        const tfLed = tfDist < 0.25 ? [1.0,0.18,0.18,1] : (tfDist < 0.50 ? [0.98,0.72,0.12,1] : [0.76,0.34,1.0,1]);
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1996, 0.107, 0.0030, 0.0012, 0.0024), tfLed, 0.1, 0.2, null, 0.95, null, false, 'sideTof');
-        // Internal Purple GY-530 VL53L0X Breakout PCB mounted cleanly on inside face of gold tray wall!
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s*0.1905, 0.114, 0.015, 0.0022, 0.012), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
+        // Subtle 1.6 mm Recessed Status Micro-LED in lower bezel lip (Green = Clear, Amber <500 mm, Red <250 mm!)
+        const tfLed = !pwrOn ? [0.06,0.08,0.09,1] : (tfDist < 0.25 ? [1.0,0.16,0.16,1] : (tfDist < 0.50 ? [0.98,0.72,0.12,1] : [0.14,0.92,0.48,1]));
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.085, yBase + s * 0.0047, 0.1066, 0.0018, 0.0018, 0.0008, Math.PI/2, 0, 0), tfLed, 0.12, 0.18, null, pwrOn ? 0.92 : 0, null, false, 'sideTof');
+        // Rear backing PCB & I2C header inside the gold tray wall
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s * 0.1905, 0.114, 0.0155, 0.0022, 0.0122), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
       }
       queuePart(meshes.wireTofL, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
       queuePart(meshes.wireTofR, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
@@ -2119,103 +2134,146 @@ window.MedBot = window.MedBot || {};
         }
       }
 
-      // 3D Live CFD Airflow & Wind Streamlines Visualization (SolidWorks Flow Simulation style — hotkey P!)
+      // 3D Live Physics-Coupled CFD Airflow & Aerodynamic Streamlines (SolidWorks Flow Simulation — Hotkey P!)
       if (viewState.showAirflow && !thermal) {
-        const bayFlow = M.clamp((sim.bayFanRpm || 0) / 6500, 0, 1.15);
-        const rpiFlow = M.clamp((sim.fanRpm || 0) / 8000, 0, 1.15);
-        const hotFrac = M.clamp((Math.max(sim.temp.btsL, sim.temp.btsR) - 24) / 38, 0.15, 1.0);
-        function cfdColor(t, heat) {
-          const h = M.clamp(t * (0.45 + 0.55 * heat), 0, 1);
-          if (h < 0.45) {
-            const f = h / 0.45;
-            return [0.12 + f * 0.20, 0.72 + f * 0.22, 1.0 - f * 0.35, 1];
+        const cfd = sim.cfd || { velExhL_ms: 1.2, velExhR_ms: 1.2, exhaustTempL: 26, exhaustTempR: 26, rpiFlow_m3h: 0.8, rpiExhTemp: 44, buoyancyMode: false, relWindMs: 0, relWindAng: 0 };
+        const tAmbNow = wth ? wth.tAmb : T_AMB;
+        function cfdTempColor(tempC) {
+          // Real physical thermal colormap: Ambient (Cyan-Blue) -> +6°C (Emerald) -> +14°C (Amber) -> +24°C+ (Crimson-Orange)
+          const h = M.clamp((tempC - tAmbNow) / 24.0, 0, 1);
+          if (h < 0.35) {
+            const f = h / 0.35;
+            return [0.08 + f * 0.12, 0.68 + f * 0.26, 1.0 - f * 0.28, 1];
           }
-          const f = (h - 0.45) / 0.55;
-          return [0.32 + f * 0.68, 0.94 - f * 0.58, 0.65 - f * 0.52, 1];
+          if (h < 0.70) {
+            const f = (h - 0.35) / 0.35;
+            return [0.20 + f * 0.78, 0.94 - f * 0.22, 0.72 - f * 0.60, 1];
+          }
+          const f = (h - 0.70) / 0.30;
+          return [0.98, 0.72 - f * 0.50, 0.12 - f * 0.06, 1];
         }
-        // 1) Lower Power Bay Side-Intake Cooling Streamlines (Left & Right Side PVC Filters -> 90° Bend over BTS7960 L/R & DC-DC -> Dual Rear 4010 Exhaust Vortexes!)
-        if (bayFlow > 0.04) {
+        function queueFlowVec(parentM, p0, tx, ty, tz, lenS, col, withHead) {
+          const tl = Math.hypot(tx, ty, tz) || 1;
+          const ux = tx / tl, uy = ty / tl, uz = tz / tl;
+          const rotY = Math.acos(M.clamp(uz, -1, 1));
+          const rotZ = Math.atan2(uy, ux);
+          queuePart(meshes.cyl, M.boxAt(parentM, p0[0], p0[1], p0[2], 0.0044, 0.0044, lenS, 0, rotY, rotZ), col, 0.1, 0.2, null, 0.92, null, false);
+          if (withHead) {
+            // Crisp conical 3D velocity arrowhead at leading tip of streamline packet!
+            const hx = p0[0] + ux * (lenS * 0.56), hy = p0[1] + uy * (lenS * 0.56), hz = p0[2] + uz * (lenS * 0.56);
+            queuePart(meshes.cone, M.boxAt(parentM, hx, hy, hz, 0.0115, 0.0115, 0.014, 0, rotY, rotZ), col, 0.1, 0.2, null, 0.96, null, false);
+          }
+        }
+
+        // 1) Lower Power Bay Coupled CFD Channels (Independent L / R Velocity, Exhaust Temp & Natural Buoyancy Mode when Fans OFF!)
+        const bayFlowL = M.clamp((sim.bayFanRpmL || 0) / 6500, 0, 1.15);
+        const bayFlowR = M.clamp((sim.bayFanRpmR || 0) / 6500, 0, 1.15);
+        if (cfd.buoyancyMode) {
+          // Real Thermal Buoyancy Convection Plumes rising slowly off hot BTS7960 L/R & DC-DC when fans are OFF!
+          for (const [bxP, byP, bT] of [[0.155, 0.108, sim.temp.btsL], [0.155, -0.108, sim.temp.btsR], [0.162, 0.0, (sim.temp.btsL + sim.temp.btsR) * 0.5]]) {
+            const buoySpd = 0.22 + M.clamp((bT - tAmbNow) / 45.0, 0, 0.45);
+            for (let pi = 0; pi < 4; pi++) {
+              const u = (sim.simTime * buoySpd + pi * 0.25 + byP * 4.0) % 1.0;
+              const px = bxP + Math.sin(u * 5.2 + pi) * 0.014;
+              const py = byP + Math.cos(u * 4.6 + pi) * 0.014;
+              const pz = -0.036 + u * 0.115;
+              const colB = cfdTempColor(tAmbNow + (bT - tAmbNow) * (0.88 - u * 0.35));
+              queueFlowVec(chM, [px, py, pz], Math.cos(u * 5.2 + pi) * 0.06, -Math.sin(u * 4.6 + pi) * 0.06, 0.12, 0.018, colB, pi % 2 === 0);
+            }
+          }
+        } else if (bayFlowL > 0.03 || bayFlowR > 0.03) {
           const streams = [
-            { side:  1, xIn: 0.170, yMid:  0.042, zIn:  0.016, yTgt:  0.102 }, // Left front -> DC-DC inner -> Fan L
-            { side:  1, xIn: 0.148, yMid:  0.105, zIn:  0.008, yTgt:  0.102 }, // Left center -> BTS7960 L fins -> Fan L
-            { side:  1, xIn: 0.126, yMid:  0.126, zIn: -0.002, yTgt:  0.102 }, // Left rear -> BTS7960 L outer -> Fan L
-            { side: -1, xIn: 0.170, yMid: -0.042, zIn:  0.016, yTgt: -0.102 }, // Right front -> DC-DC inner -> Fan R
-            { side: -1, xIn: 0.148, yMid: -0.105, zIn:  0.008, yTgt: -0.102 }, // Right center -> BTS7960 R fins -> Fan R
-            { side: -1, xIn: 0.126, yMid: -0.126, zIn: -0.002, yTgt: -0.102 }  // Right rear -> BTS7960 R outer -> Fan R
+            { side:  1, xIn: 0.170, yMid:  0.042, zIn:  0.016, yTgt:  0.102 },
+            { side:  1, xIn: 0.148, yMid:  0.105, zIn:  0.008, yTgt:  0.102 },
+            { side:  1, xIn: 0.126, yMid:  0.126, zIn: -0.002, yTgt:  0.102 },
+            { side: -1, xIn: 0.170, yMid: -0.042, zIn:  0.016, yTgt: -0.102 },
+            { side: -1, xIn: 0.148, yMid: -0.105, zIn:  0.008, yTgt: -0.102 },
+            { side: -1, xIn: 0.126, yMid: -0.126, zIn: -0.002, yTgt: -0.102 }
           ];
-          function sampleBayPt(st, u, si) {
+          function sampleBayPt(st, u, si, chFlow) {
             if (u < 0.24) {
-              // Cool ambient air drawn cleanly perpendicular through Left/Right Side PVC Dust-Filter Mesh!
-              const k = u / 0.24;
-              const sK = k * k * (3 - 2 * k);
-              const px = st.xIn - sK * 0.014;
-              const py = st.side * (0.245 - k * (0.245 - Math.abs(st.yMid)));
-              const pz = st.zIn * (1 - sK) + (-0.022) * sK;
-              return [px, py, pz];
+              const k = u / 0.24, sK = k * k * (3 - 2 * k);
+              return [st.xIn - sK * 0.014, st.side * (0.242 - k * (0.242 - Math.abs(st.yMid))), st.zIn * (1 - sK) + (-0.022) * sK];
             }
             if (u < 0.74) {
-              // 90° rearward sweep over BTS7960 L/R & DC-DC heatsinks -> past LiFePO4 -> rear collector vanes!
-              const k = (u - 0.24) / 0.50;
-              const sK = k * k * (3 - 2 * k);
-              const px = (st.xIn - 0.014) * (1 - k) + (-0.258) * k;
-              const py = st.yMid * (1 - sK) + st.yTgt * sK + Math.sin(k * Math.PI) * st.side * 0.012;
-              const pz = -0.022 * (1 - sK) + 0.015 * sK + Math.sin(k * Math.PI) * 0.008;
-              return [px, py, pz];
+              const k = (u - 0.24) / 0.50, sK = k * k * (3 - 2 * k);
+              return [
+                (st.xIn - 0.014) * (1 - k) + (-0.258) * k,
+                st.yMid * (1 - sK) + st.yTgt * sK + Math.sin(k * Math.PI) * st.side * 0.012,
+                -0.022 * (1 - sK) + 0.015 * sK + Math.sin(k * Math.PI) * 0.008
+              ];
             }
-            // Twin symmetrical counter-rotating helical exhaust plumes exiting Fan L & Fan R!
             const k = (u - 0.74) / 0.26;
-            const swirl = sim.simTime * 14.0 * st.side + k * 7.5 + si * 1.4;
-            const rad = 0.011 + k * 0.024;
-            return [
-              -0.264 - k * (0.14 + bayFlow * 0.16),
-              st.yTgt + Math.cos(swirl) * rad,
-              0.015 + Math.sin(swirl) * rad
-            ];
+            const swirl = sim.simTime * (8.0 + chFlow * 12.0) * st.side + k * 7.8 + si * 1.4;
+            const rad = 0.009 + k * 0.024;
+            return [-0.264 - k * (0.14 + chFlow * 0.18), st.yTgt + Math.cos(swirl) * rad, 0.015 + Math.sin(swirl) * rad];
           }
-          const spd = 0.55 + bayFlow * 1.45;
           for (let si = 0; si < streams.length; si++) {
             const st = streams[si];
-            for (let pi = 0; pi < 8; pi++) {
-              const u = ((sim.simTime * spd + si * 0.17 + pi / 8) % 1.0);
-              const p0 = sampleBayPt(st, u, si);
-              const p1 = sampleBayPt(st, Math.min(0.998, u + 0.012), si);
-              const pM = sampleBayPt(st, Math.max(0.002, u - 0.012), si);
-              const tx = p1[0] - pM[0], ty = p1[1] - pM[1], tz = p1[2] - pM[2];
-              const tl = Math.hypot(tx, ty, tz) || 1;
-              const rotY = Math.acos(M.clamp(tz / tl, -1, 1));
-              const rotZ = Math.atan2(ty, tx);
-              const lenS = 0.023 + bayFlow * 0.020;
-              queuePart(meshes.cyl, M.boxAt(chM, p0[0], p0[1], p0[2], 0.0050, 0.0050, lenS, 0, rotY, rotZ), cfdColor(u, hotFrac), 0.1, 0.2, null, 0.92, null, false);
+            const chFlow = st.side > 0 ? bayFlowL : bayFlowR;
+            if (chFlow < 0.03) continue;
+            const chExhT = st.side > 0 ? cfd.exhaustTempL : cfd.exhaustTempR;
+            const chBtsT = st.side > 0 ? sim.temp.btsL : sim.temp.btsR;
+            const spd = 0.38 + chFlow * 1.45;
+            for (let pi = 0; pi < 7; pi++) {
+              const u = ((sim.simTime * spd + si * 0.17 + pi / 7) % 1.0);
+              const p0 = sampleBayPt(st, u, si, chFlow);
+              const p1 = sampleBayPt(st, Math.min(0.998, u + 0.012), si, chFlow);
+              const pM = sampleBayPt(st, Math.max(0.002, u - 0.012), si, chFlow);
+              // Air enters at T_amb, absorbs heat across BTS7960/DC-DC (u in 0.22..0.68), exits at real T_exhaust!
+              const heatFrac = M.clamp((u - 0.18) / 0.56, 0, 1);
+              const localT = tAmbNow + heatFrac * Math.max(chExhT - tAmbNow, (chBtsT - tAmbNow) * 0.45);
+              const lenS = 0.019 + chFlow * 0.019;
+              queueFlowVec(chM, p0, p1[0] - pM[0], p1[1] - pM[1], p1[2] - pM[2], lenS, cfdTempColor(localT), pi % 2 === 0);
             }
           }
         }
-        // 2) Upper RPi 5 Active Cooler CFD Streamlines (through coverPlateL vent slots -> Active Cooler heatsink!)
-        if (rpiFlow > 0.04 || (pwrOn && sim.temp.rpi > 35)) {
-          const rSpd = 0.45 + Math.max(0.25, rpiFlow) * 1.4;
-          const rHeat = M.clamp((sim.temp.rpi - 32) / 42, 0.2, 1.0);
+
+        // 2) Upper RPi 5 Active Cooler Plume (draws cool air IN through rear cover slots -> sweeps fins -> warm exhaust UP through front slots!)
+        if (pwrOn && (cfd.rpiFlow_m3h > 0.15 || sim.temp.rpi > tAmbNow + 6)) {
+          const rNorm = M.clamp(cfd.rpiFlow_m3h / 3.8, 0.15, 1.15);
+          const rSpd = 0.32 + rNorm * 1.15;
           for (let ri = 0; ri < 3; ri++) {
+            const ry = 0.064 + ri * 0.022;
             for (let pi = 0; pi < 5; pi++) {
-              const u = ((sim.simTime * rSpd + ri * 0.31 + pi / 5) % 1.0);
-              const lx = 0.132 + ri * 0.022 + Math.sin(u * Math.PI) * 0.012;
-              const ly = 0.062 + ri * 0.016;
-              const lz = u < 0.45 ? (0.195 - (u / 0.45) * 0.095) : (0.100 + ((u - 0.45) / 0.55) * 0.110);
-              const lOut = u < 0.45 ? lx - 0.012 : lx + (u - 0.45) * 0.045;
-              queuePart(meshes.cyl, M.boxAt(mDeck, lOut, ly, lz, 0.0048, 0.0048, 0.024), cfdColor(u, rHeat), 0.1, 0.2, null, 0.90, null, false);
+              const u = ((sim.simTime * rSpd + ri * 0.29 + pi / 5) % 1.0);
+              function rpiPt(t) {
+                if (t < 0.42) {
+                  const k = t / 0.42, sK = k * k * (3 - 2 * k);
+                  return [0.120 + sK * 0.010, ry, 0.195 - k * 0.103];
+                }
+                const k = (t - 0.42) / 0.58, sK = k * k * (3 - 2 * k);
+                return [0.130 + sK * 0.052, ry + Math.sin(k * Math.PI) * 0.008, 0.092 + k * 0.122];
+              }
+              const p0 = rpiPt(u), p1 = rpiPt(Math.min(0.996, u + 0.016)), pM = rpiPt(Math.max(0.004, u - 0.016));
+              const localT = tAmbNow + M.clamp((u - 0.32) / 0.55, 0, 1) * Math.max(cfd.rpiExhTemp - tAmbNow, (sim.temp.rpi - tAmbNow) * 0.55);
+              queueFlowVec(mDeck, p0, p1[0] - pM[0], p1[1] - pM[1], p1[2] - pM[2], 0.018 + rNorm * 0.010, cfdTempColor(localT), pi % 2 === 0);
             }
           }
         }
-        // 3) External Mountain Wind Aerodynamic Streamlines flowing past the tall thermal box!
-        const wEnv = sim.env;
-        if (wEnv && wEnv.windMs > 0.35) {
-          const wAng = Math.atan2(wEnv.windWy, wEnv.windWx);
-          const wSpd = Math.min(2.2, 0.45 + wEnv.windMs * 0.14);
+
+        // 3) External Aerodynamic Slipstream + Bluff-Body Potential Deflection over the 14L Medical Box (Active in Wind OR when Driving!)
+        if (cfd.relWindMs > 0.18) {
+          const wAng = cfd.relWindAng;
+          const cW = Math.cos(wAng), sW = Math.sin(wAng);
+          const wSpd = Math.min(2.4, 0.35 + cfd.relWindMs * 0.18);
           for (let wi = 0; wi < 7; wi++) {
-            const u = ((sim.simTime * wSpd + wi * 0.27) % 1.0) - 0.5;
-            const latOff = (wi - 3) * 0.16;
-            const zOff = 0.16 + (wi % 3) * 0.14;
-            const px = sim.x + Math.cos(wAng) * (u * 1.55) - Math.sin(wAng) * latOff;
-            const py = sim.y + Math.sin(wAng) * (u * 1.55) + Math.cos(wAng) * latOff;
-            queuePart(meshes.cyl, M.boxAt(I, px, py, sim.z + zOff, 0.006, 0.006, 0.16, 0, Math.PI/2, wAng), [0.48, 0.88, 1.0, 1], 0.1, 0.2, null, 0.80, null, false);
+            const latOff = (wi - 3) * 0.135;
+            const zBase = 0.16 + (wi % 3) * 0.10;
+            for (let pi = 0; pi < 3; pi++) {
+              const u = (((sim.simTime * wSpd + wi * 0.21 + pi / 3) % 1.0) - 0.5) * 1.65;
+              function windPt(sPos) {
+                // Smooth potential-flow deflection ARCHING OVER & AROUND the 14L medical box (zero clipping through box!)
+                const boxProx = Math.exp(-(sPos * sPos) / 0.095 - (latOff * latOff) / 0.052);
+                const wakeWave = sPos > 0.15 ? Math.sin(sPos * 14.0 - sim.simTime * 11.0 + wi) * 0.032 * Math.exp(-(sPos - 0.15) * 2.2) : 0;
+                const dLat = latOff + Math.sign(latOff || (wi % 2 ? 1 : -1)) * boxProx * 0.11 + wakeWave;
+                const dZ = zBase + boxProx * 0.22 + Math.abs(wakeWave) * 0.4;
+                return [sim.x + cW * sPos - sW * dLat, sim.y + sW * sPos + cW * dLat, sim.z + dZ];
+              }
+              const p0 = windPt(u), p1 = windPt(u + 0.03), pM = windPt(u - 0.03);
+              const wakeCol = u > 0.18 ? [0.36, 0.78, 1.0, 1] : [0.52, 0.90, 1.0, 1];
+              queueFlowVec(I, p0, p1[0] - pM[0], p1[1] - pM[1], p1[2] - pM[2], 0.085, wakeCol, pi === 0);
+            }
           }
         }
       }
@@ -2623,7 +2681,14 @@ window.MedBot = window.MedBot || {};
       };
     }
 
-    return { viewState, renderFrame, setView, panByScreen, focusPart, pickPartAt, pickFloorAt, projectWorldToScreen };
+    function getRobotViewMat() {
+      if (!lastViewM) return null;
+      const sim = MB.Physics.sim;
+      const chRot = M.chassisMatrix(0, 0, 0, sim.yaw, sim.pitch, sim.roll);
+      return M.m4Mul(lastViewM, chRot);
+    }
+
+    return { viewState, renderFrame, setView, panByScreen, focusPart, getRobotViewMat, pickPartAt, pickFloorAt, projectWorldToScreen };
   }
 
   MB.Renderer = { createRenderer };

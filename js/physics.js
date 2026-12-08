@@ -968,6 +968,25 @@ window.MedBot = window.MedBot || {};
         aeroDragN: 0,
         airDensity: 1.19
       },
+      cfd: {
+        flowL_m3h: 4.2,
+        flowR_m3h: 4.2,
+        totalFlow_m3h: 8.4,
+        velInL_ms: 0.77,
+        velInR_ms: 0.77,
+        velExhL_ms: 1.25,
+        velExhR_ms: 1.25,
+        bayStaticPa: -4.2,
+        reynoldsNum: 1120,
+        heatRemovedW: 2.2,
+        exhaustTempL: 25.0,
+        exhaustTempR: 25.0,
+        rpiFlow_m3h: 0.6,
+        rpiExhTemp: 44.0,
+        buoyancyMode: false,
+        relWindMs: 0.0,
+        relWindAng: 0.0
+      },
       dyno: {
         locked: false,
         cooldown: 0,
@@ -2015,11 +2034,76 @@ window.MedBot = window.MedBot || {};
     sim.bayFanAngleR += (sim.bayFanRpmR * Math.PI * 2 / 60.0) * dt;
     sim.bayFanAngle = sim.bayFanAngleL;
 
-    const windCoolFactor = 1.0 + Math.min(0.45, (sim.env ? sim.env.windMs : 0) * 0.035);
-    const btsRthL = (8.8 - 4.7 * clamp(sim.bayFanRpmL / 6500.0, 0, 1)) / windCoolFactor;
-    const btsRthR = (8.8 - 4.7 * clamp(sim.bayFanRpmR / 6500.0, 0, 1)) / windCoolFactor;
-    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRthL) / 8.5) * dt;
-    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRthR) / 8.5) * dt;
+    // 11b. REAL COUPLED THERMO-FLUID CFD SOLVER (Fan P-Q Curve, Static Pressure ΔP, Reynolds Re, Ram-Air, Dittus-Boelter Convection & Buoyancy!)
+    const fL = clamp(sim.bayFanRpmL / 6500.0, 0, 1.18);
+    const fR = clamp(sim.bayFanRpmR / 6500.0, 0, 1.18);
+    const rhoCfd = sim.env ? sim.env.airDensity : 1.19;
+    const muAir = 1.81e-5 * Math.pow((273.15 + tAmb) / 293.15, 0.7);
+    // Relative air velocity over the robot (combines live driving velocity + external mountain wind!)
+    const relWx = (sim.env ? sim.env.windWx : 0) - sim.vx;
+    const relWy = (sim.env ? sim.env.windWy : 0) - sim.vy;
+    const relWindMs = Math.hypot(relWx, relWy);
+    const relWindAng = Math.atan2(relWy, relWx);
+    // Crosswind ram pressure boost on windward side PVC intake filter (q = 0.5*rho*v^2)
+    const relLat = -relWx * sy + relWy * cy; // >0 blows onto Right (-Y), <0 blows onto Left (+Y)
+    const ramL = Math.max(0, -relLat) * 0.22 + Math.abs(sim.vFwd) * 0.14;
+    const ramR = Math.max(0,  relLat) * 0.22 + Math.abs(sim.vFwd) * 0.14;
+    // Natural thermal stack-effect buoyancy when fans are slow or OFF (proportional to sqrt(ΔT))
+    const qNatL = 0.14 * Math.sqrt(Math.max(0, sim.temp.btsL - tAmb));
+    const qNatR = 0.14 * Math.sqrt(Math.max(0, sim.temp.btsR - tAmb));
+    // 40×40×10 mm 12V fan P-Q curve operating point through side PVC filter + aluminum baffle + heatsink (η_sys = 0.72, Q_free = 11.55 m³/h)
+    const flowL_m3h = 11.55 * 0.72 * fL + ramL + qNatL;
+    const flowR_m3h = 11.55 * 0.72 * fR + ramR + qNatR;
+    const totalFlow_m3h = flowL_m3h + flowR_m3h;
+    // Side intake open filter area (72×34 mm × 62% mesh porosity = 0.00152 m²) & rear Ø38 mm fan bore minus Ø16 mm hub (0.000933 m²)
+    const velInL_ms = (flowL_m3h / 3600.0) / 0.00152;
+    const velInR_ms = (flowR_m3h / 3600.0) / 0.00152;
+    const velExhL_ms = (flowL_m3h / 3600.0) / 0.000933;
+    const velExhR_ms = (flowR_m3h / 3600.0) / 0.000933;
+    const bayStaticPa = -24.5 * 0.5 * (fL * fL + fR * fR);
+    const avgDuctV = 0.5 * (velInL_ms + velInR_ms);
+    const reynoldsNum = Math.round((rhoCfd * avgDuctV * 0.022) / muAir); // D_h = 22 mm heatsink channel
+    const buoyancyMode = (sim.bayFanRpm < 180) && (Math.max(sim.temp.btsL, sim.temp.btsR) > tAmb + 2.5);
+
+    // Dittus-Boelter turbulent/laminar convective cooling correlation (h ∝ v^0.8) coupled directly into BTS7960 L/R thermal ODEs!
+    const hMulL = 0.40 + 0.60 * Math.pow(clamp(velInL_ms / 1.52, 0.04, 1.45), 0.8);
+    const hMulR = 0.40 + 0.60 * Math.pow(clamp(velInR_ms / 1.52, 0.04, 1.45), 0.8);
+    const btsRthL = 4.15 / hMulL;
+    const btsRthR = 4.15 / hMulR;
+    const pBtsL = iL * iL * 0.032 + 0.35 * iL;
+    const pBtsR = iR * iR * 0.032 + 0.35 * iR;
+    sim.temp.btsL += ((pBtsL - (sim.temp.btsL - tAmb) / btsRthL) / 8.5) * dt;
+    sim.temp.btsR += ((pBtsR - (sim.temp.btsR - tAmb) / btsRthR) / 8.5) * dt;
+
+    // Exact thermodynamic exhaust air temperature rise: Q̇ = ṁ · c_p · ΔT (c_p = 1005 J/kg·K)
+    const mDotL = rhoCfd * (flowL_m3h / 3600.0);
+    const mDotR = rhoCfd * (flowR_m3h / 3600.0);
+    const qConvL = Math.max(0, (sim.temp.btsL - tAmb) / btsRthL) + (hw.mainPower ? 1.4 : 0);
+    const qConvR = Math.max(0, (sim.temp.btsR - tAmb) / btsRthR) + (hw.mainPower ? 1.2 : 0);
+    const exhaustTempL = tAmb + clamp(qConvL / Math.max(0.00022, mDotL * 1005.0), 0.2, 36.0);
+    const exhaustTempR = tAmb + clamp(qConvR / Math.max(0.00022, mDotR * 1005.0), 0.2, 36.0);
+    const rpiFlow_m3h = 3.8 * clamp((sim.fanRpm || 0) / 8000.0, 0, 1.1) + 0.12 * Math.sqrt(Math.max(0, sim.temp.rpi - tAmb));
+    const mDotRpi = rhoCfd * (rpiFlow_m3h / 3600.0);
+    const rpiExhTemp = tAmb + clamp(Math.max(0, sim.rpiPowerW) / Math.max(0.00018, mDotRpi * 1005.0), 0.5, 42.0);
+    if (sim.cfd) {
+      sim.cfd.flowL_m3h = flowL_m3h;
+      sim.cfd.flowR_m3h = flowR_m3h;
+      sim.cfd.totalFlow_m3h = totalFlow_m3h;
+      sim.cfd.velInL_ms = velInL_ms;
+      sim.cfd.velInR_ms = velInR_ms;
+      sim.cfd.velExhL_ms = velExhL_ms;
+      sim.cfd.velExhR_ms = velExhR_ms;
+      sim.cfd.bayStaticPa = bayStaticPa;
+      sim.cfd.reynoldsNum = reynoldsNum;
+      sim.cfd.heatRemovedW = qConvL + qConvR;
+      sim.cfd.exhaustTempL = exhaustTempL;
+      sim.cfd.exhaustTempR = exhaustTempR;
+      sim.cfd.rpiFlow_m3h = rpiFlow_m3h;
+      sim.cfd.rpiExhTemp = rpiExhTemp;
+      sim.cfd.buoyancyMode = buoyancyMode;
+      sim.cfd.relWindMs = relWindMs;
+      sim.cfd.relWindAng = relWindAng;
+    }
 
     const openMult = 1.0 + sim.lidOpen * 5.2;
     const qLeakSigned = (tAmb - sim.temp.boxCold) * 0.38 * openMult;
@@ -2480,9 +2564,14 @@ window.MedBot = window.MedBot || {};
     },
     airBaffle: {
       title: 'Внутренние воздушные дефлекторы охлаждения (Алюминий 1.5 мм)',
-      specs: '2× передних угловых + 2× задних коллектора • Боковой приток → BTS7960 L/R → 2× Кулера 4010',
-      desc: 'Передние угловые дефлекторы плавно разворачивают холодный воздух от левой и правой боковых ПВХ-сеток на 90° строго вдоль рёбер BTS7960 и DC-DC, а задние направляющие выводят нагретый поток к двум вытяжным кулерам 4010. Включи «Потоки (P)» чтобы увидеть живой CFD-обдув!',
-      live: () => `Кулеры L/R: ${Math.round(sim.bayFanRpmL || 0)}/${Math.round(sim.bayFanRpmR || 0)} об/м • BTS L/R: ${sim.temp.btsL.toFixed(1)}°/${sim.temp.btsR.toFixed(1)}°C`
+      specs: '2× угловых + 2× коллекторных дефлектора • Реальная CFD-физика (P-Q кривая + Dittus-Boelter)',
+      desc: 'Передние угловые дефлекторы разворачивают холодный приток от боковых ПВХ-сеток на 90° вдоль рёбер BTS7960 и DC-DC, а задние выводят нагретый воздух к двум кулерам 4010. Включи «Потоки (P)» — увидишь реальную скорость, ΔP, число Рейнольдса и естественную конвекцию при выключении кулеров!',
+      live: () => {
+        const c = sim.cfd;
+        if (!c) return `Кулеры: ${Math.round(sim.bayFanRpm || 0)} об/м`;
+        const reg = c.buoyancyMode ? 'КОНВЕКЦИЯ' : (c.reynoldsNum > 2300 ? 'Турб.' : 'Ламин.');
+        return `Q=${c.totalFlow_m3h.toFixed(1)} м³/ч • ΔP=${c.bayStaticPa.toFixed(1)} Па • v=${c.velExhL_ms.toFixed(1)}/${c.velExhR_ms.toFixed(1)} м/с • Re=${c.reynoldsNum} (${reg})`;
+      }
     },
     heatShield: {
       title: 'Теплоотражающий фольгированный экран RPi 5 ↔ Термобокс (зазор 5 мм)',
