@@ -675,21 +675,43 @@ window.MedBot = window.MedBot || {};
           }
         }
 
-        // 6. REAL 3D CURVED SILICONE INTERNAL WIRING HARNESSES (12AWG Power + Shunt Kelvin + I2C + 5V Rail + PWM + USB-C!)
+        // 6. REAL 3D CURVED SILICONE INTERNAL WIRING HARNESSES (100% Point-to-Point Electrically Authentic!)
+        // Main +12V chain (Battery -> 30A Fuse -> +12V Busbar) & Main GND chain (Battery -> 50A/75mV Shunt -> GND Busbar)
         queuePart(meshes.wireBatPos,   chM, C_RED, 0.08, 0.42, sim.temp.battery, 0, null, false, 'powerbay');
+        queuePart(meshes.wireFuseBus,  chM, C_RED, 0.08, 0.42, sim.temp.battery, 0, null, false, 'powerbay');
         queuePart(meshes.wireBatNeg,   chM, C_BLK, 0.08, 0.45, sim.temp.battery, 0, null, false, 'ina226');
         queuePart(meshes.wireShuntGnd, chM, C_BLK, 0.08, 0.45, sim.temp.battery, 0, null, false, 'ina226');
+        // INA226 4-wire Kelvin differential sense leads + I2C bus to ESP32
         queuePart(meshes.wireInaSensA, chM, [0.96,0.62,0.12,1], 0.08, 0.45, T_AMB+6, 0, null, false, 'ina226');
         queuePart(meshes.wireInaSensB, chM, [0.96,0.88,0.20,1], 0.08, 0.45, T_AMB+6, 0, null, false, 'ina226');
         queuePart(meshes.wireInaI2c,   chM, [0.68,0.32,0.96,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'ina226');
-        queuePart(meshes.wireBusBtsL,  chM, C_RED, 0.08, 0.42, sim.temp.btsL*0.8, 0, null, false, 'powerbay');
-        queuePart(meshes.wireBusBtsR,  chM, C_BLK, 0.08, 0.45, sim.temp.btsR*0.8, 0, null, false, 'powerbay');
+        // BOTH +12V (Red) & GND (Black) feeds to BOTH BTS7960 Left & BTS7960 Right!
+        queuePart(meshes.wireBusBtsLP, chM, C_RED, 0.08, 0.42, sim.temp.btsL*0.8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusBtsLN, chM, C_BLK, 0.08, 0.45, sim.temp.btsL*0.8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusBtsRP, chM, C_RED, 0.08, 0.42, sim.temp.btsR*0.8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusBtsRN, chM, C_BLK, 0.08, 0.45, sim.temp.btsR*0.8, 0, null, false, 'powerbay');
+        // BTS7960 M+/M- Motor Output Pairs -> Left & Right Hull Side Grommets!
+        queuePart(meshes.wireMotOutL1, chM, [0.96,0.74,0.12,1], 0.08, 0.44, sim.temp.btsL*0.85, 0, null, false, 'powerbay');
+        queuePart(meshes.wireMotOutL2, chM, [0.14,0.48,0.92,1], 0.08, 0.44, sim.temp.btsL*0.85, 0, null, false, 'powerbay');
+        queuePart(meshes.wireMotOutR1, chM, [0.96,0.74,0.12,1], 0.08, 0.44, sim.temp.btsR*0.85, 0, null, false, 'powerbay');
+        queuePart(meshes.wireMotOutR2, chM, [0.14,0.48,0.92,1], 0.08, 0.44, sim.temp.btsR*0.85, 0, null, false, 'powerbay');
+        // DC-DC 12V->5V Input & Regulated 5V Rail -> RPi 5
         queuePart(meshes.wireBusDcdcR, chM, C_RED, 0.08, 0.42, T_AMB+10, 0, null, false, 'powerbay');
         queuePart(meshes.wireBusDcdcB, chM, C_BLK, 0.08, 0.45, T_AMB+10, 0, null, false, 'powerbay');
         queuePart(meshes.wireDcdcRpi,  chM, [0.96,0.78,0.12,1], 0.08, 0.42, T_AMB+12, 0, null, false, 'powerbay');
+        // ESP32 PWM Control, USB-C Data -> RPi 5, MPU-6050 I2C Ribbon, & Hall-Encoder Bundles!
         queuePart(meshes.wireEspPwm,   chM, [0.18,0.58,0.96,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
         queuePart(meshes.wireEspPwmR,  chM, [0.18,0.74,0.44,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
         queuePart(meshes.wireEspUsb,   chM, [0.12,0.13,0.16,1], 0.08, 0.50, T_AMB+8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireImuI2c,   chM, [0.96,0.52,0.14,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'imu');
+        queuePart(meshes.wireHallL,    chM, [0.46,0.50,0.56,1], 0.08, 0.52, T_AMB+6, 0, null, false, 'powerbay');
+        queuePart(meshes.wireHallR,    chM, [0.46,0.50,0.56,1], 0.08, 0.52, T_AMB+6, 0, null, false, 'powerbay');
+        // Rear Panel Safety & Auxiliary Wiring: E-Stop Loop, XT60 Charge Port + Switch, & 40mm Fan!
+        queuePart(meshes.wireEstopA,   chM, [0.88,0.16,0.16,1], 0.08, 0.44, T_AMB+5, 0, null, false, 'powerbay');
+        queuePart(meshes.wireEstopB,   chM, [0.76,0.12,0.12,1], 0.08, 0.44, T_AMB+5, 0, null, false, 'powerbay');
+        queuePart(meshes.wireXt60Pos,  chM, C_RED, 0.08, 0.42, T_AMB+4, 0, null, false, 'powerbay');
+        queuePart(meshes.wireXt60Neg,  chM, C_BLK, 0.08, 0.45, T_AMB+4, 0, null, false, 'powerbay');
+        queuePart(meshes.wireFanPwr,   chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'powerbay');
       }
 
       // Satin Metallic Gold Upper Deck & Octagonal Tray Walls (lifts cleanly on mDeck during Exploded View!)
@@ -755,6 +777,18 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.wireSonarL, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
       queuePart(meshes.wireSonarC, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
       queuePart(meshes.wireSonarR, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
+      // Real Black Rubber Deck Pass-Through Grommets at EVERY upper-deck cable hole (zero naked holes!)
+      const deckGrommets = [
+        [0.035, 0.168, 0.024], [0.035, -0.168, 0.024], // Twin front silicone harness grommets
+        [0.058, 0.156, 0.011],                         // MC-38 reed switch wire grommet
+        [0.112,-0.105, 0.012],                         // DS18B20 waterproof probe grommet
+        [0.102, 0.042, 0.010],                         // W3230 power cable grommet
+        [0.246, 0.148, 0.011], [0.252, 0.000, 0.011], [0.246, -0.148, 0.011], // 3x HC-SR04 grommets
+        [-0.160, 0.168, 0.011]                         // Rear Wi-Fi coax grommet
+      ];
+      for (const [gx, gy, gd] of deckGrommets) {
+        queuePart(meshes.cyl, M.boxAt(mDeck, gx, gy, 0.069, gd, gd, 0.005), [0.07,0.08,0.10,1], 0.12, 0.65, T_AMB+2, 0, null, false);
+      }
 
       // Raspberry Pi 5 (85×56×17 mm exact 1:1!) + Official Finned Active Cooler (lifts on mRpi!)
       addPickable('rpi5', M.m4Pt(mRpi, [0.150, 0.078, 0.105]), 0.085, 1);
@@ -775,6 +809,10 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.cableBlueLoop, mDeck, C_BLU, 0.06, 0.42, sim.temp.battery);
       queuePart(meshes.cableLidar, mMast, C_BLK, 0.08, 0.52, T_AMB+3);
       queuePart(meshes.cableCam, mMast, C_BLK, 0.08, 0.52, T_AMB+3);
+      queuePart(meshes.wireWifiCoax, mDeck, [0.09,0.10,0.12,1], 0.10, 0.52, T_AMB+2);
+      // Black USB-A connector boots plugged cleanly into RPi 5 USB 2.0 (LiDAR) & USB 3.0 (Camera) ports!
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.056, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.075, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
 
       if (!cut || exp > 0.05) {
         queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160,  0.086, 0.137, 0.126, 0.184, 0.008), [1,1,1,1], 0.56, 0.32, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
@@ -905,7 +943,8 @@ window.MedBot = window.MedBot || {};
 
       queuePart(meshes.bevBox, M.boxAt(mBox, 0.098, 0.042, 0.232, 0.020, 0.074, 0.040), C_WHT, 0.08, 0.30, T_AMB+2, 0, null, true, 'box');
       queuePart(meshes.flatBox, M.boxAt(mBox, 0.109, 0.042, 0.232, 0.002, 0.068, 0.034), [1,1,1,1], 0.05, 0.18, null, 0.82, tex.w3230, false, 'box');
-      queuePart(meshes.cyl, M.boxAt(mBox, 0.095, 0.042, 0.258, 0.004, 0.004, 0.036), C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
+      queuePart(meshes.wireW3230Prb, mBox, C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
+      queuePart(meshes.wireW3230Pwr, mBox, C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
 
       // 4. Exact 6-DOF Rigid 2020 Suspension + Routed Wires + 6x Bolted Motor Clamps + 6x Wheels
       const cy = Math.cos(sim.yaw), sy = Math.sin(sim.yaw);
@@ -952,6 +991,9 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.016, 0, 0.022, 0.022, 0.008, Math.PI/2, 0, 0), C_STL, 0.94, 0.16, mT*0.75, 0, null, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.028, 0, 0.037, 0.037, 0.058, Math.PI/2, 0, 0), isDead?[0.78,0.18,0.18,1]:[0.76,0.80,0.84,1], 0.90, 0.24, mT, isDead?0.35:0, null, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.062, 0, 0.034, 0.034, 0.014, Math.PI/2, 0, 0), C_BLK, 0.10, 0.55, mT*0.90, 0, null, true, 'wheel');
+          // 6-pin JST Hall-encoder + motor power pigtail routing cleanly from motor tail cap up to 2020 strut wire!
+          queuePart(meshes.bevBox, M.boxAt(wYawM, 0, dIn-sign*0.064, 0.016, 0.010, 0.009, 0.012), C_WHT, 0.12, 0.45, mT*0.70, 0, null, false, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.032, 0.020, 0.005, 0.005, 0.064, Math.PI/2, 0, 0), C_BLK, 0.08, 0.55, mT*0.70, 0, null, false, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.028, 0, 0.016, 0.016, 0.022, Math.PI/2, 0, 0), C_BRS, 0.94, 0.20, mT*0.70, 0, null, true, 'wheel');
           queueWheel({ x: wx, y: wy, z: w.z - (w.deflMm || 0) * 0.0005, rot: w.rot, slipping: w.slipping }, idx, sim);
         });
