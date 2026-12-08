@@ -283,6 +283,23 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('МЕД. ДОСТАВКА', w / 2, h / 2 + 30);
       }, false),
 
+      // Glossy freshly-mopped slippery hospital floor patch (μ = 0.22)
+      wetFloor: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w/2, h/2, 18, w/2, h/2, w*0.52);
+        g.addColorStop(0, '#9bd8f5'); g.addColorStop(0.65, '#bae6fd'); g.addColorStop(1, '#dbeafe');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Glossy specular water sheen streaks
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(28, 64); ctx.quadraticCurveTo(128, 36, 220, 74); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(46, 174); ctx.quadraticCurveTo(138, 198, 224, 152); ctx.stroke();
+        ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 6; ctx.setLineDash([16, 12]);
+        ctx.strokeRect(8, 8, w - 16, h - 16); ctx.setLineDash([]);
+        ctx.fillStyle = '#0369a1'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('💧 МОКРЫЙ ПОЛ', w / 2, h / 2 - 2);
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText('μ = 0.22 (СКОЛЬЗКО)', w / 2, h / 2 + 28);
+      }, false),
+
       // Satin metallic gold painted/3D-printed finish matching the photo's warm gold sheen!
       goldGrain: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, w, h);

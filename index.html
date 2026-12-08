@@ -185,6 +185,10 @@
           <span>Хладопакеты из морозилки (PCM)</span>
           <input id="chkIcePacks" type="checkbox" checked />
         </label>
+        <label class="toggle-row">
+          <span>💧 Мокрый пол в клинике (μ=0.22)</span>
+          <input id="chkWetPatch" type="checkbox" checked />
+        </label>
         <div class="slider-row" style="margin-top:4px;padding-top:5px;border-top:1px solid var(--border);">
           <div class="slider-label"><span>💥 Взрыв-схема CAD (E)</span><strong id="valExplode">0%</strong></div>
           <input id="slExplode" type="range" min="0" max="100" step="2" value="0" />
@@ -243,6 +247,10 @@
           <div class="dyno-kpi sensor-pick" data-inspect="coldchain" style="cursor:pointer;" title="Клик — подсветить DS18B20 + геркон MC-38">
             <span>🌡 DS18B20 + Геркон MC-38</span>
             <strong id="sColdVal" style="color:#22c55e">+3.81°C (OK) · ЗАМКНУТ</strong>
+          </div>
+          <div class="dyno-kpi sensor-pick" data-inspect="imu" style="cursor:pointer;" title="Клик — показать MPU-6050 IMU в отсеке">
+            <span>🧭 MPU-6050 IMU + Энкодеры 50 Гц</span>
+            <strong id="sImuVal" style="color:#a855f7">aZ 1.00G · Gz 0.0°/с · L/R 0/0</strong>
           </div>
         </div>
       </div>

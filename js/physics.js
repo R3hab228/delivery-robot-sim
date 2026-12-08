@@ -23,16 +23,37 @@ window.MedBot = window.MedBot || {};
     BAT_R_POL: 0.035,
     BAT_TAU_POL: 4.5,
     MOTOR_R20: 3.55,         // JGB37-520 12V 110RPM copper resistance at 20°C
+    MOTOR_L: 0.0042,         // H — JGB37-520 armature inductance (L·di/dt)
     MOTOR_KE: 0.96,          // V·s/rad
     MOTOR_KT: 0.96,          // N·m/A
     MOTOR_ETA: 0.78,         // 1:56 metal gearbox efficiency
-    MOTOR_T0: 0.09,          // N·m no-load friction
+    MOTOR_T0: 0.09,          // N·m no-load kinetic friction
     J_WHEEL: 0.016,          // kg·m² reflected rotor+gearbox+wheel inertia
-    R_BTS_WIRE: 0.096,       // BTS7960 R_DS(on) + wiring resistance
+    J_ROTOR: 0.0045,         // kg·m² motor rotor inertia inside gearbox lash gap
+    R_BTS_WIRE: 0.096,       // Per-motor wiring resistance
+    R_BTS_SHARED: 0.055,     // Shared per-side BTS7960 H-bridge bus resistance (3 motors/side!)
+    K_TIRE: 18500,           // N/m rubber tire vertical spring stiffness
+    C_TIRE: 310,             // N·s/m rubber tire vertical impact damping
+    L_RELAX: 0.032,          // m — pneumatic tire sidewall lateral relaxation length
+    ENC_TICKS_PER_REV: 616,  // 11 PPR Hall × 56 gearbox = 616 ticks/wheel rev (0.84 mm/tick)
     C_RR: 0.028,             // Off-road rubber rolling resistance
     STEP_X: 0.48,
     STAIR_DEPTH: 0.44
   };
+
+  // Real-world AliExpress manufacturing spread across 6× JGB37-520 motors (±6% Kv/R tolerance: ~104 vs ~115 RPM)
+  // Without ESP32 PID this visibly pulls slightly left over 2-3 m; turning PID ON locks tracking laser-straight!
+  const MOTOR_SPREAD = [
+    { rMul: 1.075, ktMul: 1.055 }, // W1 Front-Left (slightly slower Kv = higher Ke/Kt)
+    { rMul: 1.060, ktMul: 1.045 }, // W2 Mid-Left
+    { rMul: 1.050, ktMul: 1.038 }, // W3 Rear-Left
+    { rMul: 0.935, ktMul: 0.945 }, // W4 Front-Right (slightly faster Kv = lower Ke/Kt)
+    { rMul: 0.948, ktMul: 0.955 }, // W5 Mid-Right
+    { rMul: 0.955, ktMul: 0.962 }  // W6 Rear-Right
+  ];
+
+  // Clinic freshly-mopped slippery wet floor patch (μ = 0.22 — tests asymmetric traction & PID!)
+  const WET_PATCH = { x0: -0.62, x1: 0.22, y0: -0.88, y1: -0.14, mu: 0.22 };
 
   // Exact fixed 3D lengths of aluminum 2020 suspension struts
   CONST.L_LEG_W1 = Math.hypot(0.25 - 0.060, 0.240 - 0.185, 0.098 - 0.198);
@@ -66,6 +87,7 @@ window.MedBot = window.MedBot || {};
     pidEnabled: true,
     lidTargetOpen: false,
     showPeople: false,     // Living clinic HRI people (Nurse + Patient) — OFF by default, toggleable!
+    wetPatchEnabled: true, // Freshly-mopped clinic slippery floor patch (μ=0.22)
     dynoLoadPct: 35,       // 0..100% eddy-current magnetic brake load on roller dyno
     wearMult: 25           // 1 (real-time) | 25 (demo) | 100 (endurance stress test)
   };
@@ -388,37 +410,44 @@ window.MedBot = window.MedBot || {};
 
   // ==================== 3× HC-SR04 ULTRASONIC NEAR-FIELD SONAR RAYCASTER ====================
   // Detects low steps/curbs (h >= 3 cm), walls, furniture & clinic people that the high 0.60 m LiDAR shoots over!
+  // Includes real acoustic physics: speed of sound c(T) & specular reflection dropout at oblique angles (> 44°)!
   function castSonarRay2D(ox, oy, ang, blocks) {
     const dx = Math.cos(ang), dy = Math.sin(ang);
-    let bestT = 1.20;
-    function hitAABB(x0, x1, y0, y1) {
-      let tmin = -1e9, tmax = 1e9;
+    let bestT = 1.20, bestCos = 1.0, hitSmooth = false;
+    function hitAABB(x0, x1, y0, y1, smooth) {
+      let tmin = -1e9, tmax = 1e9, hitAxis = 0;
       if (Math.abs(dx) > 1e-6) {
         let t1 = (x0 - ox) / dx, t2 = (x1 - ox) / dx;
         if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+        if (t1 > tmin) { tmin = t1; hitAxis = 0; }
+        tmax = Math.min(tmax, t2);
       } else if (ox < x0 || ox > x1) return;
       if (Math.abs(dy) > 1e-6) {
         let t1 = (y0 - oy) / dy, t2 = (y1 - oy) / dy;
         if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+        if (t1 > tmin) { tmin = t1; hitAxis = 1; }
+        tmax = Math.min(tmax, t2);
       } else if (oy < y0 || oy > y1) return;
-      if (tmax >= Math.max(0.03, tmin) && tmin > 0.03 && tmin < bestT) bestT = tmin;
+      if (tmax >= Math.max(0.03, tmin) && tmin > 0.03 && tmin < bestT) {
+        bestT = tmin;
+        bestCos = hitAxis === 0 ? Math.abs(dx) : Math.abs(dy);
+        hitSmooth = !!smooth;
+      }
     }
     for (let i = 0; i < CLINIC_WALLS.length; i++) {
       const w = CLINIC_WALLS[i];
-      hitAABB(w.x0, w.x1, w.y0, w.y1);
+      hitAABB(w.x0, w.x1, w.y0, w.y1, true);
     }
     for (let i = 0; i < CLINIC_PROPS.length; i++) {
       const p = CLINIC_PROPS[i];
-      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1, p.tag !== 'beacon');
     }
     if (blocks) {
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
         // Ignore platform robot is already standing on top of; catch any low step/curb >= 3 cm!
         if (b.h > 0.03 && !(ox >= b.x0 && ox <= b.x1 && oy >= b.y0 && oy <= b.y1)) {
-          hitAABB(b.x0, b.x1, b.y0, b.y1);
+          hitAABB(b.x0, b.x1, b.y0, b.y1, false);
         }
       }
     }
@@ -426,10 +455,12 @@ window.MedBot = window.MedBot || {};
       for (let i = 0; i < people.length; i++) {
         const pe = people[i];
         if (!pe.active) continue;
-        hitAABB(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22);
+        hitAABB(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22, false);
       }
     }
-    return bestT;
+    // Specular reflection dropout: smooth flat walls hit steeper than ~44° reflect 40 kHz wave away!
+    const specularDrop = (bestT < 1.18 && hitSmooth && bestCos < 0.72);
+    return { dist: specularDrop ? 1.20 : bestT, specularDrop };
   }
 
   const SONAR_MOUNTS = [
@@ -441,30 +472,48 @@ window.MedBot = window.MedBot || {};
   function updateSonarScan(chM) {
     if (!sim.sensors) return [];
     const blocks = getObstacleBlocks();
+    // Real speed of sound at ambient temperature: c = 331.3 + 0.606 * T_AMB (~345.2 m/s at 23°C)
+    const cSound = 331.3 + 0.606 * CONST.T_AMB;
+    const tempScale = 343.0 / cSound; // Firmware assuming 20°C vs real T_AMB
     for (let i = 0; i < 3; i++) {
       const m = SONAR_MOUNTS[i];
       const op = MB.Math.m4Pt(chM, m.pos);
       const baseA = sim.yaw + m.relA;
       // 15-degree acoustic ultrasonic cone: 3 sub-rays (-7 deg, 0 deg, +7 deg) -> nearest echo!
-      let minD = 1.20;
+      let minD = 1.20, anySpec = false;
       for (const da of [-0.12, 0, 0.12]) {
-        const d = castSonarRay2D(op[0], op[1], baseA + da, blocks);
-        if (d < minD) minD = d;
+        const res = castSonarRay2D(op[0], op[1], baseA + da, blocks);
+        if (res.dist < minD) minD = res.dist;
+        if (res.specularDrop) anySpec = true;
       }
       const hit = minD < 1.18;
+      // Real 40 kHz jitter (±3 mm) + temperature speed-of-sound factor
+      const jitter = hit ? ((Math.sin(sim.simTime * 37 + i * 2.1) * 0.003)) : 0;
+      const measD = clamp(minD * tempScale + jitter, 0.03, 1.20);
       sim.sensors.sonar[i] = {
         name: m.name,
-        dist: minD,
-        cm: Math.round(minD * 100),
+        dist: measD,
+        cm: Math.round(measD * 100),
         hit,
+        specularDrop: !hit && anySpec,
+        cSound,
         worldA: baseA,
         ox: op[0], oy: op[1], oz: op[2],
-        hx: op[0] + Math.cos(baseA) * minD,
-        hy: op[1] + Math.sin(baseA) * minD,
+        hx: op[0] + Math.cos(baseA) * measD,
+        hy: op[1] + Math.sin(baseA) * measD,
         hz: op[2]
       };
     }
     return sim.sensors.sonar;
+  }
+
+  function surfaceMuAt(wx, wy) {
+    if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled &&
+        wx >= WET_PATCH.x0 && wx <= WET_PATCH.x1 &&
+        wy >= WET_PATCH.y0 && wy <= WET_PATCH.y1) {
+      return { mu: Math.min(cfg.muStatic, WET_PATCH.mu), wet: true };
+    }
+    return { mu: cfg.muStatic, wet: false };
   }
 
   // ==================== RESET & THERMAL INIT ====================
@@ -522,6 +571,12 @@ window.MedBot = window.MedBot || {};
       lidOpen: cfg.lidTargetOpen ? 1 : 0,
       pidIntL: 0, pidIntR: 0,
       dutyL: 0, dutyR: 0,
+      iSideL: 0, iSideR: 0,
+      simTime: 0,
+      impactG: 1.0,
+      impactEventG: 0,
+      lashClunk: 0,
+      bellyLoadFrac: 0,
       liveClearanceMm: 118,
       scrubPowerW: 0,
       vOcv: 13.28, vPol: 0,
@@ -530,6 +585,17 @@ window.MedBot = window.MedBot || {};
       bellyHit: false, tipped: false, stalled: false, cleared: false, stabilityPct: 100,
       statusText: 'ГОТОВ К УПРАВЛЕНИЮ (WASD)',
       statusColor: '#e2e8f0',
+      hil: {
+        pidTimer: 0,
+        pidCmdL: 0,
+        pidCmdR: 0,
+        prevTicksL: 0,
+        prevTicksR: 0,
+        encTicksL: 0,
+        encTicksR: 0,
+        encVelL: 0,
+        encVelR: 0
+      },
       hri: {
         yielding: false,
         sawPatient: false,
@@ -541,9 +607,9 @@ window.MedBot = window.MedBot || {};
       },
       sensors: {
         sonar: [
-          { name: 'L', dist: 1.20, cm: 120, hit: false, worldA: 0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0.5, hz: 0.26 },
-          { name: 'C', dist: 1.20, cm: 120, hit: false, worldA: 0.00, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0,   hz: 0.26 },
-          { name: 'R', dist: 1.20, cm: 120, hit: false, worldA: -0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: -0.5, hz: 0.26 }
+          { name: 'L', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: 0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0.5, hz: 0.26 },
+          { name: 'C', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: 0.00, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0,   hz: 0.26 },
+          { name: 'R', dist: 1.20, cm: 120, hit: false, specularDrop: false, cSound: 345.2, worldA: -0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: -0.5, hz: 0.26 }
         ],
         ina226: {
           busV: 13.22,
@@ -567,6 +633,14 @@ window.MedBot = window.MedBot || {};
           openSec: 0,
           openAlarm: false,
           alarmLogged: false
+        },
+        imu: {
+          axG: 0, ayG: 0, azG: 1.0,
+          gzDps: 0,
+          gyroBiasDps: 0.14,
+          estPitchDeg: 0,
+          estRollDeg: 0,
+          peakImpactG: 1.0
         }
       },
       dyno: {
@@ -593,7 +667,10 @@ window.MedBot = window.MedBot || {};
           x: startX + CONST.WX[wi],
           y: startY + CONST.WY_SIDE[side],
           z: CONST.R_WHEEL,
-          omega: 0, rot: 0, currentA: 0,
+          vz: 0, impactN: 0,
+          omega: 0, omegaMotor: 0, lashAng: 0, iArm: 0, fyState: 0,
+          encAccum: 0, encTicks: 0, onWet: false, tileJolt: 0,
+          rot: 0, currentA: 0,
           normalN: (mp.totalM * CONST.G) / 6,
           wallN: 0, fx: 0, fy: 0, fzClimb: 0, slipRatio: 0, deflMm: 1.4,
           inAir: false, onWall: false, slipping: false, derated: false
@@ -827,7 +904,10 @@ window.MedBot = window.MedBot || {};
       ];
     }
 
-    // 3. Exact 7-Point Geometric Underbody & Front PVC Clearance Check
+    // 3. Exact 7-Point Geometric Underbody & Front PVC Clearance Check + High-Centering Belly Support
+    sim.simTime += dt;
+    sim.impactEventG = 0;
+    sim.lashClunk *= Math.pow(0.01, dt * 18);
     const bellyPts = [
       [0.240,  0.14, -0.012], [0.240, -0.14, -0.012],
       [0.215,  0.15, -0.064], [0.215, -0.15, -0.064],
@@ -841,33 +921,53 @@ window.MedBot = window.MedBot || {};
       if (clr < minClearM) minClearM = clr;
     }
     sim.liveClearanceMm = Math.max(0, Math.round(minClearM * 1000));
-    sim.bellyHit = (minClearM <= 0.003);
+    sim.bellyHit = (minClearM <= 0.004);
+    sim.bellyLoadFrac = sim.bellyHit ? clamp((0.006 - minClearM) / 0.018, 0.35, 0.86) : 0;
 
-    // 4. Independent Left/Right ESP32 Closed-Loop Hall-Encoder PID + Soft-Start PWM Slew Limiter
+    // 4. REAL DISCRETE 50 Hz (20 ms) ESP32 HALL-ENCODER PID (616 ticks/rev) + Soft-Start PWM Slew Limiter!
     const vMaxCruise = 0.72 * effPwmCap;
     const vRefL = (cmdThr - cmdSteer * 1.05) * vMaxCruise;
     const vRefR = (cmdThr + cmdSteer * 1.05) * vMaxCruise;
-    // On the dyno, Hall encoders read wheel peripheral speed directly!
-    const vTrackL = dyno.locked
-      ? ((sim.wheels[0].omega + sim.wheels[1].omega + sim.wheels[2].omega) / 3) * CONST.R_WHEEL
-      : (sim.vFwd - sim.vyaw * (CONST.TRACK_B * 0.5));
-    const vTrackR = dyno.locked
-      ? ((sim.wheels[3].omega + sim.wheels[4].omega + sim.wheels[5].omega) / 3) * CONST.R_WHEEL
-      : (sim.vFwd + sim.vyaw * (CONST.TRACK_B * 0.5));
+    const hil = sim.hil;
+    hil.pidTimer += dt;
+    if (hil.pidTimer >= 0.020) {
+      const dtPid = hil.pidTimer;
+      hil.pidTimer = 0;
+      const ticksL = Math.round((sim.wheels[0].encTicks + sim.wheels[1].encTicks + sim.wheels[2].encTicks) / 3);
+      const ticksR = Math.round((sim.wheels[3].encTicks + sim.wheels[4].encTicks + sim.wheels[5].encTicks) / 3);
+      const dL = ticksL - hil.prevTicksL;
+      const dR = ticksR - hil.prevTicksR;
+      hil.prevTicksL = ticksL;
+      hil.prevTicksR = ticksR;
+      hil.encTicksL = ticksL;
+      hil.encTicksR = ticksR;
+      const mPerTick = (Math.PI * 2 * CONST.R_WHEEL) / CONST.ENC_TICKS_PER_REV; // 0.836 mm/tick!
+      hil.encVelL = (dL * mPerTick) / dtPid;
+      hil.encVelR = (dR * mPerTick) / dtPid;
+
+      if (activeBrake || sim.tipped) {
+        sim.pidIntL = 0; sim.pidIntR = 0;
+        hil.pidCmdL = 0; hil.pidCmdR = 0;
+      } else if (cfg.pidEnabled) {
+        // Real 50 Hz ESP32 discrete PI loop fed by quantized Hall-encoder velocity!
+        const eL = vRefL - hil.encVelL;
+        const eR = vRefR - hil.encVelR;
+        sim.pidIntL = clamp(sim.pidIntL + eL * dtPid, -0.65, 0.65);
+        sim.pidIntR = clamp(sim.pidIntR + eR * dtPid, -0.65, 0.65);
+        hil.pidCmdL = clamp((vRefL / 0.72) * 0.60 + eL * 1.85 + sim.pidIntL * 4.20, -1.0, 1.0);
+        hil.pidCmdR = clamp((vRefR / 0.72) * 0.60 + eR * 1.85 + sim.pidIntR * 4.20, -1.0, 1.0);
+      }
+    }
 
     let rawDutyL = 0, rawDutyR = 0;
     if (activeBrake || sim.tipped) {
       sim.pidIntL = 0; sim.pidIntR = 0;
     } else if (dyno.locked && dyno.sweepActive) {
-      // Full-throttle open-loop WOT dyno sweep (100% PWM so we measure true JGB37-520 torque-speed curve!)
       sim.pidIntL = 0; sim.pidIntR = 0;
       rawDutyL = 1.0; rawDutyR = 1.0;
     } else if (cfg.pidEnabled) {
-      const eL = vRefL - vTrackL, eR = vRefR - vTrackR;
-      sim.pidIntL = clamp(sim.pidIntL + eL * dt, -0.55, 0.55);
-      sim.pidIntR = clamp(sim.pidIntR + eR * dt, -0.55, 0.55);
-      rawDutyL = clamp((vRefL / 0.72) * 0.60 + eL * 1.55 + sim.pidIntL * 2.8, -1.0, 1.0);
-      rawDutyR = clamp((vRefR / 0.72) * 0.60 + eR * 1.55 + sim.pidIntR * 2.8, -1.0, 1.0);
+      rawDutyL = hil.pidCmdL;
+      rawDutyR = hil.pidCmdR;
     } else {
       sim.pidIntL = 0; sim.pidIntR = 0;
       rawDutyL = clamp((cmdThr - cmdSteer * 1.0) * effPwmCap, -1.0, 1.0);
@@ -899,7 +999,7 @@ window.MedBot = window.MedBot || {};
       w.y = sim.y + w.localX * sy + ly * cy;
     }
 
-    // 6. Contact Detection + Grounded / Airborne (AIR) Normal Load Redistribution
+    // 6. Contact Detection + Elastic Suspension Diagonal Unloading + High-Centering Belly Unload!
     const contacts = [];
     const rawShares = new Float64Array(6);
     let shareSum = 0, nWall = 0;
@@ -910,57 +1010,116 @@ window.MedBot = window.MedBot || {};
       contacts.push(c);
       w.onWall = c.onWall;
       w.inAir = (!c.onWall && (w.z - c.zMin) > 0.009);
+      w.impactN *= Math.pow(0.002, dt * 8); // Smooth ~60 ms rubber impact rebound decay
       if (c.onWall) nWall++;
       if (!w.inAir) {
-        const s = (w.side === 0 ? leftFrac : rightFrac) * wShares[w.wi] * (c.onWall ? 0.62 : 1.0);
+        // Real diagonal suspension compliance: raised wheel compresses harder & diagonal opposite carries more!
+        const ly = CONST.WY_SIDE[w.side];
+        const zPlane = sim.z - (CONST.Z_CHASSIS_NOM - CONST.R_WHEEL) - w.localX * sp + ly * sr;
+        const deltaZ = clamp(w.z - zPlane, -0.055, 0.055);
+        const suspFactor = clamp(1.0 + deltaZ * 9.5, 0.10, 1.85);
+        const s = (w.side === 0 ? leftFrac : rightFrac) * wShares[w.wi] * suspFactor * (c.onWall ? 0.62 : 1.0);
         rawShares[i] = s; shareSum += s;
       }
     }
 
-    const totalNormal = totalW * Math.max(0.3, Math.cos(sim.pitch));
+    // Belly high-centering physically unloads the tires onto the obstacle edge!
+    const totalNormal = totalW * Math.max(0.3, Math.cos(sim.pitch)) * (1.0 - sim.bellyLoadFrac);
+    const vBusL = Math.max(9.0, vEff - sim.iSideL * CONST.R_BTS_SHARED);
+    const vBusR = Math.max(9.0, vEff - sim.iSideR * CONST.R_BTS_SHARED);
     let F_flatPush = 0;
     for (let i = 0; i < 6; i++) {
       const w = sim.wheels[i], c = contacts[i];
-      w.normalN = (w.inAir || shareSum < 1e-4) ? 0 : totalNormal * (rawShares[i] / shareSum);
-      w.deflMm = w.inAir ? 0 : Math.min(5.5, (w.normalN / 18500) * 1000);
+      w.normalN = (w.inAir || shareSum < 1e-4) ? 0 : (totalNormal * (rawShares[i] / shareSum) + w.impactN);
+      w.deflMm = w.inAir ? 0 : Math.min(9.5, (w.normalN / CONST.K_TIRE) * 1000);
       w.derated = sim.temp.motors[i] > 92;
       const sideDuty = w.side === 0 ? sim.dutyL : sim.dutyR;
       if (!w.inAir && !c.onWall && Math.abs(sideDuty) > 0.02) {
-        const rCu = CONST.MOTOR_R20 * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
-        const vA = vEff * Math.abs(sideDuty) * (w.derated ? 0.55 : 1.0);
-        const iEst = Math.max(0, (vA - CONST.MOTOR_KE * Math.abs(w.omega)) / (rCu + CONST.R_BTS_WIRE));
-        F_flatPush += Math.min((CONST.MOTOR_ETA * CONST.MOTOR_KT * iEst) / CONST.R_WHEEL, cfg.muStatic * w.normalN);
+        const spM = MOTOR_SPREAD[i];
+        const surf = surfaceMuAt(w.x, w.y);
+        const rCu = CONST.MOTOR_R20 * spM.rMul * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
+        const vA = (w.side === 0 ? vBusL : vBusR) * Math.abs(sideDuty) * (w.derated ? 0.55 : 1.0);
+        const iEst = Math.max(0, (vA - CONST.MOTOR_KE * spM.ktMul * Math.abs(w.omega)) / (rCu + CONST.R_BTS_WIRE));
+        F_flatPush += Math.min((wearGearEta * CONST.MOTOR_KT * spM.ktMul * iEst) / CONST.R_WHEEL, surf.mu * w.normalN);
       }
     }
 
-    // 7. 6× Independent DC Geared Motor ODE + True 2D Kamm Friction Circle (Combined Longitudinal + Lateral Skid-Steer!)
+    // 7. 6× Real JGB37-520 Motors (L·di/dt + Backlash + Stribeck + Spread + Shared BTS Bus) + 2D Kamm Circle + Sidewall Relaxation!
     let F_fwd = 0, F_lat = 0, M_yaw = 0, F_resist = 0, scrubPowerW = 0;
-    let kLatImplicit = 0, kYawImplicit = 0; // Semi-implicit stabilization coefficients for zero-chatter rest
-    let anyWall = false, anyHardWall = false, wallStall = false, anySlip = false;
-    let iL = 0, iR = 0;
+    let kLatImplicit = 0, kYawImplicit = 0;
+    let anyWall = false, anyHardWall = false, wallStall = false, anySlip = false, anyWet = false;
+    let iL = 0, iR = 0, sumTileJolt = 0;
     let pushXSum = 0, pushYSum = 0, wallArcPullFwd = 0;
-    const LAT_ANISO = 0.74; // Tall lugged off-road rubber lateral/longitudinal stiffness ratio
-    const U0_REG = 0.045;   // Smooth slip regularization radius (m/s)
+    const LAT_ANISO = 0.74;
+    const U0_REG = 0.045;
+    const lashHalf = 0.032 + 0.036 * (1.0 - W.gear); // ~3.7° new 1:56 metal gearbox play -> up to 7.8° worn!
 
     for (let i = 0; i < 6; i++) {
       const w = sim.wheels[i], c = contacts[i];
       const ly = CONST.WY_SIDE[w.side];
-      w.slipping = false; w.wallN = 0; w.fx = 0; w.fy = 0; w.fzClimb = 0; w.slipRatio = 0;
+      const spM = MOTOR_SPREAD[i];
+      w.slipping = false; w.wallN = 0; w.fx = 0; w.fy = 0; w.fzClimb = 0; w.slipRatio = 0; w.tileJolt = 0;
 
-      // Rubber temperature + tread wear grip curve!
+      // Local surface grip (dry floor vs freshly-mopped clinic wet patch μ=0.22!) + rubber temp & tread wear!
+      const surf = surfaceMuAt(w.x, w.y);
+      w.onWet = surf.wet;
+      if (surf.wet) anyWet = true;
       const tT = sim.temp.tires[i];
       const tireGripMul = (tT > 62 ? Math.max(0.84, 1.0 - (tT - 62) * 0.006) : (1.0 + Math.min(0.03, Math.max(0, tT - 25) * 0.001))) * wearTireGrip;
-      const muWheel = cfg.muStatic * tireGripMul;
+      const muWheel = surf.mu * tireGripMul;
 
-      const rCu = CONST.MOTOR_R20 * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
+      // 50 cm Clinic Vinyl Tile Grout Seam Micro-Vibration!
+      if (!w.inAir && !dyno.locked && Math.abs(w.z - CONST.R_WHEEL) < 0.008) {
+        const spPatch = Math.hypot(sim.vFwd - sim.vyaw * ly, sim.vLat + sim.vyaw * w.localX);
+        if (spPatch > 0.06) {
+          const seamX = Math.abs((((w.x % 0.50) + 0.50) % 0.50) - 0.25);
+          const seamY = Math.abs((((w.y % 0.50) + 0.50) % 0.50) - 0.25);
+          if (seamX > 0.236 || seamY > 0.236) {
+            w.tileJolt = Math.min(0.24, spPatch * 0.34);
+            sumTileJolt += w.tileJolt;
+          }
+        }
+      }
+
+      // Real Armature Inductance ODE (L·di/dt) + Shared BTS7960 Bus Voltage + Per-Motor Spread!
+      const rCu = CONST.MOTOR_R20 * spM.rMul * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
       const rTot = rCu + CONST.R_BTS_WIRE + wearBrushAddR;
+      const ktEff = CONST.MOTOR_KT * spM.ktMul;
+      const keEff = CONST.MOTOR_KE * spM.ktMul;
       const derate = w.derated ? 0.55 : 1.0;
       const sideDuty = w.side === 0 ? sim.dutyL : sim.dutyR;
+      const vBusSide = w.side === 0 ? vBusL : vBusR;
       const motorOffline = faults.motorDead[i] || faults.fuseBlown;
-      const vArm = (activeBrake || sim.tipped || motorOffline) ? 0 : (vEff * sideDuty * derate);
-      const iArm = motorOffline ? 0 : clamp((vArm - CONST.MOTOR_KE * w.omega) / rTot, -10.0, 10.0);
-      const tauEm = wearGearEta * CONST.MOTOR_KT * iArm;
-      const tauDrag = Math.tanh(w.omega * 6.0) * (activeBrake && !motorOffline ? 0.48 : wearGearT0);
+      const vArm = (activeBrake || sim.tipped || motorOffline) ? 0 : (vBusSide * sideDuty * derate);
+
+      const alphaL = dt / CONST.MOTOR_L;
+      w.iArm = motorOffline ? 0 : clamp((w.iArm + alphaL * (vArm - keEff * w.omegaMotor)) / (1.0 + alphaL * rTot), -10.5, 10.5);
+      const iArm = w.iArm;
+
+      // 1:56 Metal Spur Gearbox Backlash Deadzone!
+      const tauRaw = wearGearEta * ktEff * iArm;
+      let tauEm = 0;
+      w.lashAng += (w.omegaMotor - w.omega) * dt;
+      if (Math.abs(w.lashAng) < lashHalf && Math.abs(tauRaw) > 0.01) {
+        // Inside gearbox lash play: rotor accelerates freely across the ~3.7° gap!
+        w.omegaMotor = clamp(w.omegaMotor + ((tauRaw - Math.tanh(w.omegaMotor * 6) * 0.03) / CONST.J_ROTOR) * dt, -14.5, 14.5);
+        tauEm = 0;
+      } else {
+        // Gear tooth flanks engaged! Fire crisp mechanical clunk if direction just reversed across lash gap!
+        const relSpd = Math.abs(w.omegaMotor - w.omega);
+        if (Math.abs(w.lashAng) >= lashHalf && relSpd > 0.45) {
+          sim.lashClunk = Math.max(sim.lashClunk, clamp(relSpd / 4.0, 0.2, 1.0));
+        }
+        w.lashAng = clamp(w.lashAng, -lashHalf, lashHalf);
+        tauEm = tauRaw;
+        w.omegaMotor = w.omega;
+      }
+
+      // Stribeck Static-vs-Kinetic Breakaway Friction (real stiction peak at ω → 0!)
+      const tCoulomb = activeBrake && !motorOffline ? 0.48 : wearGearT0;
+      const tStatic = tCoulomb * 1.92;
+      const stribeck = tCoulomb + (tStatic - tCoulomb) * Math.exp(-Math.pow(w.omega / 0.36, 2));
+      const tauDrag = Math.tanh(w.omega * 9.0) * stribeck;
 
       // Exact 2D rigid-body ground velocity at this wheel's contact patch (localX, ly)
       const vPatchX = sim.vFwd - sim.vyaw * ly;
@@ -968,21 +1127,20 @@ window.MedBot = window.MedBot || {};
 
       if (dyno.locked) {
         // ========== REAL 6-ROLLER CHASSIS DYNAMOMETER CONTACT & EDDY-CURRENT BRAKE ==========
-        w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004; // Tires nestled cleanly into the steel roller cradle!
+        w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004;
+        w.vz = 0;
         const vWheel = w.omega * CONST.R_WHEEL;
         const vDrum = dyno.drumOmega[i] * DYNO_GEO.drumR;
         const vSlipD = vWheel - vDrum;
         const sD = Math.min(1.0, Math.abs(vSlipD) / Math.max(Math.abs(vWheel), Math.abs(vDrum), 0.14));
-        const muDrum = tireMuFromSlip(sD, muWheel * 1.12); // Knurled steel roller grip
+        const muDrum = tireMuFromSlip(sD, muWheel * 1.12);
         const fDrum = Math.sign(vSlipD) * muDrum * w.normalN;
         const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
 
-        // Semi-implicit wheel-to-drum coupled spin update
         const kOmD = (muDrum * w.normalN * CONST.R_WHEEL * CONST.R_WHEEL) / Math.max(0.05, Math.abs(vSlipD) + 0.05);
         const tauNetW = tauEm - (fDrum + fRoll) * CONST.R_WHEEL - tauDrag;
         w.omega = clamp(w.omega + (tauNetW / (CONST.J_WHEEL + kOmD * dt)) * dt, -14.0, 14.0);
 
-        // Programmable Eddy-Current Magnetic Brake Load on steel roller drum (0..100%)
         const J_DRUM = 0.022;
         const loadFrac = cfg.dynoLoadPct / 100.0;
         const tauEddy = loadFrac * 2.55 * Math.tanh(dyno.drumOmega[i] * 1.4) + dyno.drumOmega[i] * 0.015;
@@ -991,7 +1149,7 @@ window.MedBot = window.MedBot || {};
         dyno.drumRot[i] += dyno.drumOmega[i] * dt;
 
         w.fx = fDrum;
-        w.fy = 0;
+        w.fy = 0; w.fyState = 0;
         w.slipRatio = sD;
         w.slipping = (sD > 0.25 && Math.abs(vSlipD) > 0.07);
         if (w.slipping) anySlip = true;
@@ -1003,11 +1161,34 @@ window.MedBot = window.MedBot || {};
             const b = blocks[bi];
             if (b.h <= c.baseFloorH + CONST.R_WHEEL) continue;
             const bcx = clamp(w.x, b.x0, b.x1), bcy = clamp(w.y, b.y0, b.y1);
-            const bd = Math.hypot(w.x - bcx, w.y - bcy);
-            if (bd > 1e-5 && bd < CONST.R_WHEEL + 0.024) { nearClimbWall = true; break; }
+            const dxW = w.x - bcx, dyW = w.y - bcy;
+            const bd = Math.hypot(dxW, dyW);
+            if (bd > 1e-5 && bd < CONST.R_WHEEL + 0.024) {
+              // Only damp fall if actively pushing INTO the vertical step face (never when dropping OFF!)
+              const into = -(cy * (dxW / bd) + sy * (dyW / bd)) * Math.sign(sideDuty);
+              if (into > 0.20) { nearClimbWall = true; break; }
+            }
           }
         }
-        w.z = Math.max(c.zMin, w.z - (nearClimbWall ? 0.12 : 1.95) * dt);
+        // REAL GRAVITY DROP-OFF & LANDING SHOCK IMPULSE (2-3G)!
+        w.vz = Math.max(-2.8, w.vz - (nearClimbWall ? 1.6 : CONST.G) * dt);
+        w.z += w.vz * dt;
+        if (w.z <= c.zMin) {
+          const vHit = Math.max(0, -w.vz);
+          if (vHit > 0.16) {
+            const imp = clamp(vHit * CONST.C_TIRE, 0, 260);
+            w.impactN = Math.max(w.impactN, imp);
+            // Real vertical heave + pitch + roll shock impulse kicked into chassis!
+            sim.vz -= (vHit * 0.26) / 6;
+            sim.vpitch += (w.localX * vHit * 1.10) / mp.Iyy;
+            sim.vroll -= (ly * vHit * 1.05) / mp.Ixx;
+            const gShock = clamp(1.0 + (imp / totalW) * 1.35, 1.0, 3.6);
+            if (gShock > sim.impactEventG) sim.impactEventG = gShock;
+          }
+          w.z = c.zMin;
+          w.vz = 0;
+        }
+        w.fyState *= Math.pow(0.05, dt * 8);
         w.omega = clamp(w.omega + ((tauEm - tauDrag) / CONST.J_WHEEL) * dt, -13.5, 13.5);
       } else if (c.onWall) {
         anyWall = true;
@@ -1020,8 +1201,15 @@ window.MedBot = window.MedBot || {};
         const intoWall = -(cy * c.wallNx + sy * c.wallNy) * Math.sign(sideDuty || cmdThr || 0);
         const climbingIntoWall = intoWall > 0.20 && Math.abs(sideDuty) > 0.05;
         w.wallN = climbingIntoWall ? (F_flatPush / Math.max(1, nWall)) * clamp(intoWall, 0.35, 1.0) : 0;
+
+        // REAL ASYMMETRIC STEP-WALL YAW TWIST (M_z = x_i*Fy_wall - y_i*Fx_wall)!
+        const wnxBody = c.wallNx * cy + c.wallNy * sy;
+        const wnyBody = -c.wallNx * sy + c.wallNy * cy;
+        const fWallImpact = clamp(w.wallN * 0.55 + (pushMag > 0.0002 ? 22 : 0), 0, 75);
+        M_yaw += w.localX * (fWallImpact * wnyBody) - ly * (fWallImpact * wnxBody);
+
         const fWallMax = muWheel * (w.wallN + w.normalN * 0.25);
-        const fStallAvail = Math.max(0, (CONST.MOTOR_ETA * CONST.MOTOR_KT * (Math.abs(vArm) / rTot) - CONST.MOTOR_T0) / CONST.R_WHEEL);
+        const fStallAvail = Math.max(0, (wearGearEta * ktEff * (Math.abs(vArm) / rTot) - wearGearT0) / CONST.R_WHEEL);
         const strutLift = (w.wi > 0 && climbingIntoWall) ? (w.wallN * 0.34 * muWheel) : 0;
         const fClimb = Math.min(fStallAvail, fWallMax) + strutLift;
         const wReq = w.normalN * 0.66 + (c.wallH > 0.165 ? (c.wallH - 0.165) * 420 : 0);
@@ -1054,7 +1242,27 @@ window.MedBot = window.MedBot || {};
           if (w.slipping) anySlip = true;
           w.z = Math.max(c.zMin, w.z - 0.65 * dt);
         } else {
-          w.z = Math.max(c.zMin, w.z - 0.90 * dt);
+          // Dropping off a step face (not climbing into it): fall under real 9.81 m/s² gravity & fire landing shock!
+          if (w.z > c.zMin + 0.003) {
+            w.vz = Math.max(-2.8, w.vz - CONST.G * dt);
+            w.z += w.vz * dt;
+            if (w.z <= c.zMin) {
+              const vHit = Math.max(0, -w.vz);
+              if (vHit > 0.16) {
+                const imp = clamp(vHit * CONST.C_TIRE, 0, 260);
+                w.impactN = Math.max(w.impactN, imp);
+                sim.vz -= (vHit * 0.26) / 6;
+                sim.vpitch += (w.localX * vHit * 1.10) / mp.Iyy;
+                sim.vroll -= (ly * vHit * 1.05) / mp.Ixx;
+                const gShock = clamp(1.0 + (imp / totalW) * 1.35, 1.0, 3.6);
+                if (gShock > sim.impactEventG) sim.impactEventG = gShock;
+              }
+              w.z = c.zMin;
+              w.vz = 0;
+            }
+          } else {
+            w.z = c.zMin; w.vz = 0;
+          }
           if (activeBrake) w.omega *= Math.pow(0.01, dt * 10);
           else {
             const vW = w.omega * CONST.R_WHEEL;
@@ -1064,6 +1272,7 @@ window.MedBot = window.MedBot || {};
             const fMax = tireMuFromSlip(Math.min(1, Math.hypot(ux, uy) / Math.max(Math.abs(vW), Math.hypot(vPatchX, vPatchY), 0.14)), muWheel) * w.normalN;
             w.fx = fMax * (ux / uEff);
             w.fy = fMax * (uy / uEff);
+            w.fyState = w.fy;
             w.omega = clamp(w.omega + ((tauEm - w.fx * CONST.R_WHEEL - tauDrag) / CONST.J_WHEEL) * dt, -13.5, 13.5);
             F_fwd += w.fx;
             F_lat += w.fy;
@@ -1071,10 +1280,22 @@ window.MedBot = window.MedBot || {};
           }
         }
       } else {
-        if (w.z < c.zMin) w.z = c.zMin;
-        else w.z = Math.max(c.zMin, w.z - 1.85 * dt);
+        // Check if wheel just touched down from a gravity drop-off -> fire real 2-3G elastic landing shock!
+        if (w.vz < -0.16 && w.z <= c.zMin + 0.010) {
+          const vHit = -w.vz;
+          const imp = clamp(vHit * CONST.C_TIRE, 0, 260);
+          w.impactN = Math.max(w.impactN, imp);
+          sim.vz -= (vHit * 0.26) / 6;
+          sim.vpitch += (w.localX * vHit * 1.10) / mp.Iyy;
+          sim.vroll -= (ly * vHit * 1.05) / mp.Ixx;
+          const gShock = clamp(1.0 + (imp / totalW) * 1.35, 1.0, 3.6);
+          if (gShock > sim.impactEventG) sim.impactEventG = gShock;
+          w.z = c.zMin;
+          w.vz = 0;
+        } else if (w.z < c.zMin) { w.z = c.zMin; w.vz = 0; }
+        else { w.z = Math.max(c.zMin, w.z - 1.85 * dt); w.vz = 0; }
 
-        // True 2D Kamm Friction Circle at contact patch (ux = longitudinal slip, uy = lateral scrub!)
+        // True 2D Kamm Friction Circle + Pneumatic Sidewall Relaxation Length (L_relax = 3.2 cm)!
         const vTx = vPatchX * c.nz;
         const vW = w.omega * CONST.R_WHEEL;
         const ux = vW - vTx;
@@ -1086,10 +1307,13 @@ window.MedBot = window.MedBot || {};
         const fCircle = muEff * w.normalN * Math.max(0.25, c.nz);
 
         const fx = fCircle * (ux / uEff);
-        const fy = fCircle * (uy / uEff);
+        const fyRaw = fCircle * (uy / uEff);
+        // Rubber sidewall relaxation filter: gives weighty elastic lateral bite on A<->D reversals!
+        const relaxRate = Math.max(0.32, Math.hypot(vPatchX, vPatchY)) / CONST.L_RELAX;
+        w.fyState += (fyRaw - w.fyState) * Math.min(1.0, relaxRate * dt);
+        const fy = w.fyState;
         const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
 
-        // Semi-implicit wheel angular update (unconditionally stable at 480 Hz even at mu=1.15 & 10kg!)
         const kOm = (fCircle * CONST.R_WHEEL * CONST.R_WHEEL) / uEff;
         const tauExplicit = tauEm - (fx + fRoll) * CONST.R_WHEEL - tauDrag;
         w.omega = clamp(w.omega + (tauExplicit / (CONST.J_WHEEL + kOm * dt)) * dt, -13.5, 13.5);
@@ -1100,29 +1324,32 @@ window.MedBot = window.MedBot || {};
         w.slipping = (sAbs > 0.28 && uMag > 0.08);
         if (w.slipping) anySlip = true;
 
-        // Accumulate 2D forces & exact rigid-body yaw torque M_z = x_i * F_y - y_i * F_x!
         F_fwd += fx;
         F_lat += fy;
         M_yaw += w.localX * fy - ly * fx;
 
-        // Implicit damping slopes for rock-solid lateral & yaw convergence at low speeds
         const kLat = (fCircle * LAT_ANISO) / uEff;
         kLatImplicit += kLat;
         kYawImplicit += kLat * w.localX * w.localX + (fCircle / uEff) * ly * ly;
 
-        // Real mechanical scrub power dissipated in rubber tire (Watts)
         scrubPowerW += Math.abs(fy * vPatchY) + (w.slipping ? Math.abs(fx * ux) : 0);
 
         const slopeAlongFwd = -(c.nx * cy + c.ny * sy);
         if (slopeAlongFwd !== 0) F_resist += w.normalN * slopeAlongFwd;
       }
 
+      if (Math.abs(w.lashAng) >= lashHalf) w.omegaMotor = w.omega;
       w.rot += w.omega * dt;
+      // Real integer Hall-encoder ticks (616 ticks/rev -> 0.836 mm/tick)!
+      w.encAccum += (w.omega * dt) * (CONST.ENC_TICKS_PER_REV / (Math.PI * 2));
+      const dTk = Math.trunc(w.encAccum);
+      if (dTk !== 0) { w.encTicks += dTk; w.encAccum -= dTk; }
+
       w.currentA = Math.abs(iArm);
       if (w.side === 0) iL += w.currentA; else iR += w.currentA;
 
       // 8. Two-Node Motor Thermal ODE + Real Combined Slip Heating + REAL COMPONENT WEAR PHYSICS!
-      const pCu = iArm * iArm * (rCu + wearBrushAddR) + (1.0 - wearGearEta) * Math.abs(CONST.MOTOR_KT * iArm * w.omega);
+      const pCu = iArm * iArm * (rCu + wearBrushAddR) + (1.0 - wearGearEta) * Math.abs(ktEff * iArm * w.omega);
       const qWh = (sim.temp.motors[i] - sim.temp.motorCase[i]) / 1.4;
       const rHa = 5.2 / (1.0 + 0.55 * Math.abs(dyno.locked ? w.omega * CONST.R_WHEEL * 0.35 : sim.vFwd));
       const qHa = (sim.temp.motorCase[i] - CONST.T_AMB) / rHa;
@@ -1133,7 +1360,6 @@ window.MedBot = window.MedBot || {};
       const pTire = (Math.abs(w.fy * vPatchY) * 0.55) + (w.slipping ? Math.abs((w.fx || w.fzClimb) * slipV) * 0.48 : 0);
       sim.temp.tires[i] = clamp(sim.temp.tires[i] + ((pTire - (sim.temp.tires[i] - CONST.T_AMB) / 4.0) / 14.0) * dt, CONST.T_AMB, 85);
 
-      // Accumulate real physics-based mechanical & electrical wear (scaled by cfg.wearMult: 1x / 25x / 100x!)
       const wm = cfg.wearMult * dt;
       const omAbs = Math.abs(w.omega);
       const tauAbs = Math.abs(tauEm);
@@ -1144,6 +1370,8 @@ window.MedBot = window.MedBot || {};
       W.bearing = Math.max(0, W.bearing - (Math.pow(w.normalN / 30.0, 3) * omAbs * 4.5e-6) * wm);
       W.totalRevs += (omAbs * dt) / (Math.PI * 2 * 6);
     }
+    sim.iSideL = iL;
+    sim.iSideR = iR;
     sim.scrubPowerW = scrubPowerW;
     W.totalDistM += (dyno.locked ? Math.abs(sim.wheels[0].omega * CONST.R_WHEEL) : Math.abs(sim.vFwd)) * dt;
     W.battery = Math.max(0.70, W.battery - (Math.pow(sim.current / 12.0, 2) * (1.0 + Math.max(0, sim.temp.battery - 35) * 0.06) * 4.0e-6) * cfg.wearMult * dt);
@@ -1177,35 +1405,34 @@ window.MedBot = window.MedBot || {};
       for (let i = 0; i < 6; i++) { dyno.drumOmega[i] *= Math.pow(0.2, dt); dyno.drumRot[i] += dyno.drumOmega[i] * dt; }
     }
 
-    // 9. True 2D Planar Rigid-Body Equations of Motion (vFwd, vLat, vyaw with Coriolis & Centrifugal Coupling!)
+    // 9. True 2D Planar Rigid-Body Equations of Motion + Realistic Belly High-Centering Concrete Friction!
     const F_slope = totalW * Math.sin(sim.pitch) * 0.55;
-    const F_slopeLat = -totalW * Math.sin(sim.roll) * 0.65; // Gravity pulls robot sideways down a side slope!
-    const F_belly = sim.bellyHit ? Math.sign(sim.vFwd || cmdThr || 1) * totalW * 0.65 : 0;
+    const F_slopeLat = -totalW * Math.sin(sim.roll) * 0.65;
+    const F_belly = sim.bellyHit ? (0.48 * totalW * sim.bellyLoadFrac * Math.tanh((sim.vFwd || cmdThr * 0.1) * 10.0)) : 0;
     const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45);
 
     if (dyno.locked) {
-      // Chassis softly centered & held by hydraulic dyno tie-downs while all 6 wheels spin the steel rollers!
       sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0; sim.ax = 0; sim.ay = 0; sim.stalled = false;
       sim.x += (DYNO_GEO.xCenter - sim.x) * Math.min(1, dt * 10);
       sim.y += (DYNO_GEO.yCenter - sim.y) * Math.min(1, dt * 10);
       sim.yaw += wrapAngle(0 - sim.yaw) * Math.min(1, dt * 10);
-    } else if (sim.tipped || wallStall || sim.bellyHit) {
+    } else if (sim.tipped || wallStall) {
       sim.vFwd *= Math.pow(0.02, dt * 12);
       sim.vLat *= Math.pow(0.02, dt * 12);
       sim.ax = 0; sim.ay = 0;
-      sim.stalled = (wallStall || sim.bellyHit) && !sim.tipped;
+      sim.stalled = wallStall && !sim.tipped;
     } else {
-      sim.stalled = false;
-      // Coriolis coupling in rotating body frame: a_fwd = F_fwd/m + vLat * vyaw, a_lat = F_lat/m - vFwd * vyaw
+      // Even when high-centered on belly, robot still rocks/scrapes realistically and can reverse back off the edge!
+      sim.stalled = sim.bellyHit && Math.abs(sim.vFwd) < 0.04;
       sim.ax = (F_fwd - F_resist - F_slope - F_drag - F_belly) / mp.totalM + sim.vLat * sim.vyaw;
       sim.vFwd += sim.ax * dt;
+      if (sim.bellyHit) sim.vFwd *= Math.pow(0.12, dt * 4.5);
       if (activeBrake && Math.abs(sim.vFwd) < 0.015) sim.vFwd = 0;
       if (anyHardWall && Math.sign(sim.vFwd) === Math.sign(cmdThr || 1)) sim.vFwd = 0;
       else if (anyWall && Math.abs(sim.vFwd) > 0.06 && Math.sign(sim.vFwd) === Math.sign(cmdThr || 1)) {
         sim.vFwd = Math.sign(sim.vFwd) * 0.06;
       }
 
-      // Semi-implicit lateral velocity update (real lateral drift on wet tile, zero drift on high-grip concrete!)
       const fLatNet = F_lat + F_slopeLat - mp.totalM * sim.vFwd * sim.vyaw;
       const dvLat = (fLatNet / (mp.totalM + kLatImplicit * dt)) * dt;
       sim.ay = dvLat / dt;
@@ -1390,6 +1617,28 @@ window.MedBot = window.MedBot || {};
         reed.openAlarm = false;
         reed.alarmLogged = false;
       }
+
+      // 11c. REAL 6-AXIS MPU-6050 MEMS IMU (Accel + Gyro Thermal Drift + Lug/Tile Vibration + Drop Shock G!)
+      const imu = sim.sensors.imu;
+      const avgOm = (Math.abs(sim.wheels[0].omega) + Math.abs(sim.wheels[3].omega)) * 0.5;
+      const lugVib = (avgOm > 0.3 && !dyno.locked) ? Math.sin(sim.wheels[0].rot * 16.0) * Math.min(0.09, avgOm * 0.011) : 0;
+      const memsNoise = Math.sin(sim.simTime * 211.3) * 0.012 + Math.cos(sim.simTime * 379.7) * 0.008;
+      imu.gyroBiasDps = 0.14 + 0.06 * Math.sin(sim.simTime * 0.08);
+      imu.axG = (sim.ax / CONST.G) + Math.sin(sim.pitch) + memsNoise * 0.7;
+      imu.ayG = ((sim.ay + aCentLat) / CONST.G) - Math.sin(sim.roll) + memsNoise * 0.7;
+      const shockBoost = sim.impactEventG > 1.0 ? (sim.impactEventG - 1.0) : 0;
+      imu.azG = Math.cos(sim.pitch) * Math.cos(sim.roll) + shockBoost + (sumTileJolt * 0.45) + lugVib + memsNoise;
+      imu.gzDps = (sim.vyaw * 180 / Math.PI) + imu.gyroBiasDps + memsNoise * 12.0;
+      // Complementary filter (0.98 gyro + 0.02 accel) estimating pitch & roll just like ESP32 firmware!
+      const accPitchDeg = Math.atan2(imu.axG, Math.max(0.15, Math.abs(imu.azG))) * 180 / Math.PI;
+      const accRollDeg = Math.atan2(-imu.ayG, Math.max(0.15, Math.abs(imu.azG))) * 180 / Math.PI;
+      imu.estPitchDeg = 0.985 * (imu.estPitchDeg + (sim.vpitch * 180 / Math.PI) * dt) + 0.015 * accPitchDeg;
+      imu.estRollDeg = 0.985 * (imu.estRollDeg + (sim.vroll * 180 / Math.PI) * dt) + 0.015 * accRollDeg;
+      sim.impactG = Math.max(sim.impactG * Math.pow(0.05, dt * 3.5), Math.abs(imu.azG));
+      if (sim.impactEventG > imu.peakImpactG) imu.peakImpactG = sim.impactEventG;
+      if (sim.impactEventG > 2.2) {
+        emitLog(`[MPU-6050:SHOCK] Удар при спрыгивании со ступеньки: ${sim.impactEventG.toFixed(2)} G!`);
+      }
     }
 
     // Status banner
@@ -1406,7 +1655,8 @@ window.MedBot = window.MedBot || {};
     else if (sim.hri.faceScanPct > 0 && !sim.hri.faceVerified) emitStatus(`FACE ID: СКАН ${Math.round(sim.hri.faceScanPct)}%`, '#38bdf8');
     else if (maxM > 92) emitStatus(`ПЕРЕГРЕВ ОБМОТОК (${maxM.toFixed(0)}°C)!`, '#ef4444');
     else if (dyno.locked) emitStatus(dyno.sweepActive ? `ДИНО-ПРОГОН (${Math.round(cfg.dynoLoadPct)}% НАГР.)` : `ДИНОСТЕНД: ${dyno.torqueNm.toFixed(1)} Н·м • ${dyno.mechPowerW.toFixed(0)} Вт`, '#38bdf8');
-    else if (sim.bellyHit) emitStatus(`УДАР ДНИЩЕМ (КЛИРЕНС ${sim.liveClearanceMm} мм)`, '#ef4444');
+    else if (sim.bellyHit) emitStatus(`ВЫВЕШИВАНИЕ ДНИЩЕМ (КЛИРЕНС ${sim.liveClearanceMm} мм)`, '#ef4444');
+    else if (anyWet && (anySlip || Math.abs(sim.vLat) > 0.05)) emitStatus('СКОЛЬЖЕНИЕ ПО МОКРОМУ ПОЛУ (μ=0.22)!', '#38bdf8');
     else if (sim.stalled) emitStatus('БУКСОВКА / СРЫВ ЗАЦЕПА', '#f59e0b');
     else if (input.brake) emitStatus('ЭКСТРЕННЫЙ ТОРМОЗ (BTS7960)', '#f43f5e');
     else if (navTarget) emitStatus(`NAV2 → ${navTarget.label.toUpperCase()}`, '#a855f7');
@@ -1513,11 +1763,22 @@ window.MedBot = window.MedBot || {};
         const lid = r.closed ? 'MC-38: ЗАМКНУТ' : `MC-38: РАЗРЫВ (${r.openSec.toFixed(0)}с)`;
         return `DS18B20: +${ds.tempC.toFixed(2)}°C (${cc}) • ${lid}`;
       }
+    },
+    imu: {
+      title: '6-осевой IMU GY-521 (MPU-6050) + Энкодеры Холла 50 Гц',
+      specs: '21 × 16 мм • I²C • ±4G / ±500°/с + 616 тиков/оборот • ~75 грн',
+      desc: 'Реальная модель MEMS-акселерометра и гироскопа: фиксирует удар 2–3G при съезде со ступеньки, микровибрации грунтозацепов и стыков плитки 50 см, дрейф нуля и питает комплементарный фильтр тангажа/крена.',
+      live: () => {
+        const im = sim.sensors ? sim.sensors.imu : null;
+        const h = sim.hil;
+        if (!im || !h) return 'aZ=1.00G • Gz=0.0°/с';
+        return `aZ=${im.azG.toFixed(2)}G (пик ${im.peakImpactG.toFixed(1)}G) • Gz=${im.gzDps.toFixed(1)}°/с • Тики L/R: ${h.encTicksL}/${h.encTicksR}`;
+      }
     }
   };
 
   MB.Physics = {
-    CONST, DYNO_GEO, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
+    CONST, DYNO_GEO, WET_PATCH, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
     cfg, input, faults, people,
     get sim() { return sim; },
     get lidarHits() { return lidarHits; },

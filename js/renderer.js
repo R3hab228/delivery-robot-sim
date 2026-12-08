@@ -301,6 +301,17 @@ window.MedBot = window.MedBot || {};
       if (!thermal) {
         queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
         queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+        // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
+        if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
+          const wp = P.WET_PATCH;
+          const wx = (wp.x0 + wp.x1) * 0.5, wy = (wp.y0 + wp.y1) * 0.5;
+          queuePart(meshes.flatBox, M.boxAt(I, wx, wy, 0.0018, wp.x1 - wp.x0, wp.y1 - wp.y0, 0.001), [1,1,1,1], 0.42, 0.08, null, 0.06, tex.wetFloor, false);
+          // Cute 3D Yellow Folding "Wet Floor" A-frame sign standing cleanly beside the wet zone!
+          const sx = wp.x0 - 0.14, sy = wp.y0 - 0.10;
+          queuePart(meshes.bevBox, M.boxAt(I, sx, sy + 0.035, 0.16, 0.14, 0.012, 0.34,  0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+          queuePart(meshes.bevBox, M.boxAt(I, sx, sy - 0.035, 0.16, 0.14, 0.012, 0.34, -0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+          queuePart(meshes.flatBox, M.boxAt(I, sx, sy + 0.044, 0.19, 0.065, 0.003, 0.065, 0.22, 0, 0), [0.10,0.12,0.15,1], 0.1, 0.5, T_AMB, 0, null, false);
+        }
       }
 
       // Smooth SolidWorks-style Exploded CAD View interpolation
@@ -637,10 +648,11 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY + 0.008, -0.044, 0.004, 0.004, 0.003), [0.18,0.65,1.0,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
         queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY - 0.008, -0.044, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
 
-        // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm exact 1:1!) mounted on centerline
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.053, 0.021, 0.016, 0.003), [0.10,0.34,0.84,1], 0.20, 0.42, T_AMB+6, 0, null, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.050, 0.005, 0.005, 0.002), C_BLK, 0.15, 0.45, T_AMB+7, 0, null, false, 'powerbay');
-        queuePart(meshes.flatBox, M.boxAt(chM, -0.184, -0.012, -0.050, 0.003, 0.003, 0.002), [0.22,1.0,0.42,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'powerbay');
+        // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm exact 1:1!) mounted on centerline — CLICKABLE!
+        addPickable('imu', M.m4Pt(chM, [-0.190, -0.015, -0.050]), 0.034, 2);
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.053, 0.021, 0.016, 0.003), [0.10,0.34,0.84,1], 0.20, 0.42, T_AMB+6, 0, null, true, 'imu');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.050, 0.005, 0.005, 0.002), C_BLK, 0.15, 0.45, T_AMB+7, 0, null, false, 'imu');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.184, -0.012, -0.050, 0.003, 0.003, 0.002), [0.22,1.0,0.42,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'imu');
 
         // Rear 40×40×10 mm 12V Exhaust Brushless Fan + E-Stop Contact Block + XT60 Charge Port
         queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'powerbay');
@@ -941,7 +953,7 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.028, 0, 0.037, 0.037, 0.058, Math.PI/2, 0, 0), isDead?[0.78,0.18,0.18,1]:[0.76,0.80,0.84,1], 0.90, 0.24, mT, isDead?0.35:0, null, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.062, 0, 0.034, 0.034, 0.014, Math.PI/2, 0, 0), C_BLK, 0.10, 0.55, mT*0.90, 0, null, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.028, 0, 0.016, 0.016, 0.022, Math.PI/2, 0, 0), C_BRS, 0.94, 0.20, mT*0.70, 0, null, true, 'wheel');
-          queueWheel({ x: wx, y: wy, z: w.z, rot: w.rot, slipping: w.slipping }, idx, sim);
+          queueWheel({ x: wx, y: wy, z: w.z - (w.deflMm || 0) * 0.0005, rot: w.rot, slipping: w.slipping }, idx, sim);
         });
       }
 

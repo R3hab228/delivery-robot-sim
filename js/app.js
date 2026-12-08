@@ -536,6 +536,7 @@
       const tag = P.faults.motorDead[idx] ? '<span style="color:#ef4444">DEAD</span>'
                 : w.inAir ? '<span style="color:#94a3b8">AIR</span>'
                 : w.derated ? '<span style="color:#ef4444">HOT</span>'
+                : w.onWet ? '<span style="color:#38bdf8">WET</span>'
                 : w.slipping ? `<span style="color:#f59e0b">S${Math.round(w.slipRatio*100)}%</span>`
                 : w.onWall ? '<span style="color:#38bdf8">WALL</span>'
                 : '<span style="color:#22c55e">GRIP</span>';
@@ -545,10 +546,12 @@
     const sSonarVal = document.getElementById('sSonarVal');
     const sInaVal = document.getElementById('sInaVal');
     const sColdVal = document.getElementById('sColdVal');
+    const sImuVal = document.getElementById('sImuVal');
     if (sim.sensors) {
       const sn = sim.sensors.sonar;
       const minCm = Math.min(sn[0].cm, sn[1].cm, sn[2].cm);
-      sSonarVal.textContent = `L ${sn[0].cm} · C ${sn[1].cm} · R ${sn[2].cm} см`;
+      const specTag = (sn[0].specularDrop || sn[1].specularDrop || sn[2].specularDrop) ? ' · ↗Угол' : '';
+      sSonarVal.textContent = `L ${sn[0].cm} · C ${sn[1].cm} · R ${sn[2].cm} см${specTag}`;
       sSonarVal.style.color = minCm < 25 ? '#ef4444' : (minCm < 55 ? '#f59e0b' : '#38bdf8');
 
       const ina = sim.sensors.ina226;
@@ -559,6 +562,12 @@
       const lidTxt = rd.closed ? 'ЗАМКНУТ' : `РАЗРЫВ (${rd.openSec.toFixed(0)}с)`;
       sColdVal.textContent = `+${ds.tempC.toFixed(2)}°C (${ds.coldChainOk ? 'OK' : 'ТРЕВОГА'}) · ${lidTxt}`;
       sColdVal.style.color = (!ds.coldChainOk || rd.openAlarm) ? '#ef4444' : (!rd.closed ? '#f59e0b' : '#22c55e');
+
+      const im = sim.sensors.imu, hil = sim.hil;
+      if (im && hil && sImuVal) {
+        sImuVal.textContent = `aZ ${im.azG.toFixed(2)}G (пик ${im.peakImpactG.toFixed(1)}G) · ${hil.encTicksL}/${hil.encTicksR}т`;
+        sImuVal.style.color = im.azG > 1.8 ? '#ef4444' : '#a855f7';
+      }
     }
 
     if (vs.selectedPartId) refreshInspector();
@@ -629,7 +638,7 @@
   document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
-    if (pid === 'ina226') setCamMode('bay');
+    if (pid === 'ina226' || pid === 'imu') setCamMode('bay');
     else if (pid === 'coldchain') { vs.camMode = 'orbit'; vs.yaw = 0.78; vs.pitch = 0.42; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     else if (pid === 'sonar') { vs.camMode = 'orbit'; vs.yaw = 0.35; vs.pitch = 0.25; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     vs.selectedPartId = pid;
@@ -679,6 +688,11 @@
     P.cfg.icePacksIn = e.target.checked;
     P.sim.temp.pcmKJ = P.cfg.icePacksIn ? 420.0 : 0.0;
     if (P.cfg.icePacksIn) P.sim.temp.boxCold = 3.8;
+  });
+  document.getElementById('chkWetPatch').addEventListener('change', e => {
+    P.cfg.wetPatchEnabled = e.target.checked;
+    appendLog(`[SURFACE] Мокрый пол в клинике (μ=0.22): ${P.cfg.wetPatchEnabled ? 'ВКЛ' : 'ВЫКЛ'}`);
+    A.playClick(P.cfg.wetPatchEnabled ? 620 : 420);
   });
   document.getElementById('chkPeople').addEventListener('change', e => {
     P.cfg.showPeople = e.target.checked;

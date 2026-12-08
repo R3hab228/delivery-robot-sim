@@ -63,6 +63,41 @@ window.MedBot = window.MedBot || {};
     }
   }
 
+  let lastThumpT = 0, lastClunkT = 0;
+
+  function playThump(intensity) {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    if (now - lastThumpT < 0.14) return;
+    lastThumpT = now;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(115, now);
+    o.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+    const amp = Math.min(0.18, 0.05 + intensity * 0.08);
+    g.gain.setValueAtTime(amp, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(now); o.stop(now + 0.14);
+  }
+
+  function playClunk(intensity) {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    if (now - lastClunkT < 0.12) return;
+    lastClunkT = now;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(420 + intensity * 180, now);
+    o.frequency.exponentialRampToValueAtTime(140, now + 0.032);
+    g.gain.setValueAtTime(Math.min(0.06, 0.02 + intensity * 0.035), now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(now); o.stop(now + 0.042);
+  }
+
   function update(sim) {
     if (!enabled || !ctx || !motorGain) return;
     const now = ctx.currentTime;
@@ -79,6 +114,9 @@ window.MedBot = window.MedBot || {};
     const fanNorm = (sim.fanRpm || 0) / 8000;
     fanFilter.frequency.setTargetAtTime(600 + fanNorm * 1200, now, 0.1);
     fanGain.gain.setTargetAtTime(fanNorm * 0.018, now, 0.1);
+
+    if (sim.impactG > 1.55) playThump(sim.impactG - 1.0);
+    if (sim.lashClunk > 0.28) playClunk(sim.lashClunk);
   }
 
   function playClick(pitch) {
