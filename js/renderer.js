@@ -1257,17 +1257,28 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mDeck,-0.294,  0,     0.060, 0.0028, 0.44, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
 
       // ==================== OFF-ROAD ARMOR, CLIFF SENSORS, HEADLIGHTS, GRAB HANDLES & REALISM HARDWARE ====================
-      // 1) Front 3.0 mm Brushed Aluminum Off-Road Skid-Plate (protects front belly & glides smoothly over granite rocks!)
-      addPickable('skidPlate', M.m4Pt(mHull, [0.235, 0, -0.042]), 0.085, 2);
-      // Sloped front bash plate (angle ~34 deg) + flat under-belly glide plate + side gusset brackets + 6× M4 countersunk bolts
-      queuePart(meshes.bevBox, M.boxAt(mHull, 0.236, 0, -0.042, 0.118, 0.295, 0.0045, 0, -0.58, 0), [1,1,1,1], 0.90, 0.26, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
-      queuePart(meshes.bevBox, M.boxAt(mHull, 0.115, 0, -0.066, 0.168, 0.295, 0.0040), [1,1,1,1], 0.90, 0.28, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
-      for (const sY of [-0.115, 0, 0.115]) {
-        queuePart(meshes.cyl, M.boxAt(mHull, 0.272, sY, -0.018, 0.007, 0.007, 0.003, 0, -0.58, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
-        queuePart(meshes.cyl, M.boxAt(mHull, 0.195, sY, -0.068, 0.007, 0.007, 0.003), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+      // 1) Front 3.0 mm CNC-Bent Brushed Aluminum Off-Road Skid-Plate (seamless belly-to-ramp bend, zero clipping, bolted to steel hull!)
+      addPickable('skidPlate', M.m4Pt(mHull, [0.239, 0, -0.049]), 0.085, 2);
+      // Flat under-belly aluminum skid plate (x in [-0.140, +0.202], flush under steel hull floor z = -0.0695)
+      queuePart(meshes.bevBox, M.boxAt(mHull, 0.031, 0, -0.0695, 0.342, 0.312, 0.0040), [1,1,1,1], 0.90, 0.26, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
+      // Seamless 28° bent front approach ramp connecting (x=0.200, z=-0.0695) -> (x=0.278, z=-0.028) — 20+ mm clear below PVC differential!
+      queuePart(meshes.bevBox, M.boxAt(mHull, 0.239, 0, -0.0488, 0.089, 0.312, 0.0042, 0, -0.49, 0), [1,1,1,1], 0.90, 0.25, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
+      // Folded horizontal front stiffening lip along leading edge + bend radius seam bar
+      queuePart(meshes.bevBox, M.boxAt(mHull, 0.276, 0, -0.0275, 0.012, 0.312, 0.0042), C_ALU, 0.92, 0.22, T_AMB+1, 0, null, false, 'skidPlate');
+      queuePart(meshes.cyl, M.boxAt(mHull, 0.200, 0, -0.0692, 0.005, 0.005, 0.312, Math.PI/2, 0, 0), C_ALU, 0.92, 0.22, T_AMB+1, 0, null, false, 'skidPlate');
+      // 6× Stainless M4 countersunk mounting bolts along under-belly & leading flange
+      for (const sY of [-0.120, 0, 0.120]) {
+        queuePart(meshes.cyl, M.boxAt(mHull, 0.272, sY, -0.0255, 0.0065, 0.0065, 0.0025), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+        queuePart(meshes.cyl, M.boxAt(mHull, 0.185, sY, -0.0715, 0.0065, 0.0065, 0.0025), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.115, sY, -0.0715, 0.0065, 0.0065, 0.0025), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
       }
+      // Left & Right bent aluminum mounting side brackets bolted directly onto lower black steel hull walls!
       for (const s of [1, -1]) {
-        queuePart(meshes.bevBox, M.boxAt(mHull, 0.238, s * 0.142, -0.025, 0.075, 0.004, 0.032, 0, -0.35, 0), C_ALU, 0.88, 0.24, T_AMB+1, 0, null, false, 'skidPlate');
+        queuePart(meshes.bevBox, M.boxAt(mHull, 0.226, s * 0.158, -0.048, 0.064, 0.004, 0.024, 0, -0.49, 0), C_ALU, 0.90, 0.24, T_AMB+1, 0, null, true, 'skidPlate');
+        queuePart(meshes.bevBox, M.boxAt(mHull, 0.194, s * 0.171, -0.056, 0.044, 0.0035, 0.026), C_ALU, 0.90, 0.24, T_AMB+1, 0, null, false, 'skidPlate');
+        for (const bxG of [0.180, 0.206]) {
+          queuePart(meshes.hexNut, M.boxAt(mHull, bxG, s * 0.174, -0.056, 0.0065, 0.0065, 0.004, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+        }
       }
 
       // 2) 2× Front Downward IR Cliff Sensors (TCRT5000 under front-left & front-right deck overhang!)
@@ -1627,7 +1638,8 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.01, 0, 0.044, 0.044, 0.068, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.cyl, M.boxAt(diffM, 0.024, -0.01, 0, 0.036, 0.036, 0.036, 0, Math.PI/2, 0), [0.42,0.46,0.52,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.hexNut, M.boxAt(diffM, 0.044, -0.01, 0, 0.016, 0.016, 0.008, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.024, 0.036, 0.036, 0.064), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.009, 0.034, 0.034, 0.034), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.027, 0.030, 0.030, 0.004), [0.10,0.12,0.15,1], 0.12, 0.56, T_AMB+1, 0, null, false, 'suspension');
       queuePart(meshes.cyl, M.boxAt(diffM, 0,  0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.hexNut, M.boxAt(diffM, 0,  0.203, 0, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, false, 'suspension');
