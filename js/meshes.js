@@ -947,9 +947,12 @@ window.MedBot = window.MedBot || {};
       wireBmsBal:    buildTubeMesh(gl, [[-0.035,0.008,0.0365],[-0.022,0.008,0.0360],[-0.012,0.008,0.0315]], 0.00110, 6),
       wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.00080, 6),
       wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.00082, 6),
-      // Side Pocket Wiring: Shielded USB 3.0 (Ø3.1 mm -> r=0.00155), Control Loom, & 2× Side VL53L0X ToF I2C Leads
-      wireSrvUsb:   buildTubeMesh(gl, [[-0.036,-0.145,0.106],[-0.036,-0.172,0.082],[0.030,-0.172,0.082],[0.094,-0.172,0.088],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.00155, 7),
-      wireSrvCtrl:  buildTubeMesh(gl, [[0.012,-0.145,0.106],[0.012,-0.172,0.080],[0.035,-0.168,0.074],[0.035,-0.168,0.063]], 0.00085, 6),
+      // Side Pocket Wiring: Off-the-Shelf M22 USB 3.0 Panel Cable -> RPi 5, M16 Pushbutton -> IRF520 Lock, 2× M8 LEDs -> Deck Grommet, & 2× VL53L0X ToF I2C!
+      wireSrvUsb:   buildTubeMesh(gl, [[-0.115,-0.162,0.128],[-0.115,-0.172,0.106],[-0.095,-0.176,0.082],[0.030,-0.176,0.082],[0.094,-0.174,0.086],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.00175, 7),
+      wireSrvBtn:   buildTubeMesh(gl, [[-0.048,-0.162,0.128],[-0.046,-0.173,0.104],[-0.025,-0.176,0.082],[0.075,-0.175,0.082],[0.102,-0.156,0.082],[0.114,-0.098,0.078]], 0.00090, 6),
+      wireSrvCtrl:  buildTubeMesh(gl, [[0.008,-0.162,0.132],[0.014,-0.170,0.112],[0.032,-0.174,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
+      wireSrvLed2:  buildTubeMesh(gl, [[0.040,-0.162,0.132],[0.038,-0.170,0.112],[0.035,-0.173,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
+      wireSrvUsbCap:buildTubeMesh(gl, [[-0.127,-0.162,0.152],[-0.134,-0.162,0.156],[-0.141,-0.162,0.153]], 0.00085, 6),
       wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
       wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
       // External 14.6V 4A LiFePO4 Charger Cable plugged into Rear XT60E-M port when charging!
@@ -1095,6 +1098,39 @@ window.MedBot = window.MedBot || {};
           ctx.fillRect(Math.random()*w, Math.random()*h, 6 + Math.random()*16, 1);
         }
         ctx.strokeStyle = 'rgba(255,245,200,0.22)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
+      }, false),
+
+      // Brushed Anodized Gold Right Side Pocket CNC Cover Plate with Laser-Etched Markings for 4 Off-the-Shelf Drilled Panel Components!
+      sideCoverR: makeCanvasTex(gl, 1024, 192, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#e5bc54'); g.addColorStop(0.32, '#cfa036'); g.addColorStop(0.68, '#dcb045'); g.addColorStop(1, '#b88622');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 1) {
+          const a = (y % 3 === 0) ? 0.065 : ((y % 2 === 0) ? 0.03 : 0.045);
+          ctx.fillStyle = (y % 2 === 0) ? `rgba(255,250,225,${a})` : `rgba(85,52,10,${a * 0.75})`;
+          ctx.fillRect(0, y, w, 1);
+        }
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = `rgba(255,248,210,${Math.random()*0.06})`;
+          ctx.fillRect(Math.random()*w, Math.random()*h, 8 + Math.random()*20, 1);
+        }
+        ctx.strokeStyle = 'rgba(255,245,200,0.22)'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, w - 4, h - 4);
+        // Subtle laser-etched service zone border & crisp dark-charcoal legend markings for each drilled hole (u maps -0.263..+0.093)
+        ctx.strokeStyle = 'rgba(22,18,12,0.48)'; ctx.lineWidth = 2;
+        ctx.strokeRect(320, 14, 608, 164);
+        ctx.fillStyle = 'rgba(20,16,10,0.84)';
+        ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('SERVICE PANEL • DIY MODULAR', 624, 34);
+        ctx.font = 'bold 19px monospace';
+        ctx.fillText('USB 3.0', 426, 168);
+        ctx.fillText('UNLOCK',  618, 168);
+        ctx.fillText('WI-FI',   779, 168);
+        ctx.fillText('ROS 2',   872, 168);
+        // Subtle drilled-hole calibration rings
+        for (const [hx, hr] of [[426, 36], [618, 28], [779, 18], [872, 18]]) {
+          ctx.beginPath(); ctx.arc(hx, 96, hr, 0, Math.PI * 2);
+          ctx.fillStyle = '#0a0c10'; ctx.fill();
+        }
       }, false),
 
       // Crinkled iridescent/metallic thermal foil (exact photo look!)

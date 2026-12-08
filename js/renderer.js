@@ -1845,40 +1845,100 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.055, dy, 0.091, 0.004, 0.027, 0.004), [0.06,0.07,0.09,1], 0.06, 0.80, T_AMB+2, 0, null, false, 'cableDuct');
       }
 
-      // 2) Angled Anodized Black Aluminum Service Panel in Right Side Pocket (USB 3.0 RPi 5 + MANUAL UNLOCK + Wi-Fi / ROS 2 LEDs!)
-      addPickable('servicePanel', M.m4Pt(mDeck, [-0.015, -0.145, 0.118]), 0.056, 2);
-      // Twin 2.0 mm aluminum support legs bolted onto 3.0 mm gold deck
-      for (const sx of [-0.060, 0.030]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, sx, -0.145, 0.092, 0.003, 0.024, 0.044), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'servicePanel');
-        queuePart(meshes.flatBox, M.boxAt(mDeck, sx, -0.145, 0.070, 0.014, 0.024, 0.0025), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'servicePanel');
-        queuePart(meshes.hexNut, M.boxAt(mDeck, sx, -0.145, 0.0725, 0.005, 0.005, 0.0025), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'servicePanel');
+      // 2) REAL 1:1 BOLTED BRUSHED-GOLD 2.5 mm CNC SIDE POCKET COVER PLATES (Left & Right of 14L Box — matches RPi 5 CNC covers!)
+      //    + Modular Off-The-Shelf Individual Buyable Service Panel Components mounted directly into drilled holes on Right Cover!
+      // A) Fixed Inner Structural Support Rails (y=±0.137, z=0.1465) + 6× Vertical Tubular Standoffs down to Gold Deck + 12× Brass PEM Rivnuts!
+      for (const s of [1, -1]) {
+        // Longitudinal 2.0 mm bent aluminum inner support ledge rail (x in [-0.258, +0.090], 11 mm clear of 14L box!)
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.084, s * 0.137, 0.1468, 0.348, 0.011, 0.0024), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
+        for (const sxSt of [-0.246, -0.085, 0.085]) {
+          // Vertical Ø7 mm aluminum standoff pillar + bottom flange & M3 deck bolt (cleanly avoids HX711 at x=0.062!)
+          queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, s * 0.137, 0.1075, 0.0070, 0.0070, 0.077), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, s * 0.137, 0.0702, 0.0120, 0.0120, 0.0024), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false);
+          // Inner & Outer Brass M3 PEM Threaded Rivnuts receiving the 6× M3 cover screws on each side!
+          for (const syRv of [s * 0.137, s * 0.187]) {
+            queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, syRv, 0.1440, 0.0066, 0.0066, 0.0052), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false);
+          }
+        }
       }
-      // Console housing tilted 22 deg toward right side & top for effortless real-world access!
-      const spM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(-0.015, -0.145, 0.116)), M.m4RotX(0.38));
-      queuePart(meshes.bevBox, M.boxAt(spM, 0, 0, -0.006, 0.106, 0.029, 0.013), [0.11,0.13,0.16,1], 0.65, 0.36, T_AMB+4, 0, null, true, 'servicePanel');
-      queuePart(meshes.flatBox, M.boxAt(spM, 0, 0, 0.0012, 0.103, 0.026, 0.0016), [1,1,1,1], 0.40, 0.34, T_AMB+4, 0.06, tex.servicePanel, false, 'servicePanel');
-      // 4× Stainless M2.5 faceplate corner screws
-      for (const [fx, fy] of [[-0.047,-0.010],[0.047,-0.010],[-0.047,0.010],[0.047,0.010]]) {
-        queuePart(meshes.cyl, M.boxAt(spM, fx, fy, 0.0026, 0.0035, 0.0035, 0.0015), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'servicePanel');
+      // B) Removable 2.5 mm Gold CNC Side Cover Plates + 4 Individual Off-The-Shelf Panel-Mount Service Components (lifts on mPlates in Explode, hides in Cutaway!)
+      addPickable('servicePanel', M.m4Pt(mPlates, [-0.042, -0.162, 0.156]), 0.072, 3);
+      if (!cut || exp > 0.05) {
+        // Left & Right 2.5 mm Brushed Anodized Gold CNC Side Cover Plates (356 × 62 × 2.5 mm at z=0.1496) + Black EPDM Perimeter Gaskets + 12× M3 Socket Screws!
+        queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085,  0.162, 0.1496, 0.356, 0.062, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain,  true, 'cableDuct');
+        queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, -0.162, 0.1496, 0.356, 0.062, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.sideCoverR, true, 'servicePanel');
+        // Left Cover: Drilled Ø10 mm Black Rubber Pass-Through Grommet at (0.024, +0.137, 0.150) where MC-38 Reed Switch wire drops cleanly inside!
+        queuePart(meshes.cyl, M.boxAt(mPlates, 0.024, 0.137, 0.1502, 0.0105, 0.0105, 0.0042), [0.06,0.07,0.09,1], 0.08, 0.78, T_AMB+2, 0, null, false, 'coldchain');
+        for (const s of [1, -1]) {
+          // Black EPDM weather-seal gasket lip under cover perimeter
+          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, s * 0.191, 0.1480, 0.352, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
+          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, s * 0.133, 0.1480, 0.352, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
+          // 6× True-Scale Stainless M3 Socket-Head Cap Screws + DIN 125 Washers + Dark Allen Hex Recesses + Threaded Shanks!
+          for (const sxSc of [-0.246, -0.085, 0.085]) {
+            for (const sySc of [s * 0.137, s * 0.187]) {
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1514, 0.0076, 0.0076, 0.0009), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1529, 0.0054, 0.0054, 0.0024), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1542, 0.0025, 0.0025, 0.0006), [0.06,0.07,0.09,1], 0.20, 0.75, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1460, 0.0030, 0.0030, 0.0058), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false);
+            }
+          }
+        }
+
+        // --- 4 REAL INDIVIDUAL OFF-THE-SHELF BUYABLE PANEL-MOUNT COMPONENTS MOUNTED DIRECTLY INTO DRILLED HOLES ON RIGHT GOLD COVER (y = -0.162, z = 0.1496)! ---
+        const spY = -0.162, spZ = 0.1510;
+        // 1) Off-the-Shelf Round Panel-Mount USB 3.0 Flush-Mount Cable (Ø22 mm drilled hole, M22 hex locknut underneath + tethered waterproof rubber cap!)
+        const usbX = -0.115;
+        // Above plate: EPDM gasket + round matte-black M22 bezel + recessed dark port + steel USB-A shield + bright blue USB 3.0 tongue!
+        queuePart(meshes.cyl,     M.boxAt(mPlates, usbX, spY, spZ + 0.0002, 0.0285, 0.0285, 0.0014), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
+        queuePart(meshes.cyl,     M.boxAt(mPlates, usbX, spY, spZ + 0.0020, 0.0265, 0.0265, 0.0032), [0.09,0.10,0.12,1], 0.16, 0.48, T_AMB+4, 0, null, true,  'servicePanel');
+        queuePart(meshes.bevBox,  M.boxAt(mPlates, usbX, spY, spZ + 0.0034, 0.0155, 0.0082, 0.0020), C_STL, 0.94, 0.18, T_AMB+5, 0, null, false, 'servicePanel');
+        queuePart(meshes.flatBox, M.boxAt(mPlates, usbX, spY, spZ + 0.0044, 0.0132, 0.0062, 0.0008), [0.03,0.04,0.06,1], 0.10, 0.90, T_AMB+5, 0, null, false, 'servicePanel');
+        queuePart(meshes.flatBox, M.boxAt(mPlates, usbX, spY + 0.0016, spZ + 0.0047, 0.0124, 0.0022, 0.0010), [0.08,0.48,0.98,1], 0.15, 0.25, T_AMB+5, 0.28, null, false, 'servicePanel');
+        // Tethered black rubber IP65 USB dust cap resting cleanly beside the bezel
+        queuePart(meshes.wireSrvUsbCap, mPlates, [0.06,0.07,0.09,1], 0.06, 0.82, T_AMB+3, 0, null, false, 'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(mPlates, usbX - 0.032, spY, spZ + 0.0024, 0.0205, 0.0205, 0.0045), [0.07,0.08,0.10,1], 0.06, 0.84, T_AMB+3, 0, null, true, 'servicePanel');
+        // Underneath plate (visible in Explode!): M22 threaded black barrel + large M22 hex locknut + strain-relief cable boot!
+        queuePart(meshes.cyl,    M.boxAt(mPlates, usbX, spY, spZ - 0.0110, 0.0215, 0.0215, 0.0170), [0.08,0.09,0.11,1], 0.14, 0.56, T_AMB+4, 0, null, true,  'servicePanel');
+        queuePart(meshes.hexNut, M.boxAt(mPlates, usbX, spY, spZ - 0.0056, 0.0275, 0.0275, 0.0048), [0.11,0.12,0.15,1], 0.16, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
+        queuePart(meshes.cyl,    M.boxAt(mPlates, usbX, spY, spZ - 0.0215, 0.0085, 0.0085, 0.0070), [0.06,0.07,0.09,1], 0.08, 0.72, T_AMB+4, 0, null, false, 'servicePanel');
+
+        // 2) Off-the-Shelf Anti-Vandal Stainless Steel 16 mm LED Pushbutton GQ16F-10E (Ø16 mm drilled hole, M16 hex nut underneath!) — MANUAL UNLOCK!
+        const btnX = -0.048;
+        // Above plate: black IP65 O-ring + machined stainless bezel + glowing LED ring (Green Locked / Red Unlocked!) + concave steel plunger!
+        queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + 0.0003, 0.0196, 0.0196, 0.0012), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + 0.0022, 0.0182, 0.0182, 0.0032), C_STL, 0.96, 0.14, T_AMB+4, 0, null, true,  'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + 0.0040, 0.0136, 0.0136, 0.0014), !pwrOn ? [0.10,0.14,0.12,1] : (lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1]), 0.10, 0.18, null, pwrOn ? 0.96 : 0.0, null, false, 'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + (lockUnlocked ? 0.0044 : 0.0056), 0.0102, 0.0102, 0.0030), C_ALU, 0.96, 0.14, T_AMB+4, 0, null, true, 'servicePanel');
+        // Underneath plate: M16 stainless threaded barrel + M16 hex mounting nut & washer + 4 gold solder/Faston pins!
+        queuePart(meshes.cyl,    M.boxAt(mPlates, btnX, spY, spZ - 0.0115, 0.0156, 0.0156, 0.0180), C_STL, 0.92, 0.22, T_AMB+4, 0, null, true,  'servicePanel');
+        queuePart(meshes.hexNut, M.boxAt(mPlates, btnX, spY, spZ - 0.0055, 0.0205, 0.0205, 0.0042), C_STL, 0.95, 0.16, T_AMB+4, 0, null, false, 'servicePanel');
+        for (const [pxP, pyP] of [[-0.0035,-0.0035],[0.0035,-0.0035],[-0.0035,0.0035],[0.0035,0.0035]]) {
+          queuePart(meshes.flatBox, M.boxAt(mPlates, btnX + pxP, spY + pyP, spZ - 0.0225, 0.0012, 0.0024, 0.0055), C_BRS, 0.94, 0.18, T_AMB+4, 0, null, false, 'servicePanel');
+        }
+
+        // 3 & 4) 2× Off-the-Shelf 8 mm Chrome Metal Panel-Mount LED Indicators (XD8-1, Ø8 mm drilled holes, M8 hex nuts underneath!): Wi-Fi & ROS 2!
+        const wifiUp = pwrOn && !(P.hw && P.hw.wifiBlackout);
+        const wifiBlink = wifiUp && Math.sin(sim.simTime * 8.5) > -0.35;
+        const rosCol = !pwrOn ? [0.06,0.08,0.10,1] : (P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]));
+        for (const [lx, lCol, lEm] of [
+          [0.008, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.10,0.16,1], wifiBlink ? 0.96 : 0.0],
+          [0.040, rosCol, pwrOn ? 0.95 : 0.0]
+        ]) {
+          // Above plate: EPDM washer + machined chrome concave bezel (Ø11 mm) + glowing 5 mm LED dome!
+          queuePart(meshes.cyl, M.boxAt(mPlates, lx, spY, spZ + 0.0003, 0.0118, 0.0118, 0.0010), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
+          queuePart(meshes.cyl, M.boxAt(mPlates, lx, spY, spZ + 0.0022, 0.0108, 0.0108, 0.0034), C_STL, 0.96, 0.12, T_AMB+4, 0, null, true,  'servicePanel');
+          queuePart(meshes.cyl, M.boxAt(mPlates, lx, spY, spZ + 0.0044, 0.0062, 0.0062, 0.0028), lCol,  0.10, 0.16, null, lEm, null, false, 'servicePanel');
+          // Underneath plate: threaded M8 brass barrel + M8 hex nut + black heat-shrink lead exit!
+          queuePart(meshes.cyl,    M.boxAt(mPlates, lx, spY, spZ - 0.0092, 0.0078, 0.0078, 0.0135), C_BRS, 0.92, 0.20, T_AMB+4, 0, null, false, 'servicePanel');
+          queuePart(meshes.hexNut, M.boxAt(mPlates, lx, spY, spZ - 0.0052, 0.0112, 0.0112, 0.0034), C_STL, 0.95, 0.16, T_AMB+4, 0, null, false, 'servicePanel');
+          queuePart(meshes.cyl,    M.boxAt(mPlates, lx, spY, spZ - 0.0175, 0.0042, 0.0042, 0.0048), [0.06,0.07,0.09,1], 0.10, 0.65, T_AMB+4, 0, null, false, 'servicePanel');
+        }
       }
-      // Panel-Mount USB 3.0 Port (steel shield + recessed cavity + bright blue USB 3.0 tongue!)
-      queuePart(meshes.bevBox, M.boxAt(spM, -0.032, 0.001, 0.0032, 0.016, 0.009, 0.004), C_STL, 0.94, 0.18, T_AMB+5, 0, null, false, 'servicePanel');
-      queuePart(meshes.flatBox, M.boxAt(spM, -0.032, 0.001, 0.0054, 0.013, 0.0065, 0.001), [0.03,0.04,0.06,1], 0.1, 0.9, T_AMB+5, 0, null, false, 'servicePanel');
-      queuePart(meshes.flatBox, M.boxAt(spM, -0.032, 0.0028, 0.0057, 0.012, 0.0024, 0.0012), [0.08,0.48,0.98,1], 0.15, 0.25, T_AMB+5, 0.25, null, false, 'servicePanel');
-      // Anti-Vandal Chrome Pushbutton "MANUAL UNLOCK" (Ø12mm chrome bezel + glowing ring + push plunger!)
-      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0035, 0.014, 0.014, 0.004), C_STL, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
-      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, 0.0058, 0.0112, 0.0112, 0.0018), lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, null, 0.95, null, false, 'servicePanel');
-      queuePart(meshes.cyl, M.boxAt(spM, 0.002, 0.001, lockUnlocked ? 0.0064 : 0.0076, 0.0085, 0.0085, 0.0032), C_ALU, 0.96, 0.14, T_AMB+4, 0, null, false, 'servicePanel');
-      // 2× Panel 5mm LEDs in Chrome Bezels: Wi-Fi (blinking cyan-blue, OFF during blackout!) & ROS 2 (live green / purple AI / red fault!)
-      const wifiUp = pwrOn && !(P.hw && P.hw.wifiBlackout);
-      const wifiBlink = wifiUp && Math.sin(sim.simTime * 8.5) > -0.35;
-      const rosCol = !pwrOn ? [0.06,0.08,0.10,1] : (P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]));
-      for (const [lx, lCol, lEm] of [[0.027, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.10,0.16,1], wifiBlink ? 0.96 : 0.0], [0.041, rosCol, pwrOn ? 0.95 : 0.0]]) {
-        queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0032, 0.0078, 0.0078, 0.0032), C_STL, 0.94, 0.16, T_AMB+4, 0, null, false, 'servicePanel');
-        queuePart(meshes.cyl, M.boxAt(spM, lx, 0.001, 0.0054, 0.0052, 0.0052, 0.0028), lCol, 0.1, 0.18, null, lEm, null, false, 'servicePanel');
-      }
+      // Routed Service Panel Cables dropping cleanly from all 4 drilled components into the Right Cable Duct -> RPi 5 / IRF520 / Deck Grommet!
       queuePart(meshes.wireSrvUsb,  mDeck, [0.09,0.10,0.12,1], 0.10, 0.48, T_AMB+5, 0, null, false, 'servicePanel');
-      queuePart(meshes.wireSrvCtrl, mDeck, [0.24,0.58,0.92,1], 0.08, 0.50, T_AMB+4, 0, null, false, 'servicePanel');
+      queuePart(meshes.wireSrvBtn,  mDeck, [0.88,0.20,0.18,1], 0.08, 0.46, T_AMB+4, 0, null, false, 'servicePanel');
+      queuePart(meshes.wireSrvCtrl, mDeck, [0.18,0.62,0.96,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
+      queuePart(meshes.wireSrvLed2, mDeck, [0.16,0.82,0.44,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
 
       // 3) 2× REAL 1:1 Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) in Stepped Recessed PETG Optical Hood Bezels!
       for (let ti = 0; ti < 2; ti++) {
