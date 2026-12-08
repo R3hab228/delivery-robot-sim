@@ -284,7 +284,21 @@
     vs.smoothChaseYaw = P.sim.yaw;
     if (vs.camMode === 'chase') vs.yaw = 0.0;
     if (obs === 'dyno') switchTab('dyno');
+    if (obs === 'field') appendLog('[MAP] Природный горный полигон: ручей (+9°C), высокая трава (+48% сопр.), подъём 265 мм и валуны.');
     A.playClick(480);
+  }
+
+  function setWeather(wId) {
+    if (!P.WEATHER_PRESETS || !P.WEATHER_PRESETS[wId]) return;
+    P.cfg.weather = wId;
+    const w = P.getWeather();
+    document.querySelectorAll('.weather-btn').forEach(b => b.classList.toggle('active', b.dataset.weather === wId));
+    const meta = document.getElementById('weatherMeta');
+    if (meta) meta.textContent = `${w.tAmb > 0 ? '+' : ''}${w.tAmb}°C · ${w.rhAmb}%`;
+    const thTitle = document.getElementById('thermTitle');
+    if (thTitle) thTitle.textContent = `Реальный нагрев (T_среды ${w.tAmb > 0 ? '+' : ''}${w.tAmb}°C)`;
+    appendLog(`[WEATHER] Режим «${w.label}»: T=${w.tAmb}°C, RH=${w.rhAmb}%, сцепление ×${w.muMul.toFixed(2)}, LiDAR до ${w.lidarMax.toFixed(1)} м.`);
+    A.playClick(wId === 'night' ? 380 : 540);
   }
 
   // ==================== VOICE & 2D NAV2 COMMANDS ====================
@@ -386,6 +400,7 @@
     else if (e.code === 'Digit4') setMap('stairs');
     else if (e.code === 'Digit5') setMap('asym');
     else if (e.code === 'Digit6') setMap('bump');
+    else if (e.code === 'Digit7') setMap('field');
     else if (e.key === '?' || e.code === 'F1') { e.preventDefault(); document.getElementById('helpModal').classList.toggle('hidden'); }
     else if (e.code === 'Escape') {
       document.getElementById('helpModal').classList.add('hidden');
@@ -648,8 +663,8 @@
     tTilt.textContent = `${(sim.pitch*180/Math.PI).toFixed(1)}° / ${(sim.roll*180/Math.PI).toFixed(1)}°`;
     tBat.textContent = `${sim.voltage.toFixed(2)}В · ${sim.current.toFixed(1)}А`;
     tRpi.textContent = `${sim.temp.rpi.toFixed(1)}°C`;
-    tBox.textContent = `+${sim.temp.boxCold.toFixed(1)}°C`;
-    tBox.style.color = sim.temp.boxCold > 8.1 ? '#ef4444' : '#38bdf8';
+    tBox.textContent = `${sim.temp.boxCold >= 0 ? '+' : ''}${sim.temp.boxCold.toFixed(1)}°C`;
+    tBox.style.color = (sim.temp.boxCold > 8.1 || sim.temp.boxCold < 2.0) ? '#ef4444' : '#38bdf8';
     cpuBadge.textContent = `CPU ${Math.round(sim.cpuPct)}% • ${sim.rpiPowerW.toFixed(1)} Вт`;
 
     thermalGrid.innerHTML = [
@@ -691,7 +706,8 @@
 
       const ds = sim.sensors.ds18b20, rd = sim.sensors.reedMc38;
       const lidTxt = rd.closed ? 'ЗАМКНУТ' : `РАЗРЫВ (${rd.openSec.toFixed(0)}с)`;
-      sColdVal.textContent = `+${ds.tempC.toFixed(2)}°C (${ds.coldChainOk ? 'OK' : 'ТРЕВОГА'}) · ${lidTxt}`;
+      const tSign = ds.tempC >= 0 ? '+' : '';
+      sColdVal.textContent = `${tSign}${ds.tempC.toFixed(2)}°C (${ds.coldChainOk ? 'OK' : (ds.tempC < 2.0 ? 'ЗАМЕРЗАНИЕ!' : 'ТРЕВОГА')}) · ${lidTxt}`;
       sColdVal.style.color = (!ds.coldChainOk || rd.openAlarm) ? '#ef4444' : (!rd.closed ? '#f59e0b' : '#22c55e');
 
       const im = sim.sensors.imu, hil = sim.hil;
@@ -865,6 +881,7 @@
   // ==================== BUTTON & SLIDER WIRING ====================
   document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamMode(b.dataset.cam)));
   document.querySelectorAll('.obs-btn').forEach(b => b.addEventListener('click', () => setMap(b.dataset.obs)));
+  document.querySelectorAll('.weather-btn').forEach(b => b.addEventListener('click', () => setWeather(b.dataset.weather)));
   document.getElementById('btnLid').addEventListener('click', () => setLidOpen(!P.cfg.lidTargetOpen));
   document.getElementById('btnCutaway').addEventListener('click', toggleCutaway);
   document.getElementById('btnExplode').addEventListener('click', toggleExplode);

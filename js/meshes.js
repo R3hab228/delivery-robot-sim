@@ -73,6 +73,186 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Continuous 3D Mountain Proving Ground Heightmap Mesh (1:1 exact match with MB.Physics.fieldHeightAt!)
+  function buildFieldTerrainMesh(gl) {
+    const hFn = (MB.Physics && MB.Physics.fieldHeightAt) ? MB.Physics.fieldHeightAt : (() => 0);
+    const nx = 72, ny = 56;
+    const x0 = -4.6, x1 = 4.6, y0 = -3.6, y1 = 3.6;
+    const p = [], n = [], u = [], idx = [];
+    const eps = 0.035;
+    for (let iy = 0; iy <= ny; iy++) {
+      const ty = iy / ny;
+      const y = y0 + (y1 - y0) * ty;
+      for (let ix = 0; ix <= nx; ix++) {
+        const tx = ix / nx;
+        const x = x0 + (x1 - x0) * tx;
+        const z = hFn(x, y);
+        const dzdx = (hFn(x + eps, y) - hFn(x - eps, y)) / (2 * eps);
+        const dzdy = (hFn(x, y + eps) - hFn(x, y - eps)) / (2 * eps);
+        const nl = Math.hypot(-dzdx, -dzdy, 1) || 1;
+        p.push(x, y, z);
+        n.push(-dzdx / nl, -dzdy / nl, 1 / nl);
+        u.push(x * 0.48, y * 0.48);
+      }
+    }
+    const stride = nx + 1;
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const a = iy * stride + ix;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        idx.push(a, b, d, a, d, c);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Curved Mountain Stream Water Surface Ribbon following MB.Physics.streamCenterX(y)
+  function buildStreamWaterMesh(gl) {
+    const scFn = (MB.Physics && MB.Physics.streamCenterX) ? MB.Physics.streamCenterX : (() => -0.55);
+    const ny = 48, nx = 6;
+    const y0 = -3.5, y1 = 3.5, halfW = 0.64;
+    const p = [], n = [], u = [], idx = [];
+    for (let iy = 0; iy <= ny; iy++) {
+      const ty = iy / ny;
+      const y = y0 + (y1 - y0) * ty;
+      const cx = scFn(y);
+      for (let ix = 0; ix <= nx; ix++) {
+        const tx = ix / nx;
+        const x = cx + (tx - 0.5) * 2 * halfW;
+        // Slight 3mm natural water meniscus ripple across channel
+        const z = Math.sin(tx * Math.PI) * 0.003;
+        p.push(x, y, z);
+        n.push(0, 0, 1);
+        u.push(tx * 1.2, y * 1.35);
+      }
+    }
+    const stride = nx + 1;
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const a = iy * stride + ix;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        idx.push(a, b, d, a, d, c);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Alpine Conifer Tree Cone (radius 0.5 at z=-0.5 tapering to tip at z=+0.5)
+  function buildConeMesh(gl, segs) {
+    segs = segs || 14;
+    const p = [], n = [], u = [], idx = [];
+    const slope = 0.5 / Math.hypot(0.5, 1.0);
+    const nz = 0.5 / Math.hypot(0.5, 1.0);
+    const nr = 1.0 / Math.hypot(0.5, 1.0);
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const am = 0.5 * (a0 + a1);
+      const bs = p.length / 3;
+      p.push(
+        Math.cos(a0) * 0.5, Math.sin(a0) * 0.5, -0.5,
+        Math.cos(a1) * 0.5, Math.sin(a1) * 0.5, -0.5,
+        0, 0, 0.5
+      );
+      n.push(
+        Math.cos(a0) * nr, Math.sin(a0) * nr, nz,
+        Math.cos(a1) * nr, Math.sin(a1) * nr, nz,
+        Math.cos(am) * nr, Math.sin(am) * nr, nz
+      );
+      u.push(i / segs, 1, (i + 1) / segs, 1, (i + 0.5) / segs, 0);
+      idx.push(bs, bs + 1, bs + 2);
+    }
+    // Bottom cap
+    const bc = p.length / 3;
+    p.push(0, 0, -0.5); n.push(0, 0, -1); u.push(0.5, 0.5);
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      p.push(Math.cos(a) * 0.5, Math.sin(a) * 0.5, -0.5);
+      n.push(0, 0, -1);
+      u.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
+    }
+    for (let i = 0; i < segs; i++) idx.push(bc, bc + 1 + i + 1, bc + 1 + i);
+    void slope;
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Organic Faceted Alpine Granite Boulder Mesh (radius ~0.5)
+  function buildRockMesh(gl) {
+    const latS = 7, lonS = 10;
+    const p = [], n = [], u = [], idx = [];
+    function rockR(th, ph) {
+      const bump = 1.0 + 0.14 * Math.sin(th * 3.1 + 0.5) * Math.cos(ph * 2.7)
+        + 0.09 * Math.cos(th * 5.0 - ph * 3.0)
+        + 0.06 * Math.sin(ph * 4.3 + 1.1);
+      return 0.48 * bump;
+    }
+    const grid = [];
+    for (let j = 0; j <= latS; j++) {
+      const v = j / latS;
+      const th = v * Math.PI;
+      const row = [];
+      for (let i = 0; i <= lonS; i++) {
+        const uu = i / lonS;
+        const ph = uu * Math.PI * 2;
+        const r = rockR(th, ph);
+        const sx = Math.sin(th) * Math.cos(ph) * r;
+        const sy = Math.sin(th) * Math.sin(ph) * r;
+        const sz = Math.cos(th) * r * 0.82;
+        row.push([sx, sy, sz, uu, v]);
+      }
+      grid.push(row);
+    }
+    for (let j = 0; j < latS; j++) {
+      for (let i = 0; i < lonS; i++) {
+        const v0 = grid[j][i], v1 = grid[j + 1][i], v2 = grid[j + 1][i + 1], v3 = grid[j][i + 1];
+        const tris = [[v0, v1, v2], [v0, v2, v3]];
+        for (const t of tris) {
+          const e1 = [t[1][0]-t[0][0], t[1][1]-t[0][1], t[1][2]-t[0][2]];
+          const e2 = [t[2][0]-t[0][0], t[2][1]-t[0][1], t[2][2]-t[0][2]];
+          let nx = e1[1]*e2[2] - e1[2]*e2[1], ny = e1[2]*e2[0] - e1[0]*e2[2], nz = e1[0]*e2[1] - e1[1]*e2[0];
+          const l = Math.hypot(nx, ny, nz);
+          if (l < 1e-6) continue;
+          nx /= l; ny /= l; nz /= l;
+          const bs = p.length / 3;
+          for (const v of t) { p.push(v[0], v[1], v[2]); n.push(nx, ny, nz); u.push(v[3] * 2, v[4] * 2); }
+          idx.push(bs, bs + 1, bs + 2);
+        }
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  // Tall Alpine Grass Tuft (5 crossed tapered blades rooted at z=0, height=1.0, double-sided!)
+  function buildGrassTuftMesh(gl) {
+    const p = [], n = [], u = [], idx = [];
+    const blades = [
+      { ox:  0.00, oy:  0.00, ang: 0.2,  lean: 0.14, h: 1.00, w: 0.075 },
+      { ox:  0.05, oy:  0.04, ang: 1.45, lean: 0.22, h: 0.92, w: 0.068 },
+      { ox: -0.05, oy:  0.03, ang: 2.60, lean: 0.20, h: 0.86, w: 0.068 },
+      { ox:  0.03, oy: -0.05, ang: 3.90, lean: 0.25, h: 0.95, w: 0.070 },
+      { ox: -0.04, oy: -0.04, ang: 5.15, lean: 0.18, h: 0.82, w: 0.065 }
+    ];
+    for (const b of blades) {
+      const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+      const px = -sa * b.w * 0.5, py = ca * b.w * 0.5;
+      const lx = ca * b.lean, ly = sa * b.lean;
+      const v0 = [b.ox - px, b.oy - py, 0];
+      const v1 = [b.ox + px, b.oy + py, 0];
+      const v2 = [b.ox + lx, b.oy + ly, b.h];
+      // Front face + Back face so grass is rich from every 360° camera angle
+      const bs = p.length / 3;
+      p.push(...v0, ...v1, ...v2, ...v1, ...v0, ...v2);
+      n.push(ca, sa, 0.35, ca, sa, 0.35, ca, sa, 0.55, -ca, -sa, 0.35, -ca, -sa, 0.35, -ca, -sa, 0.55);
+      u.push(0, 1, 1, 1, 0.5, 0, 1, 1, 0, 1, 0.5, 0);
+      idx.push(bs, bs + 1, bs + 2, bs + 3, bs + 4, bs + 5);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildExtrusion2020(gl) {
     const c = 0.45, o = 0.50, sw = 0.16, sd = 0.30;
     const ring = [
@@ -331,7 +511,13 @@ window.MedBot = window.MedBot || {};
       wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
       wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
       // External 14.6V 4A LiFePO4 Charger Cable plugged into XT60 port when charging!
-      wireCharger:  buildTubeMesh(gl, [[-0.220,0.184,-0.025],[-0.225,0.235,-0.038],[-0.255,0.285,-0.095],[-0.310,0.340,-0.165]], 0.00220, 7)
+      wireCharger:  buildTubeMesh(gl, [[-0.220,0.184,-0.025],[-0.225,0.235,-0.038],[-0.255,0.285,-0.095],[-0.310,0.340,-0.165]], 0.00220, 7),
+      // Natural Mountain Proving Ground Meshes (Terrain Heightmap, Stream Water, Boulders, Conifers, Swaying Tall Grass)
+      fieldTerrain: buildFieldTerrainMesh(gl),
+      streamWater:  buildStreamWaterMesh(gl),
+      cone:         buildConeMesh(gl, 14),
+      rock:         buildRockMesh(gl),
+      grassTuft:    buildGrassTuftMesh(gl)
     };
 
     const textures = {
@@ -953,6 +1139,120 @@ window.MedBot = window.MedBot || {};
         ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
         ctx.fillText('LOGIC  3.2A MAX', w / 2, 174);
         ctx.fillText('VCC GND SCL SDA', w / 2, 224);
+      }, false),
+
+      // Lush Alpine Mountain Meadow + Gravel Soil Texture (for 'field' Mountain Proving Ground)
+      terrainGrass: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#4b6636'; ctx.fillRect(0, 0, w, h);
+        // Organic soil & moss mottling patches
+        for (let i = 0; i < 180; i++) {
+          const x = (i * 73) % w, y = (i * 137) % h, r = 18 + (i % 34);
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(92,78,52,0.24)' : (i % 3 === 1 ? 'rgba(56,96,42,0.26)' : 'rgba(104,132,58,0.20)');
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        // Fine grass blade strokes & tiny mountain gravel pebbles
+        for (let i = 0; i < 2400; i++) {
+          const x = (i * 97 + (i % 7) * 13) % w;
+          const y = (i * 193 + (i % 11) * 17) % h;
+          ctx.fillStyle = i % 4 === 0 ? 'rgba(138,168,78,0.34)' : (i % 4 === 1 ? 'rgba(42,64,28,0.38)' : (i % 4 === 2 ? 'rgba(122,108,82,0.28)' : 'rgba(72,110,48,0.32)'));
+          ctx.fillRect(x, y, 2, 7 + (i % 6));
+        }
+        for (let i = 0; i < 280; i++) {
+          const x = (i * 151) % w, y = (i * 223) % h;
+          ctx.fillStyle = i % 2 ? 'rgba(162,158,148,0.36)' : 'rgba(84,78,68,0.34)';
+          ctx.fillRect(x, y, 3 + (i % 3), 2 + (i % 3));
+        }
+      }, true),
+
+      // Crisp Alpine Winter Snow Texture (for Snow weather -4°C)
+      terrainSnow: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#dde7f2'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 160; i++) {
+          const x = (i * 89) % w, y = (i * 149) % h, r = 24 + (i % 42);
+          ctx.fillStyle = i % 2 ? 'rgba(182,202,226,0.26)' : 'rgba(255,255,255,0.42)';
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        for (let i = 0; i < 1400; i++) {
+          const x = (i * 103) % w, y = (i * 179) % h;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.65)' : 'rgba(148,176,208,0.22)';
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }, true),
+
+      // Crystal Mountain Stream Water Surface (flowing ripples & white foam streaks)
+      streamWater: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, 0);
+        g.addColorStop(0.00, '#5a8ea0');
+        g.addColorStop(0.18, '#287a98');
+        g.addColorStop(0.50, '#186384');
+        g.addColorStop(0.82, '#287a98');
+        g.addColorStop(1.00, '#5a8ea0');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Flowing longitudinal current streaks & foamy eddies
+        for (let i = 0; i < 140; i++) {
+          const x = 32 + ((i * 59) % (w - 64));
+          const y = (i * 83) % h;
+          const len = 36 + (i % 70);
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(220,248,255,0.42)' : 'rgba(125,211,252,0.28)';
+          ctx.lineWidth = 2 + (i % 3);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(x + Math.sin(i) * 14, y + len * 0.5, x, y + len);
+          ctx.stroke();
+        }
+        // Subtle foam along banks
+        ctx.fillStyle = 'rgba(235,250,255,0.28)';
+        for (let y = 0; y < h; y += 16) {
+          ctx.fillRect(4 + (y % 12), y, 16, 6);
+          ctx.fillRect(w - 24 - (y % 10), y + 4, 16, 6);
+        }
+      }, true),
+
+      // Rugged Grey Alpine Granite Rock Texture
+      graniteRock: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#6c727a'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 1200; i++) {
+          const x = (i * 67) % w, y = (i * 113) % h;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(215,220,226,0.34)' : (i % 3 === 1 ? 'rgba(42,46,52,0.42)' : 'rgba(98,108,84,0.24)');
+          ctx.fillRect(x, y, 3 + (i % 4), 2 + (i % 4));
+        }
+        ctx.strokeStyle = 'rgba(30,34,40,0.45)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 16; i++) {
+          const x = (i * 47) % w, y = (i * 71) % h;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 28, y + 18); ctx.stroke();
+        }
+      }, true),
+
+      // Deep Alpine Spruce / Pine Needles Texture
+      pineNeedles: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#1e4228'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 1600; i++) {
+          const x = (i * 53) % w, y = (i * 97) % h;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(54,104,58,0.48)' : (i % 3 === 1 ? 'rgba(18,40,24,0.55)' : 'rgba(72,124,68,0.32)');
+          ctx.fillRect(x, y, 2, 9);
+        }
+      }, true),
+
+      // Crisp Medical Supply Cabinet Front (for realistic Clinic 360° interior)
+      clinicCabinet: makeCanvasTex(gl, 256, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#eef2f6'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // Upper glass display door
+        ctx.fillStyle = '#dbeafe'; ctx.fillRect(22, 26, w - 44, 210);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 4; ctx.strokeRect(22, 26, w - 44, 210);
+        // Shelves & sterile boxes inside glass door
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(26, 94, w - 52, 6); ctx.fillRect(26, 164, w - 52, 6);
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(44, 52, 46, 40); ctx.fillRect(102, 58, 42, 34);
+        ctx.fillStyle = '#22c55e'; ctx.fillRect(156, 48, 52, 44);
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(42, 114, 62, 48); ctx.fillRect(120, 120, 82, 42);
+        // Red medical cross emblem on lower cabinet door
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(22, 264, w - 44, 218);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.strokeRect(22, 264, w - 44, 218);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(w / 2 - 14, 314, 28, 84);
+        ctx.fillRect(w / 2 - 42, 342, 84, 28);
+        ctx.fillStyle = '#475569'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('MED SUPPLY', w / 2, 444);
       }, false),
 
       w3230: gl.createTexture(),

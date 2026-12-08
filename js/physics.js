@@ -76,9 +76,86 @@ window.MedBot = window.MedBot || {};
     { x0:  2.10, x1:  2.24, y0: -0.78, y1: -0.64, h: 0.78, color: [0.16, 0.68, 0.36, 1], tag: 'beacon' }   // Post 1 Green Beacon
   ];
 
+  // ==================== WEATHER & MOUNTAIN FIELD PROVING GROUND ====================
+  const WEATHER_PRESETS = {
+    sun:   { name: 'Ясно',  tAmb: 23.0, rhAmb: 46, muMul: 1.00, lidarMax: 5.5, fogDens: 0.00, waterAdd: 0.000, wind: 0.6 },
+    rain:  { name: 'Дождь', tAmb: 14.0, rhAmb: 88, muMul: 0.62, lidarMax: 4.1, fogDens: 0.05, waterAdd: 0.014, wind: 1.9 },
+    fog:   { name: 'Туман', tAmb: 11.0, rhAmb: 94, muMul: 0.80, lidarMax: 2.4, fogDens: 0.34, waterAdd: 0.004, wind: 0.4 },
+    snow:  { name: 'Снег',  tAmb: -4.0, rhAmb: 74, muMul: 0.45, lidarMax: 3.3, fogDens: 0.11, waterAdd: 0.000, wind: 2.3 },
+    night: { name: 'Ночь',  tAmb: 12.0, rhAmb: 68, muMul: 0.92, lidarMax: 5.5, fogDens: 0.06, waterAdd: 0.000, wind: 0.7 }
+  };
+
+  function getWeather() {
+    return WEATHER_PRESETS[cfg.weather] || WEATHER_PRESETS.sun;
+  }
+
+  function streamCenterX(y) {
+    return -0.05 + 0.36 * Math.sin(y * 0.68);
+  }
+
+  function getStreamWaterZ() {
+    return -0.015 + getWeather().waterAdd;
+  }
+
+  const GRASS_ZONES = [
+    { x0: -1.55, x1: -0.68, y0: -1.75, y1: -0.45, h: 0.32 },
+    { x0: -1.45, x1: -0.62, y0:  0.48, y1:  1.70, h: 0.35 },
+    { x0:  0.62, x1:  1.58, y0: -1.85, y1: -0.58, h: 0.34 },
+    { x0:  0.72, x1:  1.65, y0:  1.02, y1:  1.95, h: 0.30 }
+  ];
+
+  const FIELD_ROCKS = [
+    { x:  0.12, y:  0.42, rx: 0.18, ry: 0.16, h: 0.075 },
+    { x: -0.18, y: -0.52, rx: 0.20, ry: 0.17, h: 0.082 },
+    { x:  0.96, y:  0.18, rx: 0.22, ry: 0.19, h: 0.095 },
+    { x:  1.38, y: -0.34, rx: 0.25, ry: 0.21, h: 0.110 },
+    { x:  1.52, y:  0.72, rx: 0.21, ry: 0.18, h: 0.088 },
+    { x: -0.82, y:  0.12, rx: 0.16, ry: 0.15, h: 0.068 },
+    { x:  1.95, y: -0.88, rx: 0.28, ry: 0.24, h: 0.125 }
+  ];
+
+  const FIELD_TREES = [
+    { x: -2.75, y:  1.85, s: 1.15 }, { x: -2.45, y: -1.95, s: 1.05 },
+    { x: -1.25, y:  2.25, s: 1.25 }, { x: -0.85, y: -2.35, s: 0.95 },
+    { x:  0.45, y:  2.30, s: 1.30 }, { x:  0.65, y: -2.30, s: 1.10 },
+    { x:  1.85, y:  2.25, s: 1.20 }, { x:  2.15, y: -2.15, s: 1.35 },
+    { x:  3.05, y:  1.55, s: 1.25 }, { x:  3.15, y: -1.20, s: 1.15 },
+    { x:  3.10, y:  0.15, s: 1.00 }, { x: -2.85, y: -0.45, s: 0.92 }
+  ];
+
+  function fieldHeightAt(x, y) {
+    const dS = Math.abs(x - streamCenterX(y));
+    const streamCut = -0.072 * Math.exp(-(dS / 0.42) * (dS / 0.42));
+    const tH = clamp((x - 0.52) / 2.05, 0, 1);
+    const sH = tH * tH * (3 - 2 * tH);
+    const hillZ = sH * (0.265 + 0.055 * Math.sin(y * 1.15) + 0.032 * Math.cos(x * 1.9 - y * 0.8));
+    const tRough = clamp((x + 1.55) / 0.90, 0, 1);
+    const bumps = tRough * (0.016 * Math.sin(x * 2.3 + 0.5) * Math.cos(y * 2.1) + 0.010 * Math.sin(x * 4.1 - y * 3.2));
+    const edgeY = Math.max(0, Math.abs(y) - 2.35);
+    const edgeXPos = Math.max(0, x - 2.95);
+    const edgeXNeg = Math.max(0, -x - 2.95);
+    const rimMountains = edgeY * edgeY * 0.42 * (0.75 + 0.35 * Math.sin(x * 1.3 + y))
+                       + edgeXPos * edgeXPos * 0.48 * (0.80 + 0.30 * Math.cos(y * 1.4))
+                       + edgeXNeg * edgeXNeg * 0.30;
+    let z = streamCut + hillZ + bumps + rimMountains;
+    const dBase = Math.hypot(x + 2.05, y);
+    if (dBase < 0.85) {
+      const f = clamp((dBase - 0.45) / 0.40, 0, 1);
+      z = z * (f * f * (3 - 2 * f));
+    }
+    const dPost = Math.hypot(x - 2.20, y - 0.35);
+    if (dPost < 0.80) {
+      const f = clamp((dPost - 0.42) / 0.38, 0, 1);
+      const sf = f * f * (3 - 2 * f);
+      z = 0.255 * (1 - sf) + z * sf;
+    }
+    return z;
+  }
+
   // ==================== MUTABLE ENGINE CONFIG & STATE ====================
   const cfg = {
-    obsType: 'clinic',     // 'clinic' | 'dyno' | 'step' | 'stairs' | 'asym' | 'bump'
+    obsType: 'clinic',     // 'clinic' | 'field' | 'dyno' | 'step' | 'stairs' | 'asym' | 'bump'
+    weather: 'sun',        // 'sun' | 'rain' | 'fog' | 'snow' | 'night'
     obsH: 0.125,           // meters (0..0.230)
     payloadKg: 2.5,        // kg (1.5 kg PCM + 1.0 kg vials)
     muStatic: 0.85,        // tire/floor static friction
@@ -217,6 +294,14 @@ window.MedBot = window.MedBot || {};
     const H = cfg.obsH;
     const sx = CONST.STEP_X;
     const blocks = [];
+    if (cfg.obsType === 'field') {
+      for (let i = 0; i < FIELD_ROCKS.length; i++) {
+        const rk = FIELD_ROCKS[i];
+        const baseZ = fieldHeightAt(rk.x, rk.y);
+        blocks.push({ x0: rk.x - rk.rx, x1: rk.x + rk.rx, y0: rk.y - rk.ry, y1: rk.y + rk.ry, h: baseZ + rk.h, stripe: false, rock: true, rockBase: baseZ, rockH: rk.h });
+      }
+      return blocks;
+    }
     if (cfg.obsType === 'dyno') {
       // Smooth 4-step steel drive-on ramp leading up to the 95 mm Chassis Roller Dynamometer deck!
       const dh = DYNO_GEO.deckH, hw = DYNO_GEO.halfW;
@@ -260,7 +345,10 @@ window.MedBot = window.MedBot || {};
     const H = cfg.obsH;
     const base = { x: -0.75, y: 0.0, z: 0.0 };
     let post = { x: 1.55, y: 0.0, z: H > 0.002 ? H : 0 };
-    if (cfg.obsType === 'dyno') {
+    if (cfg.obsType === 'field') {
+      base.x = -2.05; base.y = 0.0; base.z = fieldHeightAt(-2.05, 0.0);
+      post = { x: 2.20, y: 0.35, z: fieldHeightAt(2.20, 0.35) };
+    } else if (cfg.obsType === 'dyno') {
       base.x = -1.15; base.y = 0.0;
       post = { x: DYNO_GEO.xCenter, y: DYNO_GEO.yCenter, z: DYNO_GEO.deckH };
     } else if (cfg.obsType === 'clinic') {
@@ -277,7 +365,7 @@ window.MedBot = window.MedBot || {};
   }
 
   function terrainHeightAt(x, y, blocks) {
-    let h = 0;
+    let h = cfg.obsType === 'field' ? fieldHeightAt(x, y) : 0;
     const list = blocks || getObstacleBlocks();
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -290,14 +378,21 @@ window.MedBot = window.MedBot || {};
   function solveWheelContacts3D(wx, wy, wz, blocks) {
     const R = CONST.R_WHEEL;
     const WALL_EPS = 0.004;
-    let baseFloorH = 0;
+    let baseFloorH = cfg.obsType === 'field' ? fieldHeightAt(wx, wy) : 0;
+    let nx = 0, ny = 0, nz = 1;
+    if (cfg.obsType === 'field') {
+      const e = 0.04;
+      const gx = (fieldHeightAt(wx + e, wy) - fieldHeightAt(wx - e, wy)) / (2 * e);
+      const gy = (fieldHeightAt(wx, wy + e) - fieldHeightAt(wx, wy - e)) / (2 * e);
+      const gl = Math.hypot(gx, gy, 1.0) || 1;
+      nx = -gx / gl; ny = -gy / gl; nz = 1.0 / gl;
+    }
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1 && b.h > baseFloorH) baseFloorH = b.h;
+      if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1 && b.h > baseFloorH) { baseFloorH = b.h; nx = 0; ny = 0; nz = 1; }
     }
 
     let zMin = baseFloorH + R;
-    let nx = 0, ny = 0, nz = 1;
     let onWall = false, wallH = 0, wallNx = 0, wallNy = 0;
     let pushX = 0, pushY = 0;
 
@@ -349,7 +444,8 @@ window.MedBot = window.MedBot || {};
   // ==================== REAL 2D RAY-VS-AABB RAYCASTER FOR RPLIDAR C1 (360°) ====================
   function castLidarRay2D(ox, oy, oz, ang, blocks) {
     const dx = Math.cos(ang), dy = Math.sin(ang);
-    let bestT = 5.5;
+    const wth = getWeather();
+    let bestT = wth.lidarMax;
     function hitAABB(x0, x1, y0, y1) {
       let tmin = -1e9, tmax = 1e9;
       if (Math.abs(dx) > 1e-6) {
@@ -365,13 +461,24 @@ window.MedBot = window.MedBot || {};
       if (tmax >= Math.max(0.08, tmin) && tmin > 0.08 && tmin < bestT) bestT = tmin;
     }
 
-    for (let i = 0; i < CLINIC_WALLS.length; i++) {
-      const w = CLINIC_WALLS[i];
-      hitAABB(w.x0, w.x1, w.y0, w.y1);
-    }
-    for (let i = 0; i < CLINIC_PROPS.length; i++) {
-      const p = CLINIC_PROPS[i];
-      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+    if (cfg.obsType === 'field') {
+      for (let i = 0; i < FIELD_TREES.length; i++) {
+        const tr = FIELD_TREES[i];
+        hitAABB(tr.x - 0.14, tr.x + 0.14, tr.y - 0.14, tr.y + 0.14);
+      }
+      hitAABB(ARENA_BOUNDS.xMin - 0.2, ARENA_BOUNDS.xMin, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax);
+      hitAABB(ARENA_BOUNDS.xMax, ARENA_BOUNDS.xMax + 0.2, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax);
+      hitAABB(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMin - 0.2, ARENA_BOUNDS.yMin);
+      hitAABB(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMax, ARENA_BOUNDS.yMax + 0.2);
+    } else {
+      for (let i = 0; i < CLINIC_WALLS.length; i++) {
+        const w = CLINIC_WALLS[i];
+        hitAABB(w.x0, w.x1, w.y0, w.y1);
+      }
+      for (let i = 0; i < CLINIC_PROPS.length; i++) {
+        const p = CLINIC_PROPS[i];
+        if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+      }
     }
     if (blocks) {
       for (let i = 0; i < blocks.length; i++) {
@@ -379,7 +486,6 @@ window.MedBot = window.MedBot || {};
         if (b.h > oz - 0.14) hitAABB(b.x0, b.x1, b.y0, b.y1);
       }
     }
-    // Also raycast 3D clinic people (Nurse & Walking Patient) as dynamic LiDAR cylinders!
     if (cfg.obsType === 'clinic' && cfg.showPeople) {
       for (let i = 0; i < people.length; i++) {
         const pe = people[i];
@@ -388,6 +494,7 @@ window.MedBot = window.MedBot || {};
         hitAABB(pe.x - r, pe.x + r, pe.y - r, pe.y + r);
       }
     }
+    if (wth.fogDens > 0.15) bestT = Math.max(0.18, bestT + Math.sin(ang * 19 + sim.simTime * 7) * 0.045);
     return bestT;
   }
 
@@ -447,13 +554,39 @@ window.MedBot = window.MedBot || {};
         hitSmooth = !!smooth;
       }
     }
-    for (let i = 0; i < CLINIC_WALLS.length; i++) {
-      const w = CLINIC_WALLS[i];
-      hitAABB(w.x0, w.x1, w.y0, w.y1, true);
-    }
-    for (let i = 0; i < CLINIC_PROPS.length; i++) {
-      const p = CLINIC_PROPS[i];
-      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1, p.tag !== 'beacon');
+    if (cfg.obsType === 'field') {
+      for (let i = 0; i < FIELD_TREES.length; i++) {
+        const tr = FIELD_TREES[i];
+        hitAABB(tr.x - 0.15, tr.x + 0.15, tr.y - 0.15, tr.y + 0.15, false);
+      }
+      hitAABB(ARENA_BOUNDS.xMin - 0.2, ARENA_BOUNDS.xMin, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax, false);
+      hitAABB(ARENA_BOUNDS.xMax, ARENA_BOUNDS.xMax + 0.2, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax, false);
+      hitAABB(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMin - 0.2, ARENA_BOUNDS.yMin, false);
+      hitAABB(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMax, ARENA_BOUNDS.yMax + 0.2, false);
+      // Tall alpine grass (30-35 cm) creates realistic 40 kHz ultrasonic clutter echoes for bumper HC-SR04!
+      for (let s = 1; s <= 4; s++) {
+        const sd = 0.14 + s * 0.11;
+        if (sd >= bestT) break;
+        const gx = ox + dx * sd, gy = oy + dy * sd;
+        for (let g = 0; g < GRASS_ZONES.length; g++) {
+          const gz = GRASS_ZONES[g];
+          if (gx >= gz.x0 && gx <= gz.x1 && gy >= gz.y0 && gy <= gz.y1) {
+            const flut = 0.04 * Math.sin(sim.simTime * 5.2 + gx * 9.0 + gy * 7.0);
+            bestT = Math.min(bestT, Math.max(0.14, sd + flut));
+            hitSmooth = false;
+            break;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < CLINIC_WALLS.length; i++) {
+        const w = CLINIC_WALLS[i];
+        hitAABB(w.x0, w.x1, w.y0, w.y1, true);
+      }
+      for (let i = 0; i < CLINIC_PROPS.length; i++) {
+        const p = CLINIC_PROPS[i];
+        if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1, p.tag !== 'beacon');
+      }
     }
     if (blocks) {
       for (let i = 0; i < blocks.length; i++) {
@@ -485,9 +618,10 @@ window.MedBot = window.MedBot || {};
   function updateSonarScan(chM) {
     if (!sim.sensors) return [];
     const blocks = getObstacleBlocks();
-    // Real speed of sound at ambient temperature: c = 331.3 + 0.606 * T_AMB (~345.2 m/s at 23°C)
-    const cSound = 331.3 + 0.606 * CONST.T_AMB;
-    const tempScale = 343.0 / cSound; // Firmware assuming 20°C vs real T_AMB
+    const wth = getWeather();
+    // Real speed of sound at live weather ambient temperature: c = 331.3 + 0.606 * T_amb
+    const cSound = 331.3 + 0.606 * wth.tAmb;
+    const tempScale = 343.0 / cSound; // Firmware assuming 20°C vs real weather T_amb
     for (let i = 0; i < 3; i++) {
       const m = SONAR_MOUNTS[i];
       const op = MB.Math.m4Pt(chM, m.pos);
@@ -529,7 +663,7 @@ window.MedBot = window.MedBot || {};
         const op = MB.Math.m4Pt(chM, tm.pos);
         const wa = sim.yaw + tm.relA;
         const dx = Math.cos(wa), dy = Math.sin(wa);
-        let bestT = 2.00;
+        let bestT = Math.min(2.00, wth.lidarMax * 0.65);
         function hitBoxTof(x0, x1, y0, y1) {
           let tmin = -1e9, tmax = 1e9;
           if (Math.abs(dx) > 1e-6) {
@@ -544,10 +678,18 @@ window.MedBot = window.MedBot || {};
           } else if (op[1] < y0 || op[1] > y1) return;
           if (tmax >= Math.max(0.03, tmin) && tmin > 0.03 && tmin < bestT) bestT = tmin;
         }
-        for (let k = 0; k < CLINIC_WALLS.length; k++) { const w = CLINIC_WALLS[k]; hitBoxTof(w.x0, w.x1, w.y0, w.y1); }
-        for (let k = 0; k < CLINIC_PROPS.length; k++) { const p = CLINIC_PROPS[k]; if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitBoxTof(p.x0, p.x1, p.y0, p.y1); }
-        if (cfg.obsType === 'clinic' && cfg.showPeople) {
-          for (let k = 0; k < people.length; k++) { const pe = people[k]; if (pe.active) hitBoxTof(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22); }
+        if (cfg.obsType === 'field') {
+          for (let k = 0; k < FIELD_TREES.length; k++) { const tr = FIELD_TREES[k]; hitBoxTof(tr.x - 0.16, tr.x + 0.16, tr.y - 0.16, tr.y + 0.16); }
+          hitBoxTof(ARENA_BOUNDS.xMin - 0.2, ARENA_BOUNDS.xMin, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax);
+          hitBoxTof(ARENA_BOUNDS.xMax, ARENA_BOUNDS.xMax + 0.2, ARENA_BOUNDS.yMin, ARENA_BOUNDS.yMax);
+          hitBoxTof(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMin - 0.2, ARENA_BOUNDS.yMin);
+          hitBoxTof(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMax, ARENA_BOUNDS.yMax + 0.2);
+        } else {
+          for (let k = 0; k < CLINIC_WALLS.length; k++) { const w = CLINIC_WALLS[k]; hitBoxTof(w.x0, w.x1, w.y0, w.y1); }
+          for (let k = 0; k < CLINIC_PROPS.length; k++) { const p = CLINIC_PROPS[k]; if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitBoxTof(p.x0, p.x1, p.y0, p.y1); }
+          if (cfg.obsType === 'clinic' && cfg.showPeople) {
+            for (let k = 0; k < people.length; k++) { const pe = people[k]; if (pe.active) hitBoxTof(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22); }
+          }
         }
         const hit = bestT < 1.98;
         const jit = hit ? Math.sin(sim.simTime * 43 + i * 3.7) * 0.002 : 0;
@@ -569,26 +711,46 @@ window.MedBot = window.MedBot || {};
   }
 
   function surfaceMuAt(wx, wy) {
+    const wth = getWeather();
+    if (cfg.obsType === 'field') {
+      const z = fieldHeightAt(wx, wy);
+      const zW = getStreamWaterZ();
+      const dS = Math.abs(wx - streamCenterX(wy));
+      if (z < zW) {
+        return { mu: Math.min(cfg.muStatic, 0.38) * Math.min(1, wth.muMul + 0.15), wet: true, zone: 'water', waterDepth: zW - z, crrMul: 1.65, inGrass: false };
+      }
+      if (dS < 0.72) {
+        return { mu: Math.min(cfg.muStatic, 0.34) * wth.muMul, wet: true, zone: 'mud', waterDepth: 0, crrMul: 1.55, inGrass: false };
+      }
+      for (let i = 0; i < GRASS_ZONES.length; i++) {
+        const g = GRASS_ZONES[i];
+        if (wx >= g.x0 && wx <= g.x1 && wy >= g.y0 && wy <= g.y1) {
+          return { mu: Math.min(cfg.muStatic, 0.68) * wth.muMul, wet: wth.muMul < 0.75, zone: 'grass', waterDepth: 0, crrMul: 1.48, inGrass: true };
+        }
+      }
+      return { mu: cfg.muStatic * 0.90 * wth.muMul, wet: wth.muMul < 0.75, zone: 'dirt', waterDepth: 0, crrMul: 1.18, inGrass: false };
+    }
     if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled &&
         wx >= WET_PATCH.x0 && wx <= WET_PATCH.x1 &&
         wy >= WET_PATCH.y0 && wy <= WET_PATCH.y1) {
-      return { mu: Math.min(cfg.muStatic, WET_PATCH.mu), wet: true };
+      return { mu: Math.min(cfg.muStatic, WET_PATCH.mu) * wth.muMul, wet: true, zone: 'wet', waterDepth: 0, crrMul: 1.0, inGrass: false };
     }
-    return { mu: cfg.muStatic, wet: false };
+    return { mu: cfg.muStatic * wth.muMul, wet: wth.muMul < 0.75, zone: 'floor', waterDepth: 0, crrMul: 1.0, inGrass: false };
   }
 
   // ==================== RESET & THERMAL INIT ====================
   function resetThermals() {
+    const tA = getWeather().tAmb;
     sim.temp = {
-      rpi: 42.5,
-      btsL: 25.0,
-      btsR: 25.0,
-      motors: [24.5, 24.5, 24.5, 24.5, 24.5, 24.5],
-      motorCase: [24.0, 24.0, 24.0, 24.0, 24.0, 24.0],
-      tires: [23.5, 23.5, 23.5, 23.5, 23.5, 23.5],
-      boxCold: cfg.icePacksIn ? 3.8 : 22.0,
+      rpi: Math.max(tA + 18.0, 26.0),
+      btsL: tA + 2.0,
+      btsR: tA + 2.0,
+      motors: [tA + 1.5, tA + 1.5, tA + 1.5, tA + 1.5, tA + 1.5, tA + 1.5],
+      motorCase: [tA + 1.0, tA + 1.0, tA + 1.0, tA + 1.0, tA + 1.0, tA + 1.0],
+      tires: [tA + 0.5, tA + 0.5, tA + 0.5, tA + 0.5, tA + 0.5, tA + 0.5],
+      boxCold: cfg.icePacksIn ? 3.8 : Math.max(2.0, tA - 1.0),
       pcmKJ: cfg.icePacksIn ? 420.0 : 0.0,
-      battery: 24.0
+      battery: tA + 1.5
     };
     sim.fanRpm = 0;
     sim.aiSpikeTimer = 0;
@@ -618,11 +780,14 @@ window.MedBot = window.MedBot || {};
   function resetSim() {
     const mp = computeMassProps();
     const bp = getBaseAndPostPos();
-    const startX = (cfg.obsType === 'clinic' || cfg.obsType === 'dyno') ? bp.base.x : -0.34;
+    const wth = getWeather();
+    const initBlocks = getObstacleBlocks();
+    const startX = (cfg.obsType === 'clinic' || cfg.obsType === 'dyno' || cfg.obsType === 'field') ? bp.base.x : -0.34;
     const startY = 0.0;
+    const startGroundZ = terrainHeightAt(startX, startY, initBlocks);
     const prevWear = sim.wear ? Object.assign({}, sim.wear) : null;
     sim = {
-      x: startX, y: startY, z: CONST.Z_CHASSIS_NOM,
+      x: startX, y: startY, z: startGroundZ + CONST.Z_CHASSIS_NOM,
       vx: 0, vy: 0, vFwd: 0, vLat: 0, ax: 0, ay: 0, vz: 0,
       yaw: 0, vyaw: 0,
       pitch: 0, vpitch: 0,
@@ -759,6 +924,14 @@ window.MedBot = window.MedBot || {};
           peakImpactG: 1.0
         }
       },
+      env: {
+        waterDepthMm: 0,
+        inGrass: false,
+        onMud: false,
+        streamDist: 2.0,
+        bellyInWater: false,
+        waterWarnLogged: false
+      },
       dyno: {
         locked: false,
         cooldown: 0,
@@ -777,12 +950,15 @@ window.MedBot = window.MedBot || {};
       wheels: Array.from({ length: 6 }, (_, i) => {
         const side = i < 3 ? 0 : 1;
         const wi = i % 3;
+        const wx0 = startX + CONST.WX[wi];
+        const wy0 = startY + CONST.WY_SIDE[side];
+        const wz0 = terrainHeightAt(wx0, wy0, initBlocks) + CONST.R_WHEEL;
         return {
           side, wi,
           localX: CONST.WX[wi],
-          x: startX + CONST.WX[wi],
-          y: startY + CONST.WY_SIDE[side],
-          z: CONST.R_WHEEL,
+          x: wx0,
+          y: wy0,
+          z: wz0,
           vz: 0, impactN: 0,
           omega: 0, omegaMotor: 0, lashAng: 0, iArm: 0, fyState: 0,
           encAccum: 0, encTicks: 0, onWet: false, tileJolt: 0,
@@ -980,9 +1156,12 @@ window.MedBot = window.MedBot || {};
     const wearCrr = CONST.C_RR + 0.032 * (1.0 - W.bearing);    // Worn 626ZZ bearings increase rolling resistance!
     const wearBatRmul = 1.0 + 3.0 * (1.0 - W.battery);         // Degraded LiFePO4 SoH raises R_int up to +90%!
 
-    // 1. 4S LiFePO4 12.8V Electrochemistry + Temperature & Aging R_int + RC Polarization Sag
+    // 1. 4S LiFePO4 12.8V Electrochemistry + Cold Weather & Aging R_int + RC Polarization Sag
+    const wth = getWeather();
+    const tAmb = wth.tAmb;
     const vOcv = lifepo4Ocv(sim.soc);
-    const rBat = CONST.BAT_R_INT * wearBatRmul * (1.0 + 0.015 * Math.max(0, 25.0 - sim.temp.battery));
+    const coldLiFeMul = 1.0 + 0.015 * Math.max(0, 25.0 - sim.temp.battery) + 0.045 * Math.max(0, 5.0 - sim.temp.battery);
+    const rBat = CONST.BAT_R_INT * wearBatRmul * coldLiFeMul;
     sim.vPol += ((sim.current * CONST.BAT_R_POL * wearBatRmul - sim.vPol) / CONST.BAT_TAU_POL) * dt;
     const vEff = Math.max(9.6, vOcv - sim.current * rBat - sim.vPol);
     sim.vOcv = vOcv;
@@ -1175,6 +1354,7 @@ window.MedBot = window.MedBot || {};
     let F_fwd = 0, F_lat = 0, M_yaw = 0, F_resist = 0, scrubPowerW = 0;
     let kLatImplicit = 0, kYawImplicit = 0;
     let anyWall = false, anyHardWall = false, wallStall = false, anySlip = false, anyWet = false;
+    let maxWaterDepth = 0, anyGrass = false, anyMud = false;
     let iL = 0, iR = 0, sumTileJolt = 0;
     let pushXSum = 0, pushYSum = 0, wallArcPullFwd = 0;
     const LAT_ANISO = 0.74;
@@ -1191,6 +1371,9 @@ window.MedBot = window.MedBot || {};
       const surf = surfaceMuAt(w.x, w.y);
       w.onWet = surf.wet;
       if (surf.wet) anyWet = true;
+      if (surf.waterDepth > maxWaterDepth) maxWaterDepth = surf.waterDepth;
+      if (surf.inGrass) anyGrass = true;
+      if (surf.zone === 'mud') anyMud = true;
       const tT = sim.temp.tires[i];
       const tireGripMul = (tT > 62 ? Math.max(0.84, 1.0 - (tT - 62) * 0.006) : (1.0 + Math.min(0.03, Math.max(0, tT - 25) * 0.001))) * wearTireGrip;
       const muWheel = surf.mu * tireGripMul;
@@ -1262,7 +1445,11 @@ window.MedBot = window.MedBot || {};
         const sD = Math.min(1.0, Math.abs(vSlipD) / Math.max(Math.abs(vWheel), Math.abs(vDrum), 0.14));
         const muDrum = tireMuFromSlip(sD, muWheel * 1.12);
         const fDrum = Math.sign(vSlipD) * muDrum * w.normalN;
-        const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
+        const fRoll = wearCrr * (surf.crrMul || 1.0) * w.normalN * Math.tanh(w.omega * 5.0);
+        if (surf.waterDepth > 0.002) {
+          // Real hydrodynamic water drag + bow-wave resistance when wading through the mountain stream!
+          F_resist += (surf.waterDepth * 220.0 * sim.vFwd * Math.abs(sim.vFwd)) + (surf.waterDepth * 58.0 * Math.tanh(sim.vFwd * 5.0));
+        }
 
         const kOmD = (muDrum * w.normalN * CONST.R_WHEEL * CONST.R_WHEEL) / Math.max(0.05, Math.abs(vSlipD) + 0.05);
         const tauNetW = tauEm - (fDrum + fRoll) * CONST.R_WHEEL - tauDrag;
@@ -1439,7 +1626,11 @@ window.MedBot = window.MedBot || {};
         const relaxRate = Math.max(0.32, Math.hypot(vPatchX, vPatchY)) / CONST.L_RELAX;
         w.fyState += (fyRaw - w.fyState) * Math.min(1.0, relaxRate * dt);
         const fy = w.fyState;
-        const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
+        const fRoll = wearCrr * (surf.crrMul || 1.0) * w.normalN * Math.tanh(w.omega * 5.0);
+        if (surf.waterDepth > 0.002) {
+          // Real hydrodynamic water drag + bow-wave resistance when wading through the mountain stream!
+          F_resist += (surf.waterDepth * 220.0 * sim.vFwd * Math.abs(sim.vFwd)) + (surf.waterDepth * 58.0 * Math.tanh(sim.vFwd * 5.0));
+        }
 
         const kOm = (fCircle * CONST.R_WHEEL * CONST.R_WHEEL) / uEff;
         const tauExplicit = tauEm - (fx + fRoll) * CONST.R_WHEEL - tauDrag;
@@ -1475,17 +1666,19 @@ window.MedBot = window.MedBot || {};
       w.currentA = Math.abs(iArm);
       if (w.side === 0) iL += w.currentA; else iR += w.currentA;
 
-      // 8. Two-Node Motor Thermal ODE + Real Combined Slip Heating + REAL COMPONENT WEAR PHYSICS!
+      // 8. Two-Node Motor Thermal ODE + Cold Stream Immersion Cooling + Real Combined Slip Heating + Wear!
       const pCu = iArm * iArm * (rCu + wearBrushAddR) + (1.0 - wearGearEta) * Math.abs(ktEff * iArm * w.omega);
       const qWh = (sim.temp.motors[i] - sim.temp.motorCase[i]) / 1.4;
-      const rHa = 5.2 / (1.0 + 0.55 * Math.abs(dyno.locked ? w.omega * CONST.R_WHEEL * 0.35 : sim.vFwd));
-      const qHa = (sim.temp.motorCase[i] - CONST.T_AMB) / rHa;
-      sim.temp.motors[i] = clamp(sim.temp.motors[i] + ((pCu - qWh) / 8.5) * dt, CONST.T_AMB, 120);
-      sim.temp.motorCase[i] = clamp(sim.temp.motorCase[i] + ((qWh - qHa) / 38.0) * dt, CONST.T_AMB, 105);
+      const inWater = surf.waterDepth > 0.008;
+      const tSinkW = inWater ? 9.0 : tAmb;
+      const rHa = (inWater ? 1.6 : 5.2) / (1.0 + 0.55 * Math.abs(dyno.locked ? w.omega * CONST.R_WHEEL * 0.35 : sim.vFwd));
+      const qHa = (sim.temp.motorCase[i] - tSinkW) / rHa;
+      sim.temp.motors[i] = clamp(sim.temp.motors[i] + ((pCu - qWh) / 8.5) * dt, tAmb, 120);
+      sim.temp.motorCase[i] = clamp(sim.temp.motorCase[i] + ((qWh - qHa) / 38.0) * dt, Math.min(tAmb, 9.0), 105);
 
       const slipV = dyno.locked ? Math.abs(w.omega * CONST.R_WHEEL - dyno.drumOmega[i] * DYNO_GEO.drumR) : Math.abs(w.omega * CONST.R_WHEEL - vPatchX);
       const pTire = (Math.abs(w.fy * vPatchY) * 0.55) + (w.slipping ? Math.abs((w.fx || w.fzClimb) * slipV) * 0.48 : 0);
-      sim.temp.tires[i] = clamp(sim.temp.tires[i] + ((pTire - (sim.temp.tires[i] - CONST.T_AMB) / 4.0) / 14.0) * dt, CONST.T_AMB, 85);
+      sim.temp.tires[i] = clamp(sim.temp.tires[i] + ((pTire - (sim.temp.tires[i] - tSinkW) / (inWater ? 1.4 : 4.0)) / 14.0) * dt, Math.min(tAmb, 9.0), 85);
 
       const wm = cfg.wearMult * dt;
       const omAbs = Math.abs(w.omega);
@@ -1606,17 +1799,45 @@ window.MedBot = window.MedBot || {};
     if (sim.y < ARENA_BOUNDS.yMin + margin) { sim.y = ARENA_BOUNDS.yMin + margin; if (sim.vy < 0) sim.vFwd = 0; }
     if (sim.y > ARENA_BOUNDS.yMax - margin) { sim.y = ARENA_BOUNDS.yMax - margin; if (sim.vy > 0) sim.vFwd = 0; }
 
-    for (let p = 0; p < CLINIC_PROPS.length; p++) {
-      const pr = CLINIC_PROPS[p];
-      if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
-      const cx = clamp(sim.x, pr.x0, pr.x1), cyP = clamp(sim.y, pr.y0, pr.y1);
-      const dx = sim.x - cx, dy = sim.y - cyP, d = Math.hypot(dx, dy);
-      const rRobot = 0.34;
-      if (d < rRobot) {
-        const nx = d > 1e-5 ? dx / d : 1, ny = d > 1e-5 ? dy / d : 0;
-        sim.x = cx + nx * rRobot;
-        sim.y = cyP + ny * rRobot;
-        sim.vFwd *= 0.2;
+    if (sim.env) {
+      sim.env.waterDepthMm = Math.round(maxWaterDepth * 1000);
+      sim.env.inGrass = anyGrass;
+      sim.env.onMud = anyMud;
+      sim.env.streamDist = cfg.obsType === 'field' ? Math.abs(sim.x - streamCenterX(sim.y)) : 9.9;
+      sim.env.bellyInWater = cfg.obsType === 'field' && (sim.z - 0.064) < getStreamWaterZ();
+      if (sim.env.bellyInWater && !sim.env.waterWarnLogged) {
+        sim.env.waterWarnLogged = true;
+        emitLog('[IP54:WATER] Глубокий брод! Вода достигла днища корпуса — рост влажности DHT22!');
+      } else if (!sim.env.bellyInWater) {
+        sim.env.waterWarnLogged = false;
+      }
+    }
+
+    if (cfg.obsType === 'field') {
+      for (let t = 0; t < FIELD_TREES.length; t++) {
+        const tr = FIELD_TREES[t];
+        const dx = sim.x - tr.x, dy = sim.y - tr.y, d = Math.hypot(dx, dy);
+        const rMin = 0.44;
+        if (d < rMin) {
+          const nx = d > 1e-5 ? dx / d : 1, ny = d > 1e-5 ? dy / d : 0;
+          sim.x = tr.x + nx * rMin;
+          sim.y = tr.y + ny * rMin;
+          sim.vFwd *= 0.2;
+        }
+      }
+    } else {
+      for (let p = 0; p < CLINIC_PROPS.length; p++) {
+        const pr = CLINIC_PROPS[p];
+        if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+        const cx = clamp(sim.x, pr.x0, pr.x1), cyP = clamp(sim.y, pr.y0, pr.y1);
+        const dx = sim.x - cx, dy = sim.y - cyP, d = Math.hypot(dx, dy);
+        const rRobot = 0.34;
+        if (d < rRobot) {
+          const nx = d > 1e-5 ? dx / d : 1, ny = d > 1e-5 ? dy / d : 0;
+          sim.x = cx + nx * rRobot;
+          sim.y = cyP + ny * rRobot;
+          sim.vFwd *= 0.2;
+        }
       }
     }
 
@@ -1668,7 +1889,7 @@ window.MedBot = window.MedBot || {};
     else if (sim.temp.rpi < 60)  { sim.fanRpm = 3000; rThRpi = 3.2; }
     else if (sim.temp.rpi < 67.5){ sim.fanRpm = 5000; rThRpi = 2.3; }
     else                         { sim.fanRpm = 8000; rThRpi = 1.75; }
-    sim.temp.rpi += ((sim.rpiPowerW - (sim.temp.rpi - CONST.T_AMB) / rThRpi) / 4.2) * dt;
+    sim.temp.rpi += ((sim.rpiPowerW - (sim.temp.rpi - tAmb) / rThRpi) / 4.2) * dt;
 
     // Auto-blow 30A automotive blade fuse if sustained overload > 28.5 A!
     if (!faults.fuseBlown && sim.current > 28.5) {
@@ -1682,22 +1903,26 @@ window.MedBot = window.MedBot || {};
     }
 
     const btsRth = (hw.mainPower && hw.rearFanOn) ? 5.2 : 8.8;
-    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - CONST.T_AMB) / btsRth) / 8.5) * dt;
-    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - CONST.T_AMB) / btsRth) / 8.5) * dt;
+    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRth) / 8.5) * dt;
+    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRth) / 8.5) * dt;
 
     const openMult = 1.0 + sim.lidOpen * 5.2;
-    const qLeak = Math.max(0, (CONST.T_AMB - sim.temp.boxCold) * 0.38 * openMult);
-    if (cfg.icePacksIn && sim.temp.pcmKJ > 0.1) {
-      sim.temp.pcmKJ = Math.max(0, sim.temp.pcmKJ - (qLeak * dt) / 1000.0);
-      const eqTemp = 3.6 + (1.0 - sim.temp.pcmKJ / 420.0) * 1.2 + sim.lidOpen * 3.8;
+    const qLeakSigned = (tAmb - sim.temp.boxCold) * 0.38 * openMult;
+    if (cfg.icePacksIn && sim.temp.pcmKJ > 0.1 && tAmb >= 1.5) {
+      sim.temp.pcmKJ = Math.max(0, sim.temp.pcmKJ - (Math.max(0, qLeakSigned) * dt) / 1000.0);
+      const eqTemp = 3.6 + (1.0 - sim.temp.pcmKJ / 420.0) * 1.2 + sim.lidOpen * Math.max(0, (tAmb - 4.0) * 0.20);
       sim.temp.boxCold += (eqTemp - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.1 ? 0.45 : 1.2));
+    } else if (cfg.icePacksIn && tAmb < 1.5) {
+      // Sub-zero winter weather (-4°C snow): closed EPS box buffers vaccines at +2.6°C, open lid freezes vaccines < +2.0°C!
+      const eqFreeze = sim.lidOpen > 0.15 ? (tAmb + 1.2) : 2.65;
+      sim.temp.boxCold += (eqFreeze - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.15 ? 0.28 : 0.12));
     } else {
-      sim.temp.boxCold += (CONST.T_AMB - sim.temp.boxCold) * (0.015 * openMult) * dt;
+      sim.temp.boxCold += (tAmb - sim.temp.boxCold) * (0.018 * openMult) * dt;
     }
 
     if (!hw.mainPower) {
       sim.cpuPct = 0; sim.rpiPowerW = 0; sim.fanRpm = 0;
-      sim.temp.rpi += ((CONST.T_AMB - sim.temp.rpi) / 14.0) * dt;
+      sim.temp.rpi += ((tAmb - sim.temp.rpi) / 14.0) * dt;
       sim.current = hw.chargerPlugged ? -4.0 : 0.0;
       sim.voltage = hw.chargerPlugged ? Math.min(14.55, vOcv + 0.58) : vOcv;
       sim.powerW = Math.abs(sim.voltage * sim.current);
@@ -1713,7 +1938,7 @@ window.MedBot = window.MedBot || {};
         sim.current = Math.max(0.2, sim.current) - 4.0;
       }
       sim.powerW = sim.voltage * Math.abs(sim.current);
-      sim.temp.battery += (((sim.current * sim.current * rBat) - (sim.temp.battery - CONST.T_AMB) / 1.8) / 28.0) * dt;
+      sim.temp.battery += (((sim.current * sim.current * rBat) - (sim.temp.battery - tAmb) / 1.8) / 28.0) * dt;
       if (!hw.chargerPlugged) {
         const iPeukert = sim.current > 2.0 ? sim.current * Math.pow(sim.current / 2.0, 0.04) : sim.current;
         sim.soc = Math.max(0, sim.soc - (iPeukert * dt / 3600) / CONST.BAT_AH * 100);
@@ -1765,21 +1990,23 @@ window.MedBot = window.MedBot || {};
         reed.alarmLogged = false;
       }
 
-      // DHT22 Bay Climate Sensor (coupled to BTS7960, DC-DC, battery heat & rear 40mm through-flow!)
+      // DHT22 Bay Climate Sensor (coupled to weather T/RH, BTS7960/battery heat & stream IP54 moisture!)
       const dht = sim.sensors.dht22;
       if (dht) {
-        const bayTargetT = CONST.T_AMB + 1.4
-          + (Math.max(sim.temp.btsL, sim.temp.btsR) - CONST.T_AMB) * 0.28
-          + (sim.temp.battery - CONST.T_AMB) * 0.24
+        const bayTargetT = tAmb + 1.4
+          + (Math.max(sim.temp.btsL, sim.temp.btsR) - tAmb) * 0.28
+          + (sim.temp.battery - tAmb) * 0.24
           + (sim.powerW / 180) * 2.2;
         dht.tempC += (bayTargetT - dht.tempC) * Math.min(1, dt * 0.65);
-        // Magnus formula relative humidity shift as bay air warms from clinic ambient (23°C, 46% RH)
-        const eAmb = 0.46 * Math.exp((17.625 * CONST.T_AMB) / (243.04 + CONST.T_AMB));
+        // Magnus formula relative humidity shift from live weather ambient (wth.tAmb, wth.rhAmb)
+        const rhExt = (sim.env && sim.env.bellyInWater) ? 0.96 : (wth.rhAmb / 100.0);
+        const eAmb = rhExt * Math.exp((17.625 * tAmb) / (243.04 + tAmb));
         const eBaySat = Math.exp((17.625 * dht.tempC) / (243.04 + dht.tempC));
-        dht.rhPct = clamp((eAmb / eBaySat) * 100.0, 18.0, 82.0);
+        const targetRh = clamp((eAmb / eBaySat) * 100.0 + (sim.env && sim.env.bellyInWater ? 24 : 0), 18.0, 96.0);
+        dht.rhPct += (targetRh - dht.rhPct) * Math.min(1, dt * 1.4);
         const gamma = Math.log(dht.rhPct / 100.0) + (17.625 * dht.tempC) / (243.04 + dht.tempC);
         dht.dewPointC = (243.04 * gamma) / (17.625 - gamma);
-        dht.overheatWarn = dht.tempC > 48.0;
+        dht.overheatWarn = dht.tempC > 48.0 || dht.rhPct > 85.0;
       }
 
       // 2× NTC 10K (B=3950K) Thermistors bolted to BTS7960 aluminum heatsinks!
@@ -1899,7 +2126,9 @@ window.MedBot = window.MedBot || {};
     else if (maxM > 92) emitStatus(`ПЕРЕГРЕВ ОБМОТОК (${maxM.toFixed(0)}°C)!`, '#ef4444');
     else if (dyno.locked) emitStatus(dyno.sweepActive ? `ДИНО-ПРОГОН (${Math.round(cfg.dynoLoadPct)}% НАГР.)` : `ДИНОСТЕНД: ${dyno.torqueNm.toFixed(1)} Н·м • ${dyno.mechPowerW.toFixed(0)} Вт`, '#38bdf8');
     else if (sim.bellyHit) emitStatus(`ВЫВЕШИВАНИЕ ДНИЩЕМ (КЛИРЕНС ${sim.liveClearanceMm} мм)`, '#ef4444');
-    else if (anyWet && (anySlip || Math.abs(sim.vLat) > 0.05)) emitStatus('СКОЛЬЖЕНИЕ ПО МОКРОМУ ПОЛУ (μ=0.22)!', '#38bdf8');
+    else if (sim.env && sim.env.waterDepthMm > 6) emitStatus(`БРОД ЧЕРЕЗ РУЧЕЙ (${sim.env.waterDepthMm} мм · ВОДА +9°C)`, '#38bdf8');
+    else if (sim.env && sim.env.inGrass && Math.abs(sim.vFwd) > 0.06) emitStatus('ВЫСОКАЯ ТРАВА (СОПР. +48% · ШУМ СОНАРА)', '#22c55e');
+    else if (anyWet && (anySlip || Math.abs(sim.vLat) > 0.05)) emitStatus(cfg.weather === 'snow' ? 'ГОЛОЛЁД / СНЕГ (ПРОБУКСОВКА)!' : (sim.env && sim.env.onMud ? 'МОКРАЯ ГРЯЗЬ У РУЧЬЯ (μ=0.34)!' : 'СКОЛЬЖЕНИЕ ПО МОКРОМУ ПОЛУ!'), '#38bdf8');
     else if (sim.stalled) emitStatus('БУКСОВКА / СРЫВ ЗАЦЕПА', '#f59e0b');
     else if (input.brake) emitStatus('ЭКСТРЕННЫЙ ТОРМОЗ (BTS7960)', '#f43f5e');
     else if (navTarget) emitStatus(`NAV2 → ${navTarget.label.toUpperCase()}`, '#a855f7');
@@ -2219,11 +2448,13 @@ window.MedBot = window.MedBot || {};
 
   MB.Physics = {
     CONST, DYNO_GEO, WET_PATCH, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
+    WEATHER_PRESETS, GRASS_ZONES, FIELD_ROCKS, FIELD_TREES,
     cfg, input, faults, hw, people,
     get sim() { return sim; },
     get lidarHits() { return lidarHits; },
     get navTarget() { return navTarget; },
     setCallbacks, computeMassProps, getObstacleBlocks, getBaseAndPostPos,
+    fieldHeightAt, streamCenterX, getStreamWaterZ, getWeather,
     terrainHeightAt, solveWheelContacts3D, updateLidarScan, updateSonarScan,
     resetSim, resetThermals, resetWear, serviceRobot, startDynoSweep, unlatchDyno,
     clearAllFaults, injectLowBattery,

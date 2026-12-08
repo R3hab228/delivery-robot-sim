@@ -163,12 +163,24 @@
           <button id="btnReset" class="btn sm" title="Сброс робота на БАЗУ (R)"><svg class="ico"><use href="#i-reset"/></svg><span>Сброс</span></button>
         </div>
         <div class="grid-2">
+          <button data-obs="field" class="btn obs-btn" style="grid-column:span 2;">Полигон (Горы · Ручей · Трава)</button>
           <button data-obs="clinic" class="btn obs-btn active">Клиника 360°</button>
           <button data-obs="dyno" class="btn obs-btn">Диностенд 6×6</button>
           <button data-obs="step" class="btn obs-btn">Ступенька</button>
           <button data-obs="stairs" class="btn obs-btn">Лестница ×2</button>
           <button data-obs="asym" class="btn obs-btn">Бордюр (1 борт)</button>
           <button data-obs="bump" class="btn obs-btn">Порог / Валун</button>
+        </div>
+        <div class="sec-head" style="margin-top:8px;">
+          <span class="sec-title"><svg class="ico"><use href="#i-therm"/></svg> Погода и среда</span>
+          <span id="weatherMeta" class="mono micro-tag">+23°C · 46%</span>
+        </div>
+        <div class="grid-5">
+          <button data-weather="sun" class="btn sm weather-btn active">Ясно</button>
+          <button data-weather="rain" class="btn sm weather-btn">Дождь</button>
+          <button data-weather="fog" class="btn sm weather-btn">Туман</button>
+          <button data-weather="snow" class="btn sm weather-btn">Снег</button>
+          <button data-weather="night" class="btn sm weather-btn">Ночь</button>
         </div>
         <label class="toggle-row">
           <span class="toggle-label"><svg class="ico"><use href="#i-users"/></svg> Люди в клинике (HRI / Face ID)</span>
@@ -339,7 +351,7 @@
 
       <div class="sec">
         <div class="sec-head">
-          <span class="sec-title"><svg class="ico"><use href="#i-therm"/></svg> Реальный нагрев (T_среды 23°C)</span>
+          <span class="sec-title"><svg class="ico"><use href="#i-therm"/></svg> <span id="thermTitle">Реальный нагрев (T_среды 23°C)</span></span>
           <button id="btnCoolAll" class="btn sm">Остудить</button>
         </div>
         <div id="thermalGrid" class="mono" style="display:flex;flex-direction:column;gap:6px;"></div>

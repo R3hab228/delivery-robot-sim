@@ -80,13 +80,24 @@ window.MedBot = window.MedBot || {};
           cost[idx] = 255;
           continue;
         }
-        // Props (cabinet, desk, beacon)
+        // Obstacles: Alpine Pine Trees on 'field' vs Clinic Props indoors
         let blocked = false;
-        for (let i = 0; i < props.length; i++) {
-          const pr = props[i];
-          if (P.cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
-          if (wx >= pr.x0 - pad && wx <= pr.x1 + pad && wy >= pr.y0 - pad && wy <= pr.y1 + pad) {
-            blocked = true; break;
+        if (P.cfg.obsType === 'field') {
+          const trees = P.FIELD_TREES || [];
+          for (let i = 0; i < trees.length; i++) {
+            const tr = trees[i];
+            if (Math.hypot(wx - tr.x, wy - tr.y) < 0.50) { blocked = true; break; }
+          }
+          if (!blocked && P.fieldHeightAt && P.getStreamWaterZ && P.fieldHeightAt(wx, wy) < P.getStreamWaterZ()) {
+            cost[idx] = 16; // Stream crossing passable for 6x6, slight cost preference for shallow ford
+          }
+        } else {
+          for (let i = 0; i < props.length; i++) {
+            const pr = props[i];
+            if (P.cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+            if (wx >= pr.x0 - pad && wx <= pr.x1 + pad && wy >= pr.y0 - pad && wy <= pr.y1 + pad) {
+              blocked = true; break;
+            }
           }
         }
         if (blocked) { cost[idx] = 255; continue; }

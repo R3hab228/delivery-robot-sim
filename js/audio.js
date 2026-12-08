@@ -15,6 +15,9 @@ window.MedBot = window.MedBot || {};
   let rpiFanFilter = null, rpiFanTone = null, rpiFanGain = null;// RPi 5 Active Cooler 30mm blower (0..8000 RPM)
   let bayFanFilter = null, bayFanTone = null, bayFanGain = null;// Rear 40x40x10mm 12V exhaust fan (6500 RPM, 7 blades)
   let lidarOsc = null, lidarLfo = null, lidarGain = null;       // Slamtec RPLIDAR C1 10 Hz (600 RPM) turret hum
+  let streamFilter = null, streamGain = null;                   // Mountain stream babble + tire water wading splash
+  let grassFilter = null, grassGain = null;                     // Tall alpine grass rustle under 6x6 wheels
+  let weatherFilter = null, weatherGain = null;                 // Rainfall patter / alpine mountain wind ambience
 
   function initAudio() {
     if (ctx) return;
@@ -138,6 +141,48 @@ window.MedBot = window.MedBot || {};
     lidarGain.connect(ctx.destination);
     lidarOsc.start();
     lidarLfo.start();
+
+    // 7. Mountain Stream Babble + Wheel Wading Splash
+    const streamNoise = ctx.createBufferSource();
+    streamNoise.buffer = buf; streamNoise.loop = true;
+    streamFilter = ctx.createBiquadFilter();
+    streamFilter.type = 'bandpass';
+    streamFilter.frequency.value = 920;
+    streamFilter.Q.value = 1.1;
+    streamGain = ctx.createGain();
+    streamGain.gain.value = 0.0;
+    streamNoise.connect(streamFilter);
+    streamFilter.connect(streamGain);
+    streamGain.connect(ctx.destination);
+    streamNoise.start();
+
+    // 8. Tall-Grass Rustling Under Wheels
+    const grassNoise = ctx.createBufferSource();
+    grassNoise.buffer = buf; grassNoise.loop = true;
+    grassFilter = ctx.createBiquadFilter();
+    grassFilter.type = 'bandpass';
+    grassFilter.frequency.value = 2850;
+    grassFilter.Q.value = 1.8;
+    grassGain = ctx.createGain();
+    grassGain.gain.value = 0.0;
+    grassNoise.connect(grassFilter);
+    grassFilter.connect(grassGain);
+    grassGain.connect(ctx.destination);
+    grassNoise.start();
+
+    // 9. Weather Ambience (Steady Rainfall Patter / Alpine Wind)
+    const wthNoise = ctx.createBufferSource();
+    wthNoise.buffer = buf; wthNoise.loop = true;
+    weatherFilter = ctx.createBiquadFilter();
+    weatherFilter.type = 'bandpass';
+    weatherFilter.frequency.value = 1600;
+    weatherFilter.Q.value = 0.7;
+    weatherGain = ctx.createGain();
+    weatherGain.gain.value = 0.0;
+    wthNoise.connect(weatherFilter);
+    weatherFilter.connect(weatherGain);
+    weatherGain.connect(ctx.destination);
+    wthNoise.start();
   }
 
   function ensureCtx() {
@@ -152,7 +197,7 @@ window.MedBot = window.MedBot || {};
       ensureCtx();
     } else if (ctx && motorGain) {
       const now = ctx.currentTime;
-      [motorGain, pwmGain, dcdcGain, rpiFanGain, bayFanGain, lidarGain].forEach(g => {
+      [motorGain, pwmGain, dcdcGain, rpiFanGain, bayFanGain, lidarGain, streamGain, grassGain, weatherGain].forEach(g => {
         if (g) g.gain.setTargetAtTime(0, now, 0.04);
       });
     }
@@ -252,6 +297,29 @@ window.MedBot = window.MedBot || {};
     const lidarOn = pwrOn && !faults.lidarFault;
     const lidarVol = lidarOn ? Math.min(0.022, 0.0038 * focusMul(['lidar'])) : 0;
     lidarGain.gain.setTargetAtTime(lidarVol, now, 0.08);
+
+    // 6b. Nature & Weather Ambience (Mountain Stream + Wading Splash, Tall Grass Rustle, Rain/Wind!)
+    const env = sim.env || { waterDepthMm: 0, inGrass: false, streamDist: 9.9 };
+    const spd = Math.hypot(sim.vFwd || 0, sim.vLat || 0);
+    const cfg = P ? P.cfg : { obsType: 'clinic', weather: 'sun' };
+    if (streamGain && streamFilter) {
+      const prox = cfg.obsType === 'field' ? Math.max(0, 1.0 - env.streamDist / 2.2) : 0;
+      const splash = (env.waterDepthMm > 4 && spd > 0.04) ? Math.min(0.042, spd * 0.055) : 0;
+      streamFilter.frequency.setTargetAtTime(splash > 0.005 ? 1450 : (720 + Math.sin(now * 2.3) * 140), now, 0.08);
+      streamGain.gain.setTargetAtTime(prox * 0.012 + splash, now, 0.08);
+    }
+    if (grassGain) {
+      const gVol = (env.inGrass && spd > 0.04) ? Math.min(0.028, spd * 0.042) : 0;
+      grassGain.gain.setTargetAtTime(gVol, now, 0.06);
+    }
+    if (weatherGain && weatherFilter) {
+      let wVol = 0, wFreq = 420;
+      if (cfg.weather === 'rain') { wVol = 0.018; wFreq = 1850; }
+      else if (cfg.weather === 'snow') { wVol = 0.011; wFreq = 360 + Math.sin(now * 0.6) * 80; }
+      else if (cfg.weather === 'fog' || cfg.obsType === 'field') { wVol = 0.006; wFreq = 320 + Math.sin(now * 0.4) * 60; }
+      weatherFilter.frequency.setTargetAtTime(wFreq, now, 0.15);
+      weatherGain.gain.setTargetAtTime(wVol, now, 0.15);
+    }
 
     // 7. Automatic Reverse Warning Buzzer (5V piezo beep while backing up!)
     if (pwrOn && sim.vFwd < -0.07 && now - lastRevBeepT > 0.65) {

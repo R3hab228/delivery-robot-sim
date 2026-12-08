@@ -47,8 +47,8 @@ window.MedBot = window.MedBot || {};
     const pbrFs = `
       precision highp float;
       varying vec3 vNorm, vWorldPos; varying vec2 vUv; varying vec4 vShadowPos;
-      uniform vec3 uCamPos, uLightDir; uniform vec4 uColor;
-      uniform float uMetal, uRough, uEmissive, uUseTex, uThermal, uHighlight;
+      uniform vec3 uCamPos, uLightDir, uFogColor, uHeadPos, uHeadDir; uniform vec4 uColor;
+      uniform float uMetal, uRough, uEmissive, uUseTex, uThermal, uHighlight, uFogDensity, uAmbMul, uHeadOn;
       uniform sampler2D uTex, uShadowMap;
       const float PI = 3.14159265;
       float unpackD(vec4 r){ return dot(r, vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0)); }
@@ -104,13 +104,29 @@ window.MedBot = window.MedBot || {};
         // Subtle floor contact AO so tires and lower metal hull feel grounded!
         float ao = mix(0.76, 1.0, smoothstep(0.0, 0.12, vWorldPos.z));
         vec3 hemi = mix(vec3(0.20, 0.22, 0.27), vec3(0.56, 0.60, 0.66), N.z * 0.5 + 0.5) * ao;
-        vec3 col = direct + fillLight + kD * base * hemi * 0.90 + envRefl * F * (1.0 - rough * 0.66) * (0.52 + 0.48 * sh) + base * uEmissive;
+        // Real 6000K LED Headlamp Spotlight Cone from Mast C270 (active at Night & in Heavy Fog!)
+        vec3 headLit = vec3(0.0);
+        if (uHeadOn > 0.05) {
+          vec3 toF = vWorldPos - uHeadPos;
+          float dH = length(toF);
+          vec3 dirH = toF / max(dH, 0.001);
+          float cone = smoothstep(0.66, 0.93, dot(dirH, normalize(uHeadDir)));
+          float atten = cone / (1.0 + 0.32 * dH + 0.20 * dH * dH);
+          float NoHLight = max(dot(N, -dirH), 0.14);
+          headLit = (kD * base / PI + vec3(0.14) * spec) * vec3(5.2, 5.0, 4.4) * NoHLight * atten * uHeadOn;
+        }
+        vec3 col = (direct + fillLight + kD * base * hemi * 0.90 + envRefl * F * (1.0 - rough * 0.66) * (0.52 + 0.48 * sh)) * uAmbMul + headLit + base * uEmissive;
         if (uHighlight > 0.5) {
           float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
           col = mix(col, vec3(0.08, 0.86, 1.0), 0.25 + rim * 0.65);
         }
         col = col / (col + vec3(0.90));
         col = pow(col, vec3(1.0 / 2.15));
+        if (uFogDensity > 0.001) {
+          float distCam = length(uCamPos - vWorldPos);
+          float fogF = 1.0 - exp(-pow(distCam * uFogDensity, 1.55));
+          col = mix(col, uFogColor, clamp(fogF, 0.0, 0.94));
+        }
         gl_FragColor = vec4(col, 1.0);
       }`;
 
@@ -154,6 +170,12 @@ window.MedBot = window.MedBot || {};
       uUseTex: gl.getUniformLocation(progPBR, 'uUseTex'),
       uThermal: gl.getUniformLocation(progPBR, 'uThermal'),
       uHighlight: gl.getUniformLocation(progPBR, 'uHighlight'),
+      uFogColor: gl.getUniformLocation(progPBR, 'uFogColor'),
+      uFogDensity: gl.getUniformLocation(progPBR, 'uFogDensity'),
+      uAmbMul: gl.getUniformLocation(progPBR, 'uAmbMul'),
+      uHeadPos: gl.getUniformLocation(progPBR, 'uHeadPos'),
+      uHeadDir: gl.getUniformLocation(progPBR, 'uHeadDir'),
+      uHeadOn: gl.getUniformLocation(progPBR, 'uHeadOn'),
       uTex: gl.getUniformLocation(progPBR, 'uTex'),
       uShadowMap: gl.getUniformLocation(progPBR, 'uShadowMap')
     };
@@ -338,22 +360,124 @@ window.MedBot = window.MedBot || {};
       drawQueue = [];
       pickables = [];
 
-      // 1. Clinic Tiled Floor + Painted Base/Post1 Zones + Arena Walls + Clinic Props
-      queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : [0.96,0.96,0.97,1], 0.04, 0.62, null, 0, thermal ? null : tex.floor, false);
+      // 1. World Environment: Natural Mountain Proving Ground ('field') vs Indoor Clinic / Lab Maps!
+      const wth = P.getWeather ? P.getWeather() : { id: 'sun', tAmb: T_AMB, wind: 0.25, fogDens: 0 };
+      const isSnow = cfg.weather === 'snow';
+      const isRain = cfg.weather === 'rain';
       const bp = P.getBaseAndPostPos();
-      if (!thermal) {
-        queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
-        queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
-        // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
-        if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
-          const wp = P.WET_PATCH;
-          const wx = (wp.x0 + wp.x1) * 0.5, wy = (wp.y0 + wp.y1) * 0.5;
-          queuePart(meshes.flatBox, M.boxAt(I, wx, wy, 0.0018, wp.x1 - wp.x0, wp.y1 - wp.y0, 0.001), [1,1,1,1], 0.42, 0.08, null, 0.06, tex.wetFloor, false);
-          // Cute 3D Yellow Folding "Wet Floor" A-frame sign standing cleanly beside the wet zone!
-          const sx = wp.x0 - 0.14, sy = wp.y0 - 0.10;
-          queuePart(meshes.bevBox, M.boxAt(I, sx, sy + 0.035, 0.16, 0.14, 0.012, 0.34,  0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
-          queuePart(meshes.bevBox, M.boxAt(I, sx, sy - 0.035, 0.16, 0.14, 0.012, 0.34, -0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
-          queuePart(meshes.flatBox, M.boxAt(I, sx, sy + 0.044, 0.19, 0.065, 0.003, 0.065, 0.22, 0, 0), [0.10,0.12,0.15,1], 0.1, 0.5, T_AMB, 0, null, false);
+
+      if (cfg.obsType === 'field') {
+        // Continuous 3D Alpine Heightmap Terrain (1:1 exact geometry with physics heightmap!)
+        const terTex = thermal ? null : (isSnow ? tex.terrainSnow : tex.terrainGrass);
+        const terCol = thermal ? [0.09,0.12,0.28,1] : (isSnow ? [0.96,0.98,1.0,1] : (isRain ? [0.76,0.80,0.74,1] : [0.96,0.97,0.92,1]));
+        const terRough = isRain ? 0.42 : (isSnow ? 0.72 : 0.88);
+        queuePart(meshes.fieldTerrain, I, terCol, isRain ? 0.14 : 0.03, terRough, thermal ? wth.tAmb : null, 0, terTex, false);
+
+        // Winding Mountain Stream Water Surface (+9°C cold alpine creek, rises +14mm in Rain!)
+        const zWater = P.getStreamWaterZ();
+        const waterCol = thermal ? [0.05,0.48,0.86,1] : (isSnow ? [0.58,0.78,0.90,1] : [0.85,0.96,1.0,1]);
+        queuePart(meshes.streamWater, M.m4Trans(0, 0, zWater), waterCol, 0.28, 0.08, thermal ? 9.0 : null, isSnow ? 0.04 : 0.08, thermal ? null : tex.streamWater, false);
+
+        // Animated Whitewater Current Ripples & Foam Crests Drifting Downstream along streamCenterX(y)!
+        if (!thermal) {
+          for (let ri = 0; ri < 18; ri++) {
+            const ry = (((sim.simTime * 0.58 + ri * 0.39) % 6.4) + 6.4) % 6.4 - 3.2;
+            const rx = P.streamCenterX(ry) + Math.sin(ri * 2.7) * 0.24;
+            const rLen = 0.16 + (ri % 3) * 0.09;
+            queuePart(meshes.flatBox, M.boxAt(I, rx, ry, zWater + 0.004, 0.022, rLen, 0.002, 0, 0, Math.sin(ry * 0.9) * 0.22), [0.86,0.96,1.0,1], 0.1, 0.2, null, 0.22, null, false);
+          }
+          // Base Camp Helipad & Mountain Post 1 Field Pad
+          queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, bp.base.z + 0.006, 0.66, 0.66, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zoneBase, false);
+          queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.006, 0.62, 0.62, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zonePost1, false);
+          // Field Medical Post Shelter Tent & Green Beacon beside Mountain Post 1!
+          const tx = 2.85, ty = 0.92, tz = P.fieldHeightAt(tx, ty);
+          queuePart(meshes.bevBox, M.boxAt(I, tx, ty, tz + 0.36, 0.78, 0.64, 0.72), isSnow ? [0.88,0.92,0.96,1] : [0.92,0.94,0.90,1], 0.04, 0.78, null, 0, null, true);
+          queuePart(meshes.bevBox, M.boxAt(I, tx, ty, tz + 0.76, 0.86, 0.72, 0.12), [0.16,0.48,0.34,1], 0.06, 0.72, null, 0, null, true);
+          // Red Medical Cross on Front Face of Field Tent
+          queuePart(meshes.flatBox, M.boxAt(I, tx - 0.395, ty, tz + 0.44, 0.010, 0.18, 0.055), [0.92,0.16,0.16,1], 0.05, 0.45, null, 0.12, null, false);
+          queuePart(meshes.flatBox, M.boxAt(I, tx - 0.395, ty, tz + 0.44, 0.010, 0.055, 0.18), [0.92,0.16,0.16,1], 0.05, 0.45, null, 0.12, null, false);
+          // Green Field Beacon Pole
+          const bx = 2.48, by = 0.85, bz = P.fieldHeightAt(bx, by);
+          queuePart(meshes.cyl, M.boxAt(I, bx, by, bz + 0.45, 0.06, 0.06, 0.90), [0.22,0.34,0.30,1], 0.45, 0.40, null, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(I, bx, by, bz + 0.92, 0.10, 0.10, 0.07), [0.16,0.98,0.48,1], 0.1, 0.2, null, 0.92, null, false);
+        }
+
+        // Sculpted Alpine Granite Boulders (climbable 6×6 off-road rocks matching physics FIELD_ROCKS!)
+        const rocks = P.FIELD_ROCKS || [];
+        for (let ri = 0; ri < rocks.length; ri++) {
+          const r = rocks[ri];
+          const rBaseZ = P.fieldHeightAt(r.x, r.y);
+          const rCol = thermal ? [0.14,0.18,0.36,1] : (isSnow ? [0.84,0.88,0.94,1] : [0.84,0.86,0.88,1]);
+          queuePart(meshes.rock, M.boxAt(I, r.x, r.y, rBaseZ + r.h * 0.36, r.rx * 2.1, r.ry * 2.1, r.h * 1.45, 0, 0, ri * 1.15), rCol, 0.06, isRain ? 0.38 : 0.84, thermal ? wth.tAmb - 1 : null, 0, thermal ? null : tex.graniteRock, true);
+        }
+
+        // 12 Layered Alpine Conifer Pine Trees (trunk + 3 stacked dark-spruce or snow-frosted cones!)
+        const trees = P.FIELD_TREES || [];
+        for (let ti = 0; ti < trees.length; ti++) {
+          const tr = trees[ti];
+          const tz = P.fieldHeightAt(tr.x, tr.y);
+          const s = tr.s || tr.scale || 1.0;
+          const trunkCol = thermal ? [0.14,0.16,0.30,1] : [0.34,0.23,0.15,1];
+          const pineCol = thermal ? [0.10,0.16,0.32,1] : (isSnow ? [0.76,0.84,0.88,1] : [0.72,0.84,0.74,1]);
+          queuePart(meshes.cyl, M.boxAt(I, tr.x, tr.y, tz + 0.24 * s, 0.13 * s, 0.13 * s, 0.52 * s), trunkCol, 0.04, 0.88, thermal ? wth.tAmb : null, 0, null, true);
+          queuePart(meshes.cone, M.boxAt(I, tr.x, tr.y, tz + 0.68 * s, 0.82 * s, 0.82 * s, 0.72 * s), pineCol, 0.03, 0.85, thermal ? wth.tAmb : null, 0, thermal ? null : tex.pineNeedles, true);
+          queuePart(meshes.cone, M.boxAt(I, tr.x, tr.y, tz + 1.08 * s, 0.64 * s, 0.64 * s, 0.62 * s), pineCol, 0.03, 0.85, thermal ? wth.tAmb : null, 0, thermal ? null : tex.pineNeedles, true);
+          queuePart(meshes.cone, M.boxAt(I, tr.x, tr.y, tz + 1.44 * s, 0.42 * s, 0.42 * s, 0.48 * s), isSnow && !thermal ? [0.92,0.95,0.99,1] : pineCol, 0.03, 0.82, thermal ? wth.tAmb : null, 0, thermal ? null : tex.pineNeedles, true);
+        }
+
+        // Swaying & Bendable 3D Tall-Grass Zones (30-35 cm meadow stalks that physically bend flat under the 6×6 wheels!)
+        if (!thermal && P.GRASS_ZONES) {
+          const grassCol = isSnow ? [0.66,0.74,0.68,1] : (isRain ? [0.22,0.44,0.18,1] : [0.34,0.58,0.22,1]);
+          const grassColAlt = isSnow ? [0.78,0.84,0.80,1] : (isRain ? [0.28,0.50,0.20,1] : [0.46,0.66,0.26,1]);
+          const windFreq = 2.2 + (wth.wind || 0.25) * 3.2;
+          const windAmp = 0.07 + (wth.wind || 0.25) * 0.16;
+          for (let zi = 0; zi < P.GRASS_ZONES.length; zi++) {
+            const gz = P.GRASS_ZONES[zi];
+            const stepX = 0.28, stepY = 0.28;
+            let idxG = 0;
+            for (let gx0 = gz.x0 + 0.12; gx0 <= gz.x1 - 0.10; gx0 += stepX) {
+              for (let gy0 = gz.y0 + 0.12; gy0 <= gz.y1 - 0.10; gy0 += stepY) {
+                idxG++;
+                const jx = Math.sin(idxG * 12.989 + zi * 7.1) * 0.07;
+                const jy = Math.cos(idxG * 78.233 + zi * 4.3) * 0.07;
+                const gx = gx0 + jx, gy = gy0 + jy;
+                const zG = P.fieldHeightAt(gx, gy);
+                if (zG < zWater + 0.01) continue; // Don't grow grass underwater
+                const sway = Math.sin(sim.simTime * windFreq + gx * 2.8 + gy * 2.1) * windAmp;
+                let tiltX = sway * 0.7, tiltY = sway;
+                // Real physical grass crushing/parting when the robot drives through!
+                const dRx = gx - sim.x, dRy = gy - sim.y;
+                const dR = Math.hypot(dRx, dRy);
+                if (dR < 0.44) {
+                  const bend = (1.0 - dR / 0.44) * 1.18;
+                  const inv = dR > 0.02 ? (1.0 / dR) : 1.0;
+                  tiltY += (dRx * inv) * bend;
+                  tiltX -= (dRy * inv) * bend;
+                }
+                const hScale = gz.h * (0.85 + 0.30 * Math.abs(Math.sin(idxG * 3.7)));
+                const wScale = 0.75 + 0.35 * Math.abs(Math.cos(idxG * 2.1));
+                const gm = M.boxAt(I, gx, gy, zG - 0.010, wScale, wScale, hScale, tiltX, tiltY, idxG * 1.3);
+                queuePart(meshes.grassTuft, gm, (idxG % 3 === 0) ? grassColAlt : grassCol, 0.02, 0.84, null, 0, null, false);
+              }
+            }
+          }
+        }
+      } else {
+        // Indoor Clinic / Lab / Dyno Tiled Floor + Base/Post1 Zones + Wet Patch
+        queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : (isSnow ? [0.88,0.92,0.97,1] : [0.96,0.96,0.97,1]), isRain ? 0.20 : 0.04, isRain ? 0.28 : 0.62, null, 0, thermal ? null : tex.floor, false);
+        if (!thermal) {
+          queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
+          queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+          // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
+          if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
+            const wp = P.WET_PATCH;
+            const wx = (wp.x0 + wp.x1) * 0.5, wy = (wp.y0 + wp.y1) * 0.5;
+            queuePart(meshes.flatBox, M.boxAt(I, wx, wy, 0.0018, wp.x1 - wp.x0, wp.y1 - wp.y0, 0.001), [1,1,1,1], 0.42, 0.08, null, 0.06, tex.wetFloor, false);
+            const sx = wp.x0 - 0.14, sy = wp.y0 - 0.10;
+            queuePart(meshes.bevBox, M.boxAt(I, sx, sy + 0.035, 0.16, 0.14, 0.012, 0.34,  0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+            queuePart(meshes.bevBox, M.boxAt(I, sx, sy - 0.035, 0.16, 0.14, 0.012, 0.34, -0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+            queuePart(meshes.flatBox, M.boxAt(I, sx, sy + 0.044, 0.19, 0.065, 0.003, 0.065, 0.22, 0, 0), [0.10,0.12,0.15,1], 0.1, 0.5, T_AMB, 0, null, false);
+          }
         }
       }
 
@@ -422,39 +546,65 @@ window.MedBot = window.MedBot || {};
         }
       }
 
-      // Clinic Room Perimeter Walls (clean 0.38m lab curb walls on camera sides + 0.95m far wall so camera NEVER gets blocked!)
-      for (const cw of P.CLINIC_WALLS) {
-        const cx = (cw.x0 + cw.x1) / 2, cy = (cw.y0 + cw.y1) / 2;
-        const sx = cw.x1 - cw.x0, sy = cw.y1 - cw.y0;
-        const wallH = (cw.x0 > 3.0) ? 0.95 : 0.34;
-        queuePart(meshes.flatBox, M.boxAt(I, cx, cy, wallH / 2, sx, sy, wallH), thermal ? [0.08,0.10,0.22,1] : [0.82,0.86,0.90,1], 0.04, 0.82, null, 0, null, false);
-        queuePart(meshes.flatBox, M.boxAt(I, cx, cy, 0.045, sx + 0.01, sy + 0.01, 0.09), thermal ? [0.06,0.08,0.18,1] : [0.32,0.36,0.44,1], 0.1, 0.65, null, 0, null, false);
-      }
+      // Clinic Room Perimeter Walls & Realistic Medical Furniture (skip on open-air Mountain Proving Ground 'field'!)
+      if (cfg.obsType !== 'field') {
+        for (const cw of P.CLINIC_WALLS) {
+          const cx = (cw.x0 + cw.x1) / 2, cy = (cw.y0 + cw.y1) / 2;
+          const sx = cw.x1 - cw.x0, sy = cw.y1 - cw.y0;
+          const wallH = (cw.x0 > 3.0) ? 0.95 : 0.34;
+          queuePart(meshes.flatBox, M.boxAt(I, cx, cy, wallH / 2, sx, sy, wallH), thermal ? [0.08,0.10,0.22,1] : [0.84,0.88,0.92,1], 0.04, 0.80, null, 0, null, false);
+          queuePart(meshes.flatBox, M.boxAt(I, cx, cy, 0.045, sx + 0.01, sy + 0.01, 0.09), thermal ? [0.06,0.08,0.18,1] : [0.30,0.35,0.43,1], 0.1, 0.65, null, 0, null, false);
+          // Crisp hospital teal accent stripe along upper far wall
+          if (cw.x0 > 3.0 && !thermal) {
+            queuePart(meshes.flatBox, M.boxAt(I, cx - sx * 0.5 - 0.004, cy, 0.72, 0.008, sy - 0.08, 0.065), [0.08,0.62,0.68,1], 0.1, 0.45, null, 0.04, null, false);
+          }
+        }
 
-      // Clinic Props (Medical Cabinet, Desk, Post 1 Green Beacon)
-      for (const pr of P.CLINIC_PROPS) {
-        if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
-        const cx = (pr.x0 + pr.x1) / 2, cy = (pr.y0 + pr.y1) / 2;
-        const sx = pr.x1 - pr.x0, sy = pr.y1 - pr.y0;
-        if (pr.tag === 'beacon') {
-          queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h / 2, sx * 0.6, sy * 0.6, pr.h), pr.color, 0.25, 0.40, T_AMB, 0.10, null, true);
-          queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h + 0.02, sx * 0.72, sy * 0.72, 0.04), [0.22,0.95,0.48,1], 0.1, 0.2, T_AMB+4, 0.85, null, false);
-        } else {
-          queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h / 2, sx, sy, pr.h), thermal ? [0.10,0.12,0.26,1] : pr.color, 0.15, 0.60, T_AMB, 0, null, true);
+        // Clinic Props (Detailed Medical Supply Cabinet with Red Cross, Nurse Reception Desk with Monitor, Post 1 Beacon)
+        for (const pr of P.CLINIC_PROPS) {
+          if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+          const cx = (pr.x0 + pr.x1) / 2, cy = (pr.y0 + pr.y1) / 2;
+          const sx = pr.x1 - pr.x0, sy = pr.y1 - pr.y0;
+          if (pr.tag === 'beacon') {
+            queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h / 2, sx * 0.6, sy * 0.6, pr.h), pr.color, 0.25, 0.40, T_AMB, 0.10, null, true);
+            queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h + 0.02, sx * 0.72, sy * 0.72, 0.04), [0.22,0.95,0.48,1], 0.1, 0.2, T_AMB+4, 0.85, null, false);
+          } else if (pr.tag === 'cabinet') {
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h / 2, sx, sy, pr.h), thermal ? [0.10,0.12,0.26,1] : [0.92,0.95,0.98,1], 0.18, 0.48, T_AMB, 0, null, true);
+            if (!thermal) {
+              // Detailed medical supply doors with glass shelves & red cross on facing side!
+              queuePart(meshes.flatBox, M.boxAt(I, cx, pr.y0 - 0.003, pr.h / 2, sx * 0.94, 0.006, pr.h * 0.94), [1,1,1,1], 0.14, 0.36, null, 0, tex.clinicCabinet, false);
+              queuePart(meshes.flatBox, M.boxAt(I, cx, pr.y1 + 0.003, pr.h / 2, sx * 0.94, 0.006, pr.h * 0.94), [1,1,1,1], 0.14, 0.36, null, 0, tex.clinicCabinet, false);
+            }
+          } else if (pr.tag === 'desk') {
+            // Nurse reception desk body + clean laminated top + glowing EHR monitor & keyboard!
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h / 2 - 0.02, sx * 0.94, sy * 0.92, pr.h - 0.04), thermal ? [0.10,0.12,0.26,1] : [0.84,0.88,0.92,1], 0.12, 0.56, T_AMB, 0, null, true);
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h - 0.018, sx + 0.03, sy + 0.03, 0.036), thermal ? [0.12,0.14,0.28,1] : [0.76,0.68,0.56,1], 0.08, 0.44, T_AMB, 0, null, true);
+            if (!thermal) {
+              // Medical PC Monitor on stand + glowing cyan patient chart display + keyboard
+              queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h + 0.06, 0.036, 0.036, 0.12), [0.18,0.20,0.24,1], 0.65, 0.35, null, 0, null, true);
+              queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h + 0.24, 0.028, 0.44, 0.28, 0, -0.08, 0), [0.12,0.14,0.18,1], 0.30, 0.36, null, 0, null, true);
+              queuePart(meshes.flatBox, M.boxAt(I, cx - 0.016, cy, pr.h + 0.24, 0.004, 0.40, 0.24, 0, -0.08, 0), [0.14,0.72,0.94,1], 0.10, 0.20, null, 0.65, null, false);
+              queuePart(meshes.flatBox, M.boxAt(I, cx - 0.16, cy, pr.h + 0.012, 0.12, 0.32, 0.016), [0.14,0.16,0.20,1], 0.15, 0.52, null, 0, null, false);
+            }
+          } else {
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h / 2, sx, sy, pr.h), thermal ? [0.10,0.12,0.26,1] : pr.color, 0.15, 0.60, T_AMB, 0, null, true);
+          }
         }
       }
 
-      // 2. Solid 3D Concrete Obstacles + 6-Wheel Chassis Roller Dynamometer (Spinning Drums, Straps & Live Display Tower!)
+      // 2. Solid 3D Concrete Obstacles + 6-Wheel Chassis Roller Dynamometer (skip box blocks on 'field' where sculpted boulders render!)
       const blocks = P.getObstacleBlocks();
       const defObsC = thermal ? [0.14,0.16,0.36,1] : (sim.bellyHit ? [0.74,0.34,0.34,1] : [0.58,0.61,0.66,1]);
       const strC = [0.95,0.64,0.06,1];
-      for (const b of blocks) {
-        const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-        const sx = b.x1 - b.x0, sy = b.y1 - b.y0;
-        const col = thermal ? [0.14,0.16,0.36,1] : (b.color || defObsC);
-        queuePart(meshes.bevBox, M.boxAt(I, cx, cy, b.h / 2, sx, sy, b.h), col, b.dyno ? 0.45 : 0.05, b.dyno ? 0.50 : 0.82, T_AMB, 0, null, true);
-        if (b.stripe && !thermal) {
-          queuePart(meshes.flatBox, M.boxAt(I, b.x0 + 0.015, cy, b.h - 0.003, 0.024, sy - 0.01, 0.008), strC, 0.05, 0.45, null, 0, null, false);
+      if (cfg.obsType !== 'field') {
+        for (const b of blocks) {
+          const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+          const sx = b.x1 - b.x0, sy = b.y1 - b.y0;
+          const col = thermal ? [0.14,0.16,0.36,1] : (b.color || defObsC);
+          queuePart(meshes.bevBox, M.boxAt(I, cx, cy, b.h / 2, sx, sy, b.h), col, b.dyno ? 0.45 : 0.05, b.dyno ? 0.50 : 0.82, T_AMB, 0, null, true);
+          if (b.stripe && !thermal) {
+            queuePart(meshes.flatBox, M.boxAt(I, b.x0 + 0.015, cy, b.h - 0.003, 0.024, sy - 0.01, 0.008), strC, 0.05, 0.45, null, 0, null, false);
+          }
         }
       }
 
@@ -1620,6 +1770,27 @@ window.MedBot = window.MedBot || {};
           }
         }
       }
+
+      // 3D Live Weather Precipitation Particles (Falling Slanted Rain Streaks & Drifting Alpine Snowflakes!)
+      if (!thermal && (cfg.weather === 'rain' || cfg.weather === 'snow')) {
+        const isR = cfg.weather === 'rain';
+        const cnt = isR ? 54 : 64;
+        const fallSpd = isR ? 4.8 : 0.72;
+        const boxH = 2.6;
+        for (let pi = 0; pi < cnt; pi++) {
+          const sx = Math.sin(pi * 19.37 + 1.1) * 2.4;
+          const sy = Math.cos(pi * 31.73 + 2.4) * 2.2;
+          const drift = isR ? 0.25 : Math.sin(sim.simTime * 1.4 + pi * 1.7) * 0.35;
+          const pz = boxH - (((sim.simTime * fallSpd + pi * 0.37) % boxH) + boxH) % boxH;
+          const px = sim.x + sx + (isR ? (boxH - pz) * 0.14 : drift);
+          const py = sim.y + sy + (isR ? 0 : Math.cos(sim.simTime * 1.1 + pi) * 0.22);
+          if (isR) {
+            queuePart(meshes.flatBox, M.boxAt(I, px, py, sim.z + pz - 0.15, 0.005, 0.005, 0.22, 0, 0.16, 0), [0.68,0.84,0.98,1], 0.1, 0.2, null, 0.45, null, false);
+          } else {
+            queuePart(meshes.flatBox, M.boxAt(I, px, py, sim.z + pz - 0.15, 0.022, 0.022, 0.006, sim.simTime + pi, pi * 0.7, sim.simTime * 0.6), [0.96,0.98,1.0,1], 0.05, 0.4, null, 0.65, null, false);
+          }
+        }
+      }
     }
 
     function computeCamera() {
@@ -1731,9 +1902,28 @@ window.MedBot = window.MedBot || {};
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       gl.viewport(0, 0, w, h);
 
+      const wth = MB.Physics.getWeather ? MB.Physics.getWeather() : { id: 'sun', fogDens: 0 };
+      const isField = MB.Physics.cfg.obsType === 'field';
+      let sky = viewState.lightTheme ? [0.86, 0.89, 0.93] : [0.08, 0.10, 0.14];
+      let fogDens = 0.0;
+      let ambMul = 1.0;
+      let headOn = 0.0;
+      if (!viewState.thermalView) {
+        if (wth.id === 'sun') {
+          if (isField) { sky = [0.56, 0.75, 0.92]; fogDens = 0.028; ambMul = 1.06; }
+        } else if (wth.id === 'rain') {
+          sky = [0.24, 0.31, 0.40]; fogDens = 0.105; ambMul = 0.70;
+        } else if (wth.id === 'fog') {
+          sky = [0.66, 0.72, 0.78]; fogDens = 0.27; ambMul = 0.80; headOn = hw.mainPower ? 0.55 : 0.0;
+        } else if (wth.id === 'snow') {
+          sky = [0.76, 0.83, 0.90]; fogDens = 0.125; ambMul = 0.94;
+        } else if (wth.id === 'night') {
+          sky = [0.025, 0.040, 0.085]; fogDens = 0.095; ambMul = 0.22; headOn = hw.mainPower ? 1.0 : 0.0;
+        }
+      }
+
       if (viewState.thermalView) gl.clearColor(0.03, 0.04, 0.11, 1);
-      else if (viewState.lightTheme) gl.clearColor(0.86, 0.89, 0.93, 1);
-      else gl.clearColor(0.08, 0.10, 0.14, 1);
+      else gl.clearColor(sky[0], sky[1], sky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(progPBR);
@@ -1742,11 +1932,22 @@ window.MedBot = window.MedBot || {};
       lastProjM = M.m4Persp(cam.fov, w / Math.max(1, h), 0.04, 36.0);
       lastViewM = M.m4LookAt(cam.eye, cam.target, [0, 0, 1]);
 
+      const chHeadM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+      const headPos = M.m4Pt(chHeadM, [0.245, -0.055, 0.345]);
+      const headTgt = M.m4Pt(chHeadM, [1.45, -0.055, 0.02]);
+      const headDir = [headTgt[0] - headPos[0], headTgt[1] - headPos[1], headTgt[2] - headPos[2]];
+
       gl.uniformMatrix4fv(locP.uProj, false, lastProjM);
       gl.uniformMatrix4fv(locP.uView, false, lastViewM);
       gl.uniformMatrix4fv(locP.uLightVP, false, lightVP);
       gl.uniform3fv(locP.uCamPos, cam.eye);
       gl.uniform3fv(locP.uLightDir, lightDir);
+      gl.uniform3fv(locP.uFogColor, sky);
+      gl.uniform1f(locP.uFogDensity, viewState.thermalView ? 0.0 : fogDens);
+      gl.uniform1f(locP.uAmbMul, viewState.thermalView ? 1.0 : ambMul);
+      gl.uniform3fv(locP.uHeadPos, headPos);
+      gl.uniform3fv(locP.uHeadDir, headDir);
+      gl.uniform1f(locP.uHeadOn, viewState.thermalView ? 0.0 : headOn);
       gl.uniform1f(locP.uThermal, viewState.thermalView ? 1.0 : 0.0);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);

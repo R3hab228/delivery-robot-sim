@@ -511,6 +511,8 @@ body.drawer-closed #teleBar { max-width: calc(100vw - 20px); }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+.grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.weather-btn { padding: 4px 2px !important; font-size: 10px !important; justify-content: center; }
 .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
 
 /* Interactive WASD Pad */
