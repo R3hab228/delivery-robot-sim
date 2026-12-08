@@ -346,14 +346,9 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.86,0.90,0.94,1], 0.95, 0.14, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
       addPickable('wheel', [w.x, w.y, w.z], 0.095);
 
-      // Sculpted Curved 3D-Printed PETG Wheel Mudguard / Splash Fender + Aluminum Mounting Stay (moves with wheel, stays upright!)
+      // Rubber motor axle dust boot on inner side of hub (protects JGB37-520 gearbox from dust & stream splashes!)
       const fenderM = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
       const inSign = idx < 3 ? -1 : 1;
-      queuePart(meshes.mudguard, fenderM, [0.92,0.94,0.96,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, true, 'skidPlate');
-      // CNC aluminum stay arm + M3 bolt linking mudguard arch to inner wheel motor hub
-      queuePart(meshes.bevBox, M.boxAt(fenderM, 0, inSign * 0.044, 0.044, 0.012, 0.004, 0.088), [0.80,0.84,0.88,1], 0.90, 0.22, T_AMB+2, 0, null, false, 'skidPlate');
-      queuePart(meshes.hexNut, M.boxAt(fenderM, 0, inSign * 0.046, 0.085, 0.006, 0.006, 0.004, Math.PI/2, 0, 0), [0.86,0.90,0.94,1], 0.95, 0.16, T_AMB+2, 0, null, false, 'skidPlate');
-      // Rubber motor axle dust boot on inner side of hub
       queuePart(meshes.cyl, M.boxAt(fenderM, 0, inSign * 0.042, 0, 0.028, 0.028, 0.014, Math.PI/2, 0, 0), [0.06,0.07,0.08,1], 0.05, 0.84, sim.temp.motorCase[idx], 0, null, false, 'wheel');
 
       // Live 3D Water / Mud Spray Droplets kicked up behind tire when wading through stream or mud!
@@ -1353,31 +1348,42 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2975, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
       }
 
-      // 2.5 mm Bent Anodized Gold Sheet-Metal Octagonal Tray Walls + Folded 7 mm Top Stiffening Hem!
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035,  0.194, 0.108, 0.46, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035, -0.194, 0.108, 0.46, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      // Folded 7 mm top inward stiffening hem along left/right/rear metal walls
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1905, 0.148, 0.46, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1905, 0.148, 0.46, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1965, 0.108, 0.43, 0.0015, 0.072), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1965, 0.108, 0.43, 0.0015, 0.072), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      // 2.5 mm Bent Anodized Gold Sheet-Metal Octagonal Tray Walls + Precision Mitered 45° Nose + Folded 7 mm Stiffening Hems!
+      // Main tall side walls around 14L medical box (x in [-0.265, +0.094], z top = 0.148)
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0855,  0.194, 0.108, 0.359, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0855, -0.194, 0.108, 0.359, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      // Folded 7 mm top inward stiffening hem along main side walls & rear wall
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0855,  0.1905, 0.148, 0.359, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0855, -0.1905, 0.148, 0.359, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      // Forward side-wall step-down (x in [0.094, 0.159], exact level top z = 0.134 matching front nose & CNC covers!)
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1265,  0.194, 0.100, 0.066, 0.0032, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1265, -0.194, 0.100, 0.066, 0.0032, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1265,  0.1905, 0.134, 0.066, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1265, -0.1905, 0.134, 0.066, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      // Side branding decal centered cleanly on tall medical-box side walls
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085,  0.1965, 0.108, 0.33, 0.0015, 0.068), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, -0.1965, 0.108, 0.33, 0.0015, 0.068), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
       queuePart(meshes.bevBox, M.boxAt(mDeck, -0.265, 0, 0.108, 0.0032, 0.388, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2615, 0, 0.148, 0.008, 0.388, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.0032, 0.25, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck,  0.2245, 0, 0.134, 0.008, 0.25, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      // Front straight nose wall (x = 0.228, y in [-0.125, +0.125], z top = 0.134) + 7 mm top flange
+      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.0032, 0.252, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck,  0.2245, 0, 0.134, 0.008, 0.252, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       for (const ny of [0.042, -0.042]) {
         queuePart(meshes.cyl, M.boxAt(mDeck, 0.232, ny, 0.098, 0.022, 0.022, 0.003, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+2);
         queuePart(meshes.hexNut, M.boxAt(mDeck, 0.237, ny, 0.098, 0.018, 0.018, 0.009, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+2);
       }
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202,  0.158, 0.100, 0.092, 0.0032, 0.068, 0, 0, -0.78), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202, -0.158, 0.100, 0.092, 0.0032, 0.068, 0, 0,  0.78), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      // CNC Brushed Aluminum Corner Gusset Plates (3.0 mm) + Stainless M4 Hex Socket Bolts!
+      // Exact 45° Chamfer Walls seamlessly connecting (0.159, ±0.194) -> (0.228, ±0.125) + 7 mm folded top support flanges!
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1935,  0.1595, 0.100, 0.100, 0.0032, 0.068, 0, 0, -Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1935, -0.1595, 0.100, 0.100, 0.0032, 0.068, 0, 0,  Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1910,  0.1570, 0.134, 0.096, 0.008, 0.0028, 0, 0, -Math.PI/4), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1910, -0.1570, 0.134, 0.096, 0.008, 0.0028, 0, 0,  Math.PI/4), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      // CNC Brushed Aluminum Bent Corner Gusset Plates (exact flush wrap around the 135° bend at x=0.159, y=±0.194!) + M4 Bolts!
       for (const s of [1, -1]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.178, s*0.198, 0.102, 0.036, 0.0035, 0.062), C_ALU, 0.94, 0.18, T_AMB+2);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.194, s*0.184, 0.102, 0.0035, 0.030, 0.062, 0, 0, s*-0.78), C_ALU, 0.94, 0.18, T_AMB+2);
-        for (const bz of [0.120, 0.086]) {
-          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.172, s*0.201, bz, 0.007, 0.007, 0.005, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
-          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.188, s*0.201, bz, 0.007, 0.007, 0.005, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.145, s*0.197, 0.100, 0.030, 0.0032, 0.060), C_ALU, 0.94, 0.18, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.169, s*0.186, 0.100, 0.028, 0.0032, 0.060, 0, 0, s*-Math.PI/4), C_ALU, 0.94, 0.18, T_AMB+2);
+        for (const bz of [0.118, 0.084]) {
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.140, s*0.200, bz, 0.0065, 0.0065, 0.004, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.153, s*0.200, bz, 0.0065, 0.0065, 0.004, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
         }
       }
       // REAL 2.5 mm Bent Anodized Gold Interior Partition Bulkheads (Separates 14L Cold Box from RPi 5 & Mast Bay!)
@@ -1387,9 +1393,9 @@ window.MedBot = window.MedBot || {};
       for (let vi = 0; vi < 5; vi++) {
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0958, 0.042 + vi * 0.015, 0.104, 0.0014, 0.007, 0.036), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.6, 0, null, false);
       }
-      // 7-hole laser-cut circular speaker grille pattern on front-right gold chamfer wall (sound exit for Ø40mm 3W speaker!)
+      // 7-hole laser-cut circular speaker grille pattern flush on front-right 45° gold chamfer wall (sound exit for Ø40mm 3W speaker!)
       for (const [dx, dz] of [[0,0],[0.012,0],[-0.012,0],[0.006,0.010],[-0.006,0.010],[0.006,-0.010],[-0.006,-0.010]]) {
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.203 + dx*0.71, -0.159 + dx*0.71, 0.101 + dz, 0.0045, 0.0045, 0.0045, Math.PI/2, 0, 0.78), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+3, 0, null, false, 'audio');
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.1935 + dx*0.707, -0.1595 + dx*0.707, 0.100 + dz, 0.0045, 0.0045, 0.0045, Math.PI/2, 0, Math.PI/4), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+3, 0, null, false, 'audio');
       }
       // Ø40 mm 3W Round Speaker + Purple MAX98357A I2S Amp PCB inside front-right gold bay + IRF520 Lock MOSFET PCB!
       addPickable('audio', M.m4Pt(mDeck, [0.186, -0.122, 0.094]), 0.040, 2);
@@ -1582,13 +1588,31 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.075, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
 
       if (!cut || exp > 0.05) {
-        // Real 2.0 mm laser-cut brushed anodized gold aluminum ventilated top cover plates!
-        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160,  0.086, 0.135, 0.126, 0.184, 0.0025), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
-        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160, -0.125, 0.135, 0.126, 0.114, 0.0025), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
-        for (let gi = 0; gi < 6; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.118+gi*0.014, 0.075, 0.1368, 0.007, 0.068, 0.0015), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.78, 0, null, false, 'rpi5');
-        for (let gi = 0; gi < 4; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.128+gi*0.016, -0.125, 0.1368, 0.008, 0.052, 0.0015), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+8, 0, null, false);
-        for (const [sx, sy] of [[0.108,0.165],[0.212,0.165],[0.108,-0.165],[0.212,-0.165]]) {
-          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.138, 0.0075, 0.0075, 0.0035), C_STL, 0.95, 0.14, T_AMB+2);
+        // Exact 1:1 CNC Laser-Cut Octagonal-Chamfered Top Cover Plates (sit 100% FLUSH on perimeter flanges, ZERO protruding corners!)
+        const mPlZ = M.m4Mul(mPlates, M.m4Trans(0, 0, 0.1362));
+        queuePart(meshes.coverPlateL, mPlZ, [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
+        queuePart(meshes.coverPlateR, mPlZ, [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true);
+        // Laser-cut ventilation slots over RPi 5 Active Cooler (Left) and Audio/IRF520 Bay (Right)
+        for (let gi = 0; gi < 6; gi++) {
+          queuePart(meshes.flatBox, M.boxAt(mPlates, 0.118+gi*0.0135, 0.088, 0.1380, 0.0065, 0.068, 0.0012), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.78, 0, null, false, 'rpi5');
+        }
+        for (let gi = 0; gi < 4; gi++) {
+          queuePart(meshes.flatBox, M.boxAt(mPlates, 0.112+gi*0.0135, -0.132, 0.1380, 0.0065, 0.048, 0.0012), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+8, 0, null, false);
+        }
+        // Machined 2-Piece Aluminum Split Mast Deck Collar (Ø50 mm) + Black EPDM Rubber Seal + Cable Grommet snugly sealing Mast pass-through!
+        queuePart(meshes.cyl, M.boxAt(mPlates, 0.168, -0.055, 0.140, 0.052, 0.052, 0.006), C_ALU, 0.92, 0.20, T_AMB+3, 0, null, true);
+        queuePart(meshes.cyl, M.boxAt(mPlates, 0.168, -0.055, 0.144, 0.036, 0.036, 0.004), [0.07,0.08,0.10,1], 0.08, 0.78, T_AMB+3, 0, null, false);
+        for (const [cxM, cyM] of [[-0.019,-0.012],[0.019,-0.012],[-0.019,0.012],[0.019,0.012]]) {
+          queuePart(meshes.hexNut, M.boxAt(mPlates, 0.168 + cxM, -0.055 + cyM, 0.144, 0.005, 0.005, 0.003), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false);
+        }
+        // Rubber cable-pass grommet behind mast collar where LiDAR & Camera cables drop cleanly inside!
+        queuePart(meshes.cyl, M.boxAt(mPlates, 0.139, -0.055, 0.138, 0.016, 0.016, 0.005), [0.07,0.08,0.10,1], 0.10, 0.72, T_AMB+3, 0, null, false);
+        // 8× Stainless M3 Countersunk/Hex Flange Fasteners sitting strictly INSIDE the chamfered plate perimeter!
+        for (const [sx, sy] of [
+          [0.106,  0.180], [0.156,  0.180], [0.214,  0.118], [0.214,  0.025],
+          [0.106, -0.180], [0.156, -0.180], [0.214, -0.118], [0.214, -0.004]
+        ]) {
+          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.139, 0.0065, 0.0065, 0.0030), C_STL, 0.95, 0.14, T_AMB+2);
         }
       }
       queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, 0.192, 0.115, 0.018, 0.018, 0.018), C_BRS, 0.92, 0.18, T_AMB+2);

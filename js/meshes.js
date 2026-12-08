@@ -299,6 +299,53 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Exact CNC Laser-Cut 2D Polygon Extruded Sheet-Metal Plate (zero protruding corners, true flush chamfer fit!)
+  function buildFlatPlatePoly(gl, pts, thick) {
+    const hz = (thick || 0.0025) * 0.5;
+    const p = [], n = [], u = [], idx = [];
+    // Compute centroid for clean fan triangulation of convex polygon top & bottom faces
+    let cx = 0, cy = 0;
+    for (let i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; }
+    cx /= pts.length; cy /= pts.length;
+
+    // Top face (+Z)
+    const topC = p.length / 3;
+    p.push(cx, cy, hz); n.push(0, 0, 1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+    for (let i = 0; i < pts.length; i++) {
+      p.push(pts[i][0], pts[i][1], hz); n.push(0, 0, 1);
+      u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+    }
+    for (let i = 0; i < pts.length; i++) {
+      idx.push(topC, topC + 1 + i, topC + 1 + ((i + 1) % pts.length));
+    }
+
+    // Bottom face (-Z)
+    const botC = p.length / 3;
+    p.push(cx, cy, -hz); n.push(0, 0, -1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+    for (let i = 0; i < pts.length; i++) {
+      p.push(pts[i][0], pts[i][1], -hz); n.push(0, 0, -1);
+      u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+    }
+    for (let i = 0; i < pts.length; i++) {
+      idx.push(botC, botC + 1 + ((i + 1) % pts.length), botC + 1 + i);
+    }
+
+    // Vertical laser-cut perimeter edge walls
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const l = Math.hypot(dx, dy) || 1;
+      // Outward normal for CCW polygon is (dy/l, -dx/l, 0)
+      const nx = dy / l, ny = -dx / l;
+      const bs = p.length / 3;
+      p.push(a[0], a[1], -hz, b[0], b[1], -hz, b[0], b[1], hz, a[0], a[1], hz);
+      for (let t = 0; t < 4; t++) n.push(nx, ny, 0);
+      u.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(bs, bs + 1, bs + 2, bs, bs + 2, bs + 3);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildExtrusion2020(gl) {
     const c = 0.45, o = 0.50, sw = 0.16, sd = 0.30;
     const ring = [
@@ -564,11 +611,13 @@ window.MedBot = window.MedBot || {};
       cone:         buildConeMesh(gl, 14),
       rock:         buildRockMesh(gl),
       grassTuft:    buildGrassTuftMesh(gl),
-      mudguard:     buildMudguardMesh(gl),
       // New Sensor Harnesses: Bay Floor Water Leak Sensor + 2× Front TCRT5000 Cliff Sensors
       wireWaterSens:buildTubeMesh(gl, [[-0.120,-0.024,-0.056],[-0.145,0.015,-0.056],[-0.172,0.064,-0.044]], 0.00072, 6),
       wireCliffL:   buildTubeMesh(gl, [[0.264,0.135,0.060],[0.246,0.138,0.063],[0.246,0.148,0.068]], 0.00072, 6),
-      wireCliffR:   buildTubeMesh(gl, [[0.264,-0.135,0.060],[0.246,-0.138,0.063],[0.246,-0.148,0.068]], 0.00072, 6)
+      wireCliffR:   buildTubeMesh(gl, [[0.264,-0.135,0.060],[0.246,-0.138,0.063],[0.246,-0.148,0.068]], 0.00072, 6),
+      // Exact 1:1 CNC Laser-Cut Chamfered Octagonal Nose Top Cover Plates (zero overhanging corners!)
+      coverPlateL:  buildFlatPlatePoly(gl, [[0.095,0.013],[0.227,0.013],[0.227,0.125],[0.159,0.193],[0.095,0.193]], 0.0028),
+      coverPlateR:  buildFlatPlatePoly(gl, [[0.095,-0.193],[0.159,-0.193],[0.227,-0.125],[0.227,0.011],[0.095,0.011]], 0.0028)
     };
 
     const textures = {
