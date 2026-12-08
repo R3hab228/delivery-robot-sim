@@ -396,6 +396,9 @@ window.MedBot = window.MedBot || {};
       const thermal = viewState.thermalView;
       const cut = viewState.cutawayView;
       const I = M.m4Id();
+      const C_BLK=[0.09,0.10,0.12,1], C_GLD=[0.84,0.64,0.26,1], C_GLD2=[0.74,0.54,0.20,1],
+            C_ALU=[0.84,0.87,0.91,1], C_GRY=[0.46,0.50,0.56,1], C_BLU=[0.12,0.38,0.88,1],
+            C_RED=[0.85,0.14,0.14,1], C_WHT=[0.96,0.97,0.99,1], C_BRS=[0.88,0.70,0.26,1], C_STL=[0.80,0.84,0.88,1];
 
       drawQueue = [];
       pickables = [];
@@ -876,9 +879,6 @@ window.MedBot = window.MedBot || {};
       const mBox    = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.26 * exp)) : chM;
       const mVials  = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.39 * exp)) : chM;
       const mLidExp = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.52 * exp)) : chM;
-      const C_BLK=[0.09,0.10,0.12,1], C_GLD=[0.84,0.64,0.26,1], C_GLD2=[0.74,0.54,0.20,1],
-            C_ALU=[0.84,0.87,0.91,1], C_GRY=[0.46,0.50,0.56,1], C_BLU=[0.12,0.38,0.88,1],
-            C_RED=[0.85,0.14,0.14,1], C_WHT=[0.96,0.97,0.99,1], C_BRS=[0.88,0.70,0.26,1], C_STL=[0.80,0.84,0.88,1];
 
       // Subtle cyan vertical CAD assembly axis lines during Exploded View!
       if (exp > 0.08 && !thermal) {
