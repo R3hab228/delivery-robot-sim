@@ -657,6 +657,34 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Real 1:1 Hollow Keyed D-Shaped Amass XT60E-M Yellow Shroud (extrudes from x=0 back to x=-1 mouth; +Y square +, -Y chamfered -)
+  function buildXt60Shroud(gl) {
+    const outer = [[0.50,-0.50],[-0.26,-0.50],[-0.50,-0.20],[-0.50,0.20],[-0.26,0.50],[0.50,0.50]];
+    const inner = [[0.38,-0.34],[-0.20,-0.34],[-0.38,-0.14],[-0.38,0.14],[-0.20,0.34],[0.38,0.34]];
+    const p = [], n = [], u = [], idx = [];
+    function q(v0, v1, v2, v3, nx, ny, nz) {
+      const bs = p.length / 3;
+      [v0, v1, v2, v3].forEach(v => { p.push(v[0], v[1], v[2]); n.push(nx, ny, nz); });
+      u.push(0,0, 1,0, 1,1, 0,1);
+      idx.push(bs, bs+1, bs+2, bs, bs+2, bs+3);
+    }
+    for (let k = 0; k < outer.length; k++) {
+      const nk = (k + 1) % outer.length;
+      const o0 = outer[k], o1 = outer[nk], i0 = inner[k], i1 = inner[nk];
+      const dy = o1[0] - o0[0], dz = o1[1] - o0[1], l = Math.hypot(dy, dz) || 1;
+      // Outer face normal = (0, -dz/l, dy/l) verified for CCW outward winding!
+      const ony = -dz / l, onz = dy / l;
+      q([0, o0[0], o0[1]], [0, o1[0], o1[1]], [-1, o1[0], o1[1]], [-1, o0[0], o0[1]], 0, ony, onz);
+      // Inner cavity wall
+      const idy = i1[0] - i0[0], idz = i1[1] - i0[1], il = Math.hypot(idy, idz) || 1;
+      q([-1, i0[0], i0[1]], [-1, i1[0], i1[1]], [0, i1[0], i1[1]], [0, i0[0], i0[1]], 0, idz / il, -idy / il);
+      // Front mouth rim (-X normal) & Rear base rim (+X normal)
+      q([-1, o0[0], o0[1]], [-1, o1[0], o1[1]], [-1, i1[0], i1[1]], [-1, i0[0], i0[1]], -1, 0, 0);
+      q([0, i0[0], i0[1]], [0, i1[0], i1[1]], [0, o1[0], o1[1]], [0, o0[0], o0[1]], 1, 0, 0);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildTubeMesh(gl, rawPts, radius, radSegs) {
     radSegs = radSegs || 8;
     // Smooth Catmull-Rom spline subdivision -> realistic curved silicone wires with zero sharp kinks!
@@ -819,11 +847,15 @@ window.MedBot = window.MedBot || {};
       wireImuI2c:   buildTubeMesh(gl, [[-0.190,-0.007,-0.051],[-0.190,0.025,-0.053],[-0.190,0.065,-0.042]], 0.00072, 6),
       wireHallL:    buildTubeMesh(gl, [[-0.135,0.168,-0.018],[-0.142,0.148,-0.042],[-0.180,0.111,-0.042]], 0.00095, 6),
       wireHallR:    buildTubeMesh(gl, [[-0.135,-0.168,-0.018],[-0.145,-0.135,-0.050],[-0.168,-0.045,-0.052],[-0.182,0.065,-0.042]], 0.00095, 6),
-      // 14 AWG Safety & Charge Lines (Centered E-Stop!) & 24 AWG Dual 40mm Fan Leads (L & R)
+      // 14 AWG Safety, Rear XT60E-M Charge Port & Rear KCD4 Main Power Switch Lines + 24 AWG Dual 40mm Fan Leads
       wireEstopA:   buildTubeMesh(gl, [[-0.224,0.006,0.006],[-0.195,-0.028,-0.048],[-0.128,-0.072,-0.054],[0.035,-0.060,-0.054],[0.070,0.018,-0.044]], 0.00165, 7),
       wireEstopB:   buildTubeMesh(gl, [[-0.224,-0.006,0.006],[-0.198,-0.044,-0.048],[-0.128,-0.088,-0.054],[0.032,-0.070,-0.054],[0.072,0.038,-0.044]], 0.00165, 7),
-      wireXt60Pos:  buildTubeMesh(gl, [[-0.220,0.152,-0.025],[-0.180,0.152,-0.025],[-0.115,0.154,-0.052],[0.030,0.152,-0.052],[0.078,0.124,-0.042]], 0.00155, 7),
-      wireXt60Neg:  buildTubeMesh(gl, [[-0.220,0.145,-0.030],[-0.175,0.136,-0.054],[-0.128,-0.128,-0.054],[0.030,-0.134,-0.054],[0.078,-0.124,-0.042]], 0.00155, 7),
+      wireXt60Pos:  buildTubeMesh(gl, [[-0.246,0.118,-0.034],[-0.232,0.146,-0.048],[-0.120,0.154,-0.052],[0.025,0.152,-0.052],[0.078,0.124,-0.042]], 0.00160, 7),
+      wireXt60Neg:  buildTubeMesh(gl, [[-0.246,0.110,-0.034],[-0.240,0.070,-0.055],[-0.236,-0.088,-0.055],[-0.140,-0.146,-0.054],[0.025,-0.144,-0.054],[0.078,-0.124,-0.042]], 0.00160, 7),
+      wireSwIn:     buildTubeMesh(gl, [[-0.238,-0.110,-0.031],[-0.225,-0.146,-0.048],[-0.125,-0.150,-0.052],[0.025,-0.150,-0.052],[0.072,-0.045,-0.052],[0.078,0.095,-0.044]], 0.00150, 7),
+      wireSwOut:    buildTubeMesh(gl, [[-0.238,-0.118,-0.041],[-0.220,-0.150,-0.052],[-0.172,-0.130,-0.048]], 0.00150, 7),
+      wireXt60Cap:  buildTubeMesh(gl, [[-0.262,0.125,-0.039],[-0.266,0.128,-0.046],[-0.265,0.120,-0.052]], 0.00090, 6),
+      xt60Shroud:   buildXt60Shroud(gl),
       wireFanPwr:   buildTubeMesh(gl, [[-0.244,0.102,-0.002],[-0.232,0.118,-0.048],[-0.180,0.144,-0.030]], 0.00072, 6),
       wireFanPwrR:  buildTubeMesh(gl, [[-0.244,-0.102,-0.002],[-0.232,-0.116,-0.050],[-0.195,-0.118,-0.054],[-0.168,-0.122,-0.049]], 0.00072, 6),
       // 26 AWG Sensor Leads (NTC 10K, DHT22, DS3231, BMS Balance, LY-03 Lock, MAX98357A Speaker)
@@ -839,8 +871,8 @@ window.MedBot = window.MedBot || {};
       wireSrvCtrl:  buildTubeMesh(gl, [[0.012,-0.145,0.106],[0.012,-0.172,0.080],[0.035,-0.168,0.074],[0.035,-0.168,0.063]], 0.00085, 6),
       wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
       wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
-      // External 14.6V 4A LiFePO4 Charger Cable plugged into XT60 port when charging!
-      wireCharger:  buildTubeMesh(gl, [[-0.220,0.184,-0.025],[-0.225,0.235,-0.038],[-0.255,0.285,-0.095],[-0.310,0.340,-0.165]], 0.00220, 7),
+      // External 14.6V 4A LiFePO4 Charger Cable plugged into Rear XT60E-M port when charging!
+      wireCharger:  buildTubeMesh(gl, [[-0.296,0.114,-0.034],[-0.336,0.118,-0.044],[-0.398,0.138,-0.095],[-0.460,0.165,-0.165]], 0.00230, 8),
       // Natural Mountain Proving Ground Meshes (Terrain Heightmap, Stream Water, Boulders, Conifers, Swaying Tall Grass)
       fieldTerrain: buildFieldTerrainMesh(gl),
       streamWater:  buildStreamWaterMesh(gl),

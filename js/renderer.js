@@ -795,11 +795,11 @@ window.MedBot = window.MedBot || {};
       const chgOn = P.hw ? P.hw.chargerPlugged : false;
       const rearFanSpin = pwrOn && (!P.hw || P.hw.rearFanOn);
       const estopX = estopOn ? -0.258 : -0.266; // Physically depresses 8 mm inward when pressed!
-      const swTilt = pwrOn ? 0.22 : -0.22;      // Red rocker physically flips between ON / OFF!
+      const swTilt = pwrOn ? 0.24 : -0.24;      // Red KCD4 boat-rocker physically flips ON (I pressed) / OFF (O pressed)!
       addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17, 0);
       addPickable('estop', M.m4Pt(mHull, [estopX, 0.0, 0.015]), 0.032, 4);
-      addPickable('powerSwitch', M.m4Pt(mHull, [-0.180, 0.172, -0.025]), 0.026, 4);
-      addPickable('xt60', M.m4Pt(mHull, [-0.220, 0.172, -0.025]), 0.026, 4);
+      addPickable('xt60', M.m4Pt(mHull, [-0.268,  0.114, -0.034]), 0.028, 4);
+      addPickable('powerSwitch', M.m4Pt(mHull, [-0.268, -0.114, -0.036]), 0.028, 4);
       addPickable('fanRear', M.m4Pt(mHull, [-0.256,  0.102, 0.015]), 0.034, 3);
       addPickable('fanRear', M.m4Pt(mHull, [-0.256, -0.102, 0.015]), 0.034, 3);
       addPickable('breatherValve', M.m4Pt(mHull, [-0.180, -0.173, -0.025]), 0.026, 4);
@@ -811,17 +811,82 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.cyl, M.boxAt(parentM, -0.180, -0.1796, -0.025, 0.0085, 0.0085, 0.0010, Math.PI/2, 0, 0), C_WHT, 0.04, 0.88, T_AMB+2, 0.05, null, false, 'breatherValve');
       }
       function queueRearHardware(parentM, xWall) {
-        // Centered Industrial Yellow Hazard E-Stop Collar Ring (Ø42mm) + Black Bezel + Depressible Red Mushroom Cap (between Fan L & Fan R!)
+        // 1) Centered Industrial Yellow Hazard E-Stop Collar Ring (Ø42mm) + Black Bezel + Depressible Red Mushroom Cap (between Fan L & Fan R!)
         queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0018, 0.0, 0.015, 0.042, 0.042, 0.003, 0, Math.PI/2, 0), [0.96,0.78,0.08,1], 0.18, 0.42, T_AMB+2, 0, null, false, 'estop');
         queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0040, 0.0, 0.015, 0.031, 0.031, 0.006, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.20, 0.48, T_AMB+2, 0, null, false, 'estop');
         queuePart(meshes.cyl, M.boxAt(parentM, estopX - 0.003, 0.0, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.12, 0.30, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
-        // Laser-Engraved Anodized Technical Nameplate cleanly below Dual Fans & E-Stop (ZERO overlap!) + 4 real M2.5 stainless rivets!
-        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0016, 0.0, -0.036, 0.0020, 0.184, 0.034), [1,1,1,1], 0.42, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
-        for (const [ry, rz] of [[-0.085,-0.023],[0.085,-0.023],[-0.085,-0.049],[0.085,-0.049]]) {
-          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0028, ry, rz, 0.0035, 0.0035, 0.002, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
+
+        // 2) Laser-Engraved Anodized Technical Nameplate centered on lower rear strip (cleanly flanked by XT60E-M Left & KCD4 Switch Right!)
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0016, 0.0, -0.036, 0.0020, 0.144, 0.032), [1,1,1,1], 0.42, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
+        for (const [ry, rz] of [[-0.066,-0.024],[0.066,-0.024],[-0.066,-0.048],[0.066,-0.048]]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0028, ry, rz, 0.0034, 0.0034, 0.002, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
         }
-        // 6× Real 3D Stainless M4 Hex-Socket Rear Panel Bolts with Washers cleanly around steel service plate perimeter!
-        for (const [by, bz] of [[-0.152,0.045],[0.0,0.047],[0.152,0.045],[-0.152,-0.052],[0.0,-0.056],[0.152,-0.052]]) {
+
+        // 3) REAL 1:1 Amass XT60E-M Panel-Mount Charging Connector (Rear Panel Left: y = +0.114, z = -0.034 — keyed D-shroud, 3.5mm gold split-bullet pins, M3 bolts & tethered IP54 rubber dust cap!)
+        const xY = 0.114, xZ = -0.034, C_XT = [0.96, 0.76, 0.06, 1];
+        // Black EPDM sealing backing gasket flush against steel wall
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0010, xY, xZ, 0.0016, 0.0315, 0.0142), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, false, 'xt60');
+        // Golden-yellow nylon PA66 mounting flange (29.5×12.2×2.8 mm) + 2× Stainless M3 mounting bolts & washers (exact 22 mm pitch!)
+        queuePart(meshes.bevBox, M.boxAt(parentM, xWall - 0.0028, xY, xZ, 0.0028, 0.0295, 0.0122), C_XT, 0.14, 0.36, T_AMB+3, 0, null, true, 'xt60');
+        for (const dyM of [-0.0110, 0.0110]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0044, xY + dyM, xZ, 0.0062, 0.0062, 0.0008, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'xt60');
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0054, xY + dyM, xZ, 0.0046, 0.0046, 0.0018, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'xt60');
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0064, xY + dyM, xZ, 0.0021, 0.0021, 0.0004, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.20, 0.78, T_AMB+2, 0, null, false, 'xt60');
+        }
+        // Molded polarity markings on yellow flange: Red '+' (left/+Y square side) & Black '-' (right/-Y chamfered side)
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0043, xY + 0.0094, xZ + 0.0042, 0.0006, 0.0024, 0.0007), C_RED, 0.12, 0.40, T_AMB+3, 0, null, false, 'xt60');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0043, xY + 0.0094, xZ + 0.0042, 0.0006, 0.0007, 0.0024), C_RED, 0.12, 0.40, T_AMB+3, 0, null, false, 'xt60');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0043, xY - 0.0094, xZ + 0.0042, 0.0006, 0.0024, 0.0007), [0.07,0.08,0.10,1], 0.12, 0.50, T_AMB+3, 0, null, false, 'xt60');
+        // Dark deep recess interior backing + REAL hollow keyed D-shaped Amass XT60 yellow shroud!
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0042, xY, xZ, 0.0010, 0.0132, 0.0062), [0.16,0.12,0.03,1], 0.12, 0.72, T_AMB+3, 0, null, false, 'xt60');
+        queuePart(meshes.xt60Shroud, M.boxAt(parentM, xWall - 0.0038, xY, xZ, 0.0086, 0.0160, 0.0084), C_XT, 0.14, 0.34, T_AMB+3, 0, null, true, 'xt60');
+        // 2× Real 3.5 mm Gold-Plated Split-Bullet Brass Male Contacts inside recessed shroud (exact 7.2 mm pitch!)
+        for (const pyC of [0.0036, -0.0036]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0076, xY + pyC, xZ, 0.0035, 0.0035, 0.0072, 0, Math.PI/2, 0), C_BRS, 0.96, 0.14, T_AMB+4, 0, null, false, 'xt60');
+          queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0112, xY + pyC, xZ, 0.0005, 0.0028, 0.0006), [0.14,0.10,0.04,1], 0.2, 0.7, T_AMB+4, 0, null, false, 'xt60');
+        }
+        // Tethered Black Soft-Rubber IP54 Dust-Protection Cap hanging cleanly on flexible rubber loop just below XT60 port!
+        queuePart(meshes.wireXt60Cap, parentM, [0.06,0.07,0.09,1], 0.06, 0.82, T_AMB+2, 0, null, false, 'xt60');
+        queuePart(meshes.bevBox, M.boxAt(parentM, xWall - 0.0048, xY, xZ - 0.0185, 0.0062, 0.0172, 0.0094, 0, 0.15, 0), [0.07,0.08,0.10,1], 0.06, 0.84, T_AMB+2, 0, null, true, 'xt60');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0055, xY - 0.0102, xZ - 0.0185, 0.0020, 0.0048, 0.0052, 0, 0.15, 0), [0.07,0.08,0.10,1], 0.06, 0.84, T_AMB+2, 0, null, false, 'xt60');
+        // When Charging: Real Mated Yellow Amass XT60-F Plug + Black Snap-On Rear Strain-Relief Cover + Red/Black 14 AWG Tails + Charger Cord!
+        if (chgOn) {
+          queuePart(meshes.bevBox, M.boxAt(parentM, xWall - 0.0188, xY, xZ, 0.0148, 0.0160, 0.0086), C_XT, 0.14, 0.34, T_AMB+5, 0.14, null, true, 'xt60');
+          queuePart(meshes.bevBox, M.boxAt(parentM, xWall - 0.0298, xY, xZ, 0.0085, 0.0154, 0.0082), [0.09,0.10,0.12,1], 0.12, 0.52, T_AMB+5, 0, null, true, 'xt60');
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0352, xY + 0.0034, xZ, 0.0034, 0.0034, 0.0052, 0, Math.PI/2, 0), C_RED, 0.08, 0.44, T_AMB+5, 0, null, false, 'xt60');
+          queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0352, xY - 0.0034, xZ, 0.0034, 0.0034, 0.0052, 0, Math.PI/2, 0), C_BLK, 0.08, 0.46, T_AMB+5, 0, null, false, 'xt60');
+          queuePart(meshes.wireCharger, parentM, [0.10,0.11,0.14,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+        }
+
+        // 4) REAL 1:1 KCD4-201N 30A Illuminated Red Main Power Rocker Switch (Rear Panel Right: y = -0.114, z = -0.036 — Recessed Bezel, Anti-Bump Guard Ribs & Concave 'I / O' Boat Rocker!)
+        const sY = -0.114, sZ = -0.036;
+        const bezCol = [0.09, 0.10, 0.13, 1];
+        // Recessed black PA66 outer snap-in frame (24×32 mm) built from 4 real walls + dark deep interior well!
+        queuePart(meshes.bevBox,  M.boxAt(parentM, xWall - 0.0020, sY, sZ + 0.0142, 0.0036, 0.0240, 0.0036), bezCol, 0.14, 0.46, T_AMB+3, 0, null, true, 'powerSwitch');
+        queuePart(meshes.bevBox,  M.boxAt(parentM, xWall - 0.0020, sY, sZ - 0.0142, 0.0036, 0.0240, 0.0036), bezCol, 0.14, 0.46, T_AMB+3, 0, null, true, 'powerSwitch');
+        queuePart(meshes.bevBox,  M.boxAt(parentM, xWall - 0.0020, sY + 0.0102, sZ, 0.0036, 0.0036, 0.0256), bezCol, 0.14, 0.46, T_AMB+3, 0, null, true, 'powerSwitch');
+        queuePart(meshes.bevBox,  M.boxAt(parentM, xWall - 0.0020, sY - 0.0102, sZ, 0.0036, 0.0036, 0.0256), bezCol, 0.14, 0.46, T_AMB+3, 0, null, true, 'powerSwitch');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xWall - 0.0012, sY, sZ, 0.0012, 0.0172, 0.0248), [0.03,0.03,0.04,1], 0.10, 0.88, T_AMB+3, 0, null, false, 'powerSwitch');
+        // Raised protective side anti-bump guard ribs (prevents accidental shutoff against clinic doorframes!)
+        for (const sideG of [-0.0110, 0.0110]) {
+          queuePart(meshes.bevBox, M.boxAt(parentM, xWall - 0.0052, sY + sideG, sZ, 0.0046, 0.0022, 0.0295), [0.11,0.12,0.16,1], 0.16, 0.44, T_AMB+3, 0, null, true, 'powerSwitch');
+        }
+        // Real Sculpted Concave Translucent-Red Boat Rocker Paddle pivoting smoothly between ON ('I' pressed) & OFF ('O' pressed)!
+        const swM = M.m4Mul(M.m4Mul(parentM, M.m4Trans(xWall - 0.0034, sY, sZ)), M.m4RotY(swTilt));
+        const rCol = pwrOn ? [0.95, 0.14, 0.12, 1] : [0.36, 0.06, 0.07, 1];
+        const rCore = pwrOn ? [1.0, 0.24, 0.16, 1] : [0.30, 0.05, 0.06, 1];
+        const rEm  = pwrOn ? 0.62 : 0.0;
+        // Central pivot saddle + upper concave boat wing ('I') + lower concave boat wing ('O')
+        queuePart(meshes.bevBox, M.boxAt(swM, -0.0020, 0,  0.0000, 0.0056, 0.0156, 0.0095), rCore, 0.10, 0.24, T_AMB+4, rEm * 1.15, null, true, 'powerSwitch');
+        queuePart(meshes.bevBox, M.boxAt(swM, -0.0038, 0,  0.0066, 0.0046, 0.0156, 0.0102, 0, -0.24, 0), rCol, 0.12, 0.22, T_AMB+4, rEm, null, true, 'powerSwitch');
+        queuePart(meshes.bevBox, M.boxAt(swM, -0.0038, 0, -0.0066, 0.0046, 0.0156, 0.0102, 0,  0.24, 0), rCol, 0.12, 0.22, T_AMB+4, rEm * 0.85, null, true, 'powerSwitch');
+        // Crisp embossed white 'I' (ON) bar on upper wing & 'O' (OFF) ring on lower wing!
+        queuePart(meshes.flatBox, M.boxAt(swM, -0.0063, 0,  0.0072, 0.0008, 0.0014, 0.0050, 0, -0.24, 0), C_WHT, 0.08, 0.35, null, pwrOn ? 0.85 : 0.08, null, false, 'powerSwitch');
+        queuePart(meshes.cyl,     M.boxAt(swM, -0.0062, 0, -0.0072, 0.0048, 0.0048, 0.0008, 0, Math.PI/2 + 0.24, 0), C_WHT, 0.08, 0.35, null, pwrOn ? 0.65 : 0.08, null, false, 'powerSwitch');
+        queuePart(meshes.cyl,     M.boxAt(swM, -0.0065, 0, -0.0072, 0.0028, 0.0028, 0.0006, 0, Math.PI/2 + 0.24, 0), rCol,  0.12, 0.24, null, rEm * 0.85, null, false, 'powerSwitch');
+
+        // 5) 6× Real 3D Stainless M4 Hex-Socket Rear Panel Bolts with Washers cleanly around steel service plate perimeter!
+        for (const [by, bz] of [[-0.156,0.046],[0.0,0.047],[0.156,0.046],[-0.156,-0.055],[0.0,-0.057],[0.156,-0.055]]) {
           queuePart(meshes.cyl, M.boxAt(parentM, xWall - 0.0016, by, bz, 0.009, 0.009, 0.0016, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'powerbay');
           queuePart(meshes.hexNut, M.boxAt(parentM, xWall - 0.0036, by, bz, 0.0068, 0.0068, 0.0035, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
         }
@@ -915,14 +980,8 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.172, -0.018, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
           }
         }
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'xt60');
-        if (chgOn) {
-          queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
-          queuePart(meshes.wireCharger, mHull, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
-        }
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
         queueBreatherValve(mHull);
-        // CNC-Punched Rear Steel Wall (with 2× TRUE Ø38 mm Circular Holes!) + Dual Internal 4010 Fans + Smooth Chrome Wire Guards + E-Stop!
+        // CNC-Punched Rear Steel Wall (with 2× TRUE Ø38 mm Circular Holes!) + Dual Internal 4010 Fans + Smooth Chrome Wire Guards + E-Stop + Rear XT60E-M + Rear KCD4 Switch!
         queuePunchedRearWall(mHull, -0.2596);
         queueRearFan4010(mHull, -0.2535,  0.102, 0.015, sim.bayFanAngleL, sim.bayFanRpmL);
         queueRearFan4010(mHull, -0.2535, -0.102, 0.015, sim.bayFanAngleR, sim.bayFanRpmR);
@@ -970,15 +1029,7 @@ window.MedBot = window.MedBot || {};
               queuePart(meshes.cyl, M.boxAt(chM, rx, s * 0.171, -0.018, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
             }
           }
-          // Left steel mounting boss ear holding main red power rocker switch at x = -0.180 + external XT60/switch faces
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.169, -0.028, 0.026, 0.0028, 0.036), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, false, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.172, -0.025, 0.022, 0.008, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'xt60');
-          if (chgOn) {
-            queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
-            queuePart(meshes.wireCharger, chM, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
-          }
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
-          // Right steel mounting boss ear holding M12 IP67 ePTFE Breather Valve at x = -0.180, y = -0.170 (symmetric to left power switch!)
+          // Right steel mounting boss ear holding M12 IP67 ePTFE Breather Valve at x = -0.180, y = -0.170
           queuePart(meshes.bevBox, M.boxAt(chM, -0.180, -0.169, -0.028, 0.026, 0.0028, 0.036), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, false, 'breatherValve');
           queueBreatherValve(chM);
           queuePart(meshes.hexNut, M.boxAt(chM, -0.180, -0.165, -0.025, 0.016, 0.016, 0.004, Math.PI/2, 0, 0), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false, 'breatherValve');
@@ -988,8 +1039,7 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, -0.054, 0.48, 0.0025, 0.016), [0.18,0.20,0.24,1], 0.82, 0.30, T_AMB+3, 0, null, false, 'powerbay');
           }
           if (chgOn) {
-            queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
-            queuePart(meshes.wireCharger, chM, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+            queuePart(meshes.wireCharger, chM, [0.10,0.11,0.14,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
           }
         }
 
@@ -1325,8 +1375,19 @@ window.MedBot = window.MedBot || {};
         if (exp > 0.12) {
           queuePart(meshes.cyl, M.boxAt(chM, estopX - 0.003, 0.0, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
         }
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'xt60');
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
+        // Rear Interior Body of Amass XT60E-M (y=+0.114, z=-0.034): Yellow rear block + 2× M3 inner locknuts + Gold solder cups + Red/Black heat-shrink sleeves!
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.254, 0.114, -0.034, 0.008, 0.0156, 0.0082), [0.96,0.76,0.06,1], 0.14, 0.36, T_AMB+3, 0, null, false, 'xt60');
+        for (const dyM of [-0.0110, 0.0110]) {
+          queuePart(meshes.hexNut, M.boxAt(chM, -0.256, 0.114 + dyM, -0.034, 0.0056, 0.0056, 0.0026, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'xt60');
+        }
+        queuePart(meshes.cyl, M.boxAt(chM, -0.247, 0.118, -0.034, 0.0044, 0.0044, 0.0068, 0, Math.PI/2, 0), C_RED, 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.247, 0.110, -0.034, 0.0044, 0.0044, 0.0068, 0, Math.PI/2, 0), C_BLK, 0.08, 0.50, T_AMB+4, 0, null, false, 'xt60');
+        // Rear Interior Body of KCD4-201N Main Power Switch (y=-0.114, z=-0.036): Black PA66 housing + 4× 6.3mm brass Faston spade terminals + insulated crimp boots!
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.250, -0.114, -0.036, 0.015, 0.020, 0.026), [0.09,0.10,0.13,1], 0.14, 0.48, T_AMB+3, 0, null, true, 'powerSwitch');
+        for (const [syT, szT, bootC] of [[0.0042, 0.0052, C_RED], [-0.0042, 0.0052, C_RED], [0.0042, -0.0052, C_RED], [-0.0042, -0.0052, C_BLK]]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.240, -0.114 + syT, -0.036 + szT, 0.0065, 0.0014, 0.0056), C_BRS, 0.94, 0.18, T_AMB+4, 0, null, false, 'powerSwitch');
+          queuePart(meshes.bevBox,  M.boxAt(chM, -0.237, -0.114 + syT, -0.036 + szT, 0.0055, 0.0036, 0.0066), bootC, 0.10, 0.45, T_AMB+4, 0, null, false, 'powerSwitch');
+        }
 
         // 5. 2× STRUCTURAL THREADED M8 STEEL CROSS-RODS + CNC ALUMINUM PILLOW BLOCKS + M8 HEX NUTS!
         for (const rx of [0.060, -0.135]) {
@@ -1376,11 +1437,13 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.wireImuI2c,   chM, [0.96,0.52,0.14,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'imu');
         queuePart(meshes.wireHallL,    chM, [0.46,0.50,0.56,1], 0.08, 0.52, T_AMB+6, 0, null, false, 'powerbay');
         queuePart(meshes.wireHallR,    chM, [0.46,0.50,0.56,1], 0.08, 0.52, T_AMB+6, 0, null, false, 'powerbay');
-        // Rear Panel Safety & Auxiliary Wiring: E-Stop Loop, XT60 Charge Port + Switch, & 40mm Fan!
+        // Rear Panel Safety & Auxiliary Wiring: E-Stop Loop, Rear XT60E-M Charge Port + Rear KCD4 Main Power Switch, & Dual 40mm Fans!
         queuePart(meshes.wireEstopA,   chM, [0.88,0.16,0.16,1], 0.08, 0.44, T_AMB+5, 0, null, false, 'powerbay');
         queuePart(meshes.wireEstopB,   chM, [0.76,0.12,0.12,1], 0.08, 0.44, T_AMB+5, 0, null, false, 'powerbay');
-        queuePart(meshes.wireXt60Pos,  chM, C_RED, 0.08, 0.42, T_AMB+4, 0, null, false, 'powerbay');
-        queuePart(meshes.wireXt60Neg,  chM, C_BLK, 0.08, 0.45, T_AMB+4, 0, null, false, 'powerbay');
+        queuePart(meshes.wireXt60Pos,  chM, C_RED, 0.08, 0.42, T_AMB+4, 0, null, false, 'xt60');
+        queuePart(meshes.wireXt60Neg,  chM, C_BLK, 0.08, 0.45, T_AMB+4, 0, null, false, 'xt60');
+        queuePart(meshes.wireSwIn,     chM, C_RED, 0.08, 0.42, T_AMB+4, 0, null, false, 'powerSwitch');
+        queuePart(meshes.wireSwOut,    chM, [0.88,0.28,0.14,1], 0.08, 0.44, T_AMB+4, 0, null, false, 'powerSwitch');
         queuePart(meshes.wireFanPwr,   chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'fanRear');
         queuePart(meshes.wireFanPwrR,  chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'fanRear');
         // New Radio-Amateur Sensor Wires: 2× NTC 10K Heatsink Leads, DHT22 3-Wire, DS3231 RTC I2C Ribbon, & Front Cliff/Headlight Bulkhead Continuations!
