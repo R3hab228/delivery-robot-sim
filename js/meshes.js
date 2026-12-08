@@ -333,19 +333,23 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('μ = 0.22 (СКОЛЬЗКО)', w / 2, h / 2 + 28);
       }, false),
 
-      // Satin metallic gold painted/3D-printed finish matching the photo's warm gold sheen!
+      // Brushed Anodized Gold Sheet Aluminum (real 2.0-3.0 mm bent metal finish, directional micro-brushing!)
       goldGrain: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, '#e3b54d'); g.addColorStop(0.35, '#cfa037'); g.addColorStop(0.7, '#d8aa42'); g.addColorStop(1, '#ba8827');
+        g.addColorStop(0, '#e5bc54'); g.addColorStop(0.32, '#cfa036'); g.addColorStop(0.68, '#dcb045'); g.addColorStop(1, '#b88622');
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-        for (let y = 0; y < h; y += 2) {
-          ctx.fillStyle = (y % 4 === 0) ? 'rgba(255,248,220,0.055)' : 'rgba(90,55,10,0.035)';
+        // Fine directional anodized aluminum brush lines
+        for (let y = 0; y < h; y += 1) {
+          const a = (y % 3 === 0) ? 0.065 : ((y % 2 === 0) ? 0.03 : 0.045);
+          ctx.fillStyle = (y % 2 === 0) ? `rgba(255,250,225,${a})` : `rgba(85,52,10,${a * 0.75})`;
           ctx.fillRect(0, y, w, 1);
         }
-        for (let i = 0; i < 2400; i++) {
-          ctx.fillStyle = `rgba(255,245,195,${Math.random()*0.07})`;
-          ctx.fillRect(Math.random()*w, Math.random()*h, 1.5, 1.5);
+        // Subtle metallic flake sheen & machined border bevel
+        for (let i = 0; i < 1600; i++) {
+          ctx.fillStyle = `rgba(255,248,210,${Math.random()*0.06})`;
+          ctx.fillRect(Math.random()*w, Math.random()*h, 6 + Math.random()*16, 1);
         }
+        ctx.strokeStyle = 'rgba(255,245,200,0.22)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
       }, false),
 
       // Crinkled iridescent/metallic thermal foil (exact photo look!)
@@ -441,24 +445,101 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('DELIVERY ROBOT v1.2', 626, 144);
       }, false),
 
-      // Laser-cut black acrylic/plywood hull panel with subtle dark grain + finger-joint edge accents
+      // Matte Black Powder-Coated 2.0 mm Sheet Steel/Aluminum Lower Hull (NO plywood — real bent metal!)
       hullBlack: makeCanvasTex(gl, 512, 256, (ctx, w, h) => {
-        ctx.fillStyle = '#14171c'; ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 1200; i++) {
-          ctx.fillStyle = 'rgba(255,255,255,0.015)';
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#1d2128'); g.addColorStop(0.5, '#15181e'); g.addColorStop(1, '#101318');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Fine matte sand-blasted powder-coat texture
+        for (let i = 0; i < 3800; i++) {
+          ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
           ctx.fillRect(Math.random()*w, Math.random()*h, 2, 2);
         }
-        // Subtle laser-cut corner finger-joint tabs (brown/charred plywood edge like in photo!)
-        ctx.fillStyle = '#5c4328';
-        for (let y = 18; y < h - 18; y += 36) {
-          ctx.fillRect(0, y, 7, 16);
-          ctx.fillRect(w - 7, y, 7, 16);
+        // Bent sheet-metal flange seam lines along top/bottom & corners
+        ctx.strokeStyle = 'rgba(148,163,184,0.18)'; ctx.lineWidth = 2;
+        ctx.strokeRect(10, 10, w - 20, h - 20);
+        // Stainless M4 hex-socket sheet-metal rivets/bolts around perimeter
+        for (const [sx, sy] of [[24,24],[w/2,24],[w-24,24],[24,h-24],[w/2,h-24],[w-24,h-24]]) {
+          ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, Math.PI*2); ctx.fill();
         }
-        // Subtle M3 screw heads near corners
-        ctx.fillStyle = '#94a3b8';
-        for (const [sx, sy] of [[24,24],[w-24,24],[24,h-24],[w-24,h-24]]) {
-          ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI*2); ctx.fill();
+      }, false),
+
+      // 3D-Printed Dark-Grey PETG Micro-Layer Texture (0.2 mm FDM lines for genuine plastic mounts/collars!)
+      petg: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#3d434d'; ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 3) {
+          ctx.fillStyle = (y % 6 === 0) ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.10)';
+          ctx.fillRect(0, y, w, 1.5);
         }
+      }, true),
+
+      // Helical Stainless Steel M8 Threaded Rod Texture
+      threadM8: makeCanvasTex(gl, 256, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 6) {
+          ctx.fillStyle = 'rgba(30,41,59,0.52)'; ctx.fillRect(x, 0, 2.5, h);
+          ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x + 2.5, 0, 1.5, h);
+        }
+      }, true),
+
+      // Off-Road Rubber Tire Sidewall Grain + White Technical Lettering ("Ø160×65 • 6×6 ROVER")
+      tireSide: makeCanvasTex(gl, 512, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#15181d'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 3600; i++) {
+          ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+        }
+        ctx.fillStyle = 'rgba(226,232,240,0.68)'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('Ø160×65  OFF-ROAD 6×6', 128, 30);
+        ctx.fillText('DELIVERY ROBOT  M+S', 384, 30);
+        ctx.fillText('Ø160×65  OFF-ROAD 6×6', 128, 108);
+        ctx.fillText('DELIVERY ROBOT  M+S', 384, 108);
+      }, true),
+
+      // Embossed Blue HDPE Freezer PCM Cold-Pack Texture
+      pcmPack: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#0ea5e9'); g.addColorStop(0.5, '#0284c7'); g.addColorStop(1, '#0369a1');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Molded HDPE reinforcement ribs
+        for (let x = 22; x < w - 16; x += 36) {
+          ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x, 18, 8, h - 36);
+          ctx.fillStyle = 'rgba(3,50,90,0.22)'; ctx.fillRect(x + 8, 18, 4, h - 36);
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('PCM +4°C', w / 2, h / 2 - 4);
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText('MEDICAL COLD PACK', w / 2, h / 2 + 24);
+      }, false),
+
+      // Crisp Medical Vaccine Vial Wrap-Around Label + Barcode
+      vialLabel: makeCanvasTex(gl, 256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(0, 0, w, 24);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('VACCINE • 2–8°C', w / 2, 17);
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('LOT #M26-04', w / 2, 52);
+        // Crisp miniature barcode
+        for (let x = 28; x < w - 28; x += 6) {
+          ctx.fillRect(x, 66, (x % 12 === 0) ? 3.5 : 1.5, 42);
+        }
+      }, false),
+
+      // Rear Black Anodized Aluminum Technical Warning & Port Nameplate
+      rearPlate: makeCanvasTex(gl, 512, 160, (ctx, w, h) => {
+        ctx.fillStyle = '#0f131a'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(14, 14, 154, 42);
+        ctx.fillStyle = '#090b10'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('⚡ 12.8V LiFePO4', 91, 43);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(344, 14, 154, 42);
+        ctx.fillStyle = '#ffffff'; ctx.fillText('🛑 E-STOP 30A', 421, 43);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 22px monospace';
+        ctx.fillText('DELIVERY ROBOT v1.2 • 6×6 ROVER', w / 2, 102);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('XT60 CHARGE • FAN 12V • MAN 2026', w / 2, 136);
       }, false),
 
       rpi5: makeCanvasTex(gl, 512, 320, (ctx, w, h) => {
@@ -611,6 +692,7 @@ window.MedBot = window.MedBot || {};
       }, false),
 
       w3230: gl.createTexture(),
+      oled: gl.createTexture(),
       dynoScreen: gl.createTexture()
     };
 
@@ -691,7 +773,46 @@ window.MedBot = window.MedBot || {};
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
 
-    return { meshes, textures, updateThermometerTex, updateDynoScreenTex };
+    // Live 0.96" Dual-Color SSD1306 OLED Status Screen (Yellow top band + Cyan bottom band!)
+    const oledCanvas = document.createElement('canvas');
+    oledCanvas.width = 256; oledCanvas.height = 128;
+    const oledCtx = oledCanvas.getContext('2d');
+    let lastOledStr = '';
+    function updateOledTex(sim) {
+      if (!sim) return;
+      const sn = sim.sensors ? sim.sensors.sonar : null;
+      const cCm = sn ? sn[1].cm : 120;
+      const lidOk = !sim.sensors || sim.sensors.reedMc38.closed;
+      const key = `${Math.round(sim.soc)}_${sim.voltage.toFixed(1)}_${sim.current.toFixed(1)}_${Math.round(cCm/5)}_${lidOk?1:0}`;
+      if (key === lastOledStr) return;
+      lastOledStr = key;
+      oledCtx.fillStyle = '#03060c'; oledCtx.fillRect(0, 0, 256, 128);
+      // Top yellow OLED pixel band (classic SSD1306 yellow/blue dual-zone OLED!)
+      oledCtx.fillStyle = '#fde047';
+      oledCtx.font = 'bold 22px monospace'; oledCtx.textAlign = 'left';
+      oledCtx.fillText(`ROS2 OK`, 10, 26);
+      oledCtx.textAlign = 'right';
+      oledCtx.fillText(`${Math.round(sim.soc)}%`, 246, 26);
+      oledCtx.fillStyle = '#1e293b'; oledCtx.fillRect(0, 34, 256, 3);
+      // Bottom glowing cyan OLED pixel band
+      oledCtx.fillStyle = '#38bdf8'; oledCtx.textAlign = 'left';
+      oledCtx.font = 'bold 26px monospace';
+      oledCtx.fillText(`${sim.voltage.toFixed(1)}V ${sim.current.toFixed(1)}A`, 10, 72);
+      oledCtx.font = 'bold 20px monospace';
+      oledCtx.fillText(`SON:${cCm}cm`, 10, 110);
+      oledCtx.textAlign = 'right';
+      oledCtx.fillStyle = lidOk ? '#38bdf8' : '#ef4444';
+      oledCtx.fillText(lidOk ? 'LID:OK' : 'LID:OPN', 246, 110);
+
+      gl.bindTexture(gl.TEXTURE_2D, textures.oled);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, oledCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    return { meshes, textures, updateThermometerTex, updateDynoScreenTex, updateOledTex };
   }
 
   MB.Assets = { initAssets };

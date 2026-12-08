@@ -71,7 +71,14 @@ window.MedBot = window.MedBot || {};
         }
         vec3 L = normalize(uLightDir), H = normalize(V + L);
         float NoL = max(dot(N, L), 0.0), NoV = max(dot(N, V), 0.001), NoH = max(dot(N, H), 0.0), VoH = max(dot(V, H), 0.0);
-        float rough = clamp(uRough, 0.05, 0.98), a = rough * rough, a2 = a * a;
+        float rough = clamp(uRough, 0.05, 0.98);
+        // Subtle procedural micro-grain roughness for vulcanized rubber & matte powder-coated metal!
+        float grain = sin(vWorldPos.x * 230.0) * cos(vWorldPos.y * 230.0) * sin(vWorldPos.z * 230.0);
+        if (rough > 0.55) {
+          rough = clamp(rough + grain * 0.045, 0.05, 0.98);
+          base *= (1.0 + grain * 0.025);
+        }
+        float a = rough * rough, a2 = a * a;
         float dDen = (NoH * NoH * (a2 - 1.0) + 1.0);
         float D = a2 / (PI * dDen * dDen + 0.0001);
         float k = ((rough + 1.0) * (rough + 1.0)) / 8.0;
@@ -81,21 +88,23 @@ window.MedBot = window.MedBot || {};
         vec3 spec = (D * G * F) / (4.0 * NoV * NoL + 0.001);
         vec3 kD = (1.0 - F) * (1.0 - uMetal);
         float sh = calcShadow(vShadowPos, N, L);
-        vec3 direct = (kD * base / PI + spec) * vec3(2.38, 2.30, 2.18) * NoL * sh;
-        // Studio 3-point fill & cool rim light for realistic metallic gold, aluminum 2020 & crinkled foil depth!
+        vec3 direct = (kD * base / PI + spec) * vec3(2.42, 2.34, 2.22) * NoL * sh;
+        // Studio 3-point fill & cool rim light for realistic anodized sheet metal, aluminum 2020 & foil depth!
         vec3 L2 = normalize(vec3(-0.68, -0.55, 0.52));
         float NoL2 = max(dot(N, L2), 0.0);
         vec3 H2 = normalize(V + L2);
-        float spec2 = pow(max(dot(N, H2), 0.0), mix(12.0, 96.0, 1.0 - rough)) * (0.20 + 0.55 * uMetal);
-        vec3 fillLight = (kD * base * 0.42 + F * spec2) * vec3(0.74, 0.84, 0.98) * NoL2;
+        float spec2 = pow(max(dot(N, H2), 0.0), mix(14.0, 110.0, 1.0 - rough)) * (0.22 + 0.62 * uMetal);
+        vec3 fillLight = (kD * base * 0.42 + F * spec2) * vec3(0.76, 0.86, 1.0) * NoL2;
+        // 3-Zone Studio Workshop IBL (Floor bounce + Crisp Metallic Horizon Band + Dual Overhead Softboxes!)
         vec3 R = reflect(-V, N);
-        float envMix = smoothstep(-0.35, 0.65, R.z);
-        vec3 envRefl = mix(vec3(0.24, 0.27, 0.32), vec3(0.88, 0.92, 0.98), envMix);
-        envRefl += vec3(0.96, 0.94, 0.90) * pow(max(dot(R, normalize(vec3(-0.55, 0.48, 0.72))), 0.0), 14.0) * (1.0 - rough) * 0.62;
-        // Subtle floor contact AO so tires and lower hull feel grounded!
+        float horizonBand = smoothstep(-0.14, 0.14, R.z);
+        vec3 envRefl = mix(vec3(0.18, 0.21, 0.26), vec3(0.86, 0.90, 0.96), horizonBand);
+        envRefl += vec3(1.0, 0.97, 0.92) * pow(max(dot(R, normalize(vec3(-0.55, 0.48, 0.72))), 0.0), 22.0) * (1.0 - rough) * 0.78;
+        envRefl += vec3(0.82, 0.92, 1.0) * pow(max(dot(R, normalize(vec3( 0.62,-0.35, 0.70))), 0.0), 28.0) * (1.0 - rough) * 0.52;
+        // Subtle floor contact AO so tires and lower metal hull feel grounded!
         float ao = mix(0.76, 1.0, smoothstep(0.0, 0.12, vWorldPos.z));
         vec3 hemi = mix(vec3(0.20, 0.22, 0.27), vec3(0.56, 0.60, 0.66), N.z * 0.5 + 0.5) * ao;
-        vec3 col = direct + fillLight + kD * base * hemi * 0.92 + envRefl * F * (1.0 - rough * 0.70) * (0.48 + 0.52 * sh) + base * uEmissive;
+        vec3 col = direct + fillLight + kD * base * hemi * 0.90 + envRefl * F * (1.0 - rough * 0.66) * (0.52 + 0.48 * sh) + base * uEmissive;
         if (uHighlight > 0.5) {
           float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
           col = mix(col, vec3(0.08, 0.86, 1.0), 0.25 + rim * 0.65);
@@ -230,7 +239,26 @@ window.MedBot = window.MedBot || {};
         ux*thick, uy*thick, uz*thick, 0,
         mx, my, mz, 1
       ]);
-      queuePart(meshes.extr2020, m, [0.86,0.89,0.93,1], 0.88, 0.24, T_AMB+2, 0, null, true, partId);
+      queuePart(meshes.extr2020, m, [0.88,0.91,0.95,1], 0.92, 0.20, T_AMB+2, 0, null, true, partId);
+      // Black ABS 2020 end-caps + cast aluminum L-corner gussets with stainless M5 bolts at strut joints!
+      for (const frac of [0.06, 0.94]) {
+        const cx = pA[0] + dx*len*frac, cy = pA[1] + dy*len*frac, cz = pA[2] + dz*len*frac;
+        const mGus = new Float32Array([
+          dx*0.020, dy*0.020, dz*0.020, 0,
+          vx*(thick*1.12), vy*(thick*1.12), vz*(thick*1.12), 0,
+          ux*(thick*1.18), uy*(thick*1.18), uz*(thick*1.18), 0,
+          cx - ux*(thick*0.08), cy - uy*(thick*0.08), cz - uz*(thick*0.08), 1
+        ]);
+        queuePart(meshes.bevBox, mGus, [0.76,0.80,0.86,1], 0.90, 0.24, T_AMB+2, 0, null, false, partId);
+      }
+      // Black plastic 20x20x3 mm end-cap at outer wheel end
+      const mCap = new Float32Array([
+        dx*0.003, dy*0.003, dz*0.003, 0,
+        vx*thick, vy*thick, vz*thick, 0,
+        ux*thick, uy*thick, uz*thick, 0,
+        pB[0], pB[1], pB[2], 1
+      ]);
+      queuePart(meshes.flatBox, mCap, [0.08,0.09,0.11,1], 0.08, 0.55, T_AMB+2, 0, null, false, partId);
       if (withWire) {
         const wOff = thick * 0.62;
         const mw = new Float32Array([
@@ -240,6 +268,17 @@ window.MedBot = window.MedBot || {};
           mx + ux*wOff, my + uy*wOff, mz + uz*wOff, 1
         ]);
         queuePart(meshes.flatBox, mw, [0.06,0.07,0.08,1], 0.08, 0.55, T_AMB+4, 0, null, false, partId);
+        // 3x Black Nylon Cable Zip-Ties clamping the motor cable tightly to the 2020 aluminum extrusion!
+        for (const zf of [0.25, 0.50, 0.75]) {
+          const zx = pA[0] + dx*len*zf, zy = pA[1] + dy*len*zf, zz = pA[2] + dz*len*zf;
+          const mz = new Float32Array([
+            dx*0.0045, dy*0.0045, dz*0.0045, 0,
+            vx*(thick*1.16), vy*(thick*1.16), vz*(thick*1.16), 0,
+            ux*(thick*1.32), uy*(thick*1.32), uz*(thick*1.32), 0,
+            zx + ux*(thick*0.14), zy + uy*(thick*0.14), zz + uz*(thick*0.14), 1
+          ]);
+          queuePart(meshes.flatBox, mz, [0.05,0.06,0.07,1], 0.08, 0.52, T_AMB+2, 0, null, false, partId);
+        }
       }
     }
 
@@ -249,36 +288,40 @@ window.MedBot = window.MedBot || {};
       baseW = M.m4Mul(baseW, M.m4RotX(-Math.PI / 2));
       baseW = M.m4Mul(baseW, M.m4RotZ(w.rot));
       const tireT = sim.temp.tires[idx];
-      const tireCol = w.slipping ? [0.40,0.14,0.11,1] : [0.08,0.09,0.10,1];
+      const tireCol = w.slipping ? [0.46,0.16,0.13,1] : [0.92,0.92,0.94,1];
       const lugCol = w.slipping ? [0.34,0.11,0.09,1] : [0.055,0.06,0.07,1];
 
-      // Bulbous sculpted off-road tire carcass
-      queuePart(meshes.tire, M.m4Mul(baseW, M.m4Scale(0.150, 0.150, 0.068)), tireCol, 0.02, 0.86, tireT, 0, null, true, 'wheel');
+      // Bulbous sculpted off-road rubber tire carcass with grained sidewall & white technical lettering!
+      queuePart(meshes.tire, M.m4Mul(baseW, M.m4Scale(0.150, 0.150, 0.068)), tireCol, 0.02, 0.88, tireT, 0, tex.tireSide, true, 'wheel');
 
-      // 3-Row Chunky Off-Road Tread Blocks (Heavy shoulder lugs + staggered center chevrons like real RC tires in photo!)
+      // 3-Row Chunky Off-Road Tread Blocks (Heavy shoulder lugs + staggered center chevrons!)
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         const aHalf = a + Math.PI / 16;
-        // Left & Right heavy outer shoulder lugs wrapping slightly down sidewall
         const lugL = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(a)), M.m4Mul(M.m4Trans(0.0755, 0,  0.021), M.m4Mul(M.m4RotX( 0.24), M.m4Scale(0.013, 0.021, 0.024))));
         const lugR = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(aHalf)), M.m4Mul(M.m4Trans(0.0755, 0, -0.021), M.m4Mul(M.m4RotX(-0.24), M.m4Scale(0.013, 0.021, 0.024))));
-        // Center staggered diamond/chevron block
         const lugC = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(a + (i%2 ? 0.08 : -0.08))), M.m4Mul(M.m4Trans(0.077, 0, 0), M.m4Mul(M.m4RotX(i%2 ? 0.35 : -0.35), M.m4Scale(0.011, 0.016, 0.022))));
         queuePart(meshes.bevBox, lugL, lugCol, 0.02, 0.90, tireT, 0, null, true, 'wheel');
         queuePart(meshes.bevBox, lugR, lugCol, 0.02, 0.90, tireT, 0, null, true, 'wheel');
         queuePart(meshes.bevBox, lugC, lugCol, 0.02, 0.88, tireT, 0, null, false, 'wheel');
       }
 
-      // Deep-Dish Gloss-Black 5-Spoke RC Rim (exact look of the glossy black concave rims in the photo!)
-      queuePart(meshes.rim, M.m4Mul(baseW, M.m4Scale(0.090, 0.090, 0.056)), [0.06,0.07,0.085,1], 0.42, 0.22, T_AMB+3, 0, null, true, 'wheel');
-      // 5 twin-ribbed gloss-black spokes recessed slightly inside rim dish
+      // Deep-Dish Gloss-Black 5-Spoke Aluminum Beadlock Rim + 6x Stainless Beadlock Bolts + Valve Stem!
+      queuePart(meshes.rim, M.m4Mul(baseW, M.m4Scale(0.090, 0.090, 0.056)), [0.07,0.08,0.10,1], 0.68, 0.20, T_AMB+3, 0, null, true, 'wheel');
       for (let s = 0; s < 5; s++) {
         const ang = (s / 5) * Math.PI * 2;
-        queuePart(meshes.bevBox, M.m4Mul(M.m4Mul(baseW, M.m4RotZ(ang)), M.m4Mul(M.m4Trans(0.022, 0, 0), M.m4Scale(0.042, 0.011, 0.026))), [0.09,0.10,0.12,1], 0.48, 0.24, T_AMB+3, 0, null, true, 'wheel');
+        queuePart(meshes.bevBox, M.m4Mul(M.m4Mul(baseW, M.m4RotZ(ang)), M.m4Mul(M.m4Trans(0.022, 0, 0), M.m4Scale(0.042, 0.011, 0.026))), [0.10,0.11,0.13,1], 0.72, 0.22, T_AMB+3, 0, null, true, 'wheel');
       }
-      // Recessed metallic center hub cap + stainless M4 wheel locknut
-      queuePart(meshes.cyl, M.m4Mul(baseW, M.m4Scale(0.026, 0.026, 0.032)), [0.14,0.16,0.19,1], 0.65, 0.26, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
-      queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.82,0.86,0.90,1], 0.94, 0.16, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
+      // 6x Stainless M3 beadlock perimeter bolts on outer rim face + brass tire valve stem
+      const outSign = idx < 3 ? 1 : -1;
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2;
+        queuePart(meshes.hexNut, M.m4Mul(M.m4Mul(baseW, M.m4RotZ(ba)), M.m4Mul(M.m4Trans(0.039, 0, outSign * 0.027), M.m4Scale(0.0055, 0.0055, 0.004))), [0.86,0.90,0.94,1], 0.95, 0.14, T_AMB+3, 0, null, false, 'wheel');
+      }
+      queuePart(meshes.cyl, M.m4Mul(baseW, M.m4Mul(M.m4Trans(0.033, 0.008, outSign * 0.024), M.m4Scale(0.0038, 0.0038, 0.010))), [0.88,0.72,0.26,1], 0.94, 0.18, T_AMB+3, 0, null, false, 'wheel');
+      // Recessed machined aluminum center hub cap + stainless M4 locknut
+      queuePart(meshes.cyl, M.m4Mul(baseW, M.m4Scale(0.026, 0.026, 0.032)), [0.18,0.20,0.24,1], 0.85, 0.22, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
+      queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.86,0.90,0.94,1], 0.95, 0.14, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
       addPickable('wheel', [w.x, w.y, w.z], 0.095);
     }
 
@@ -501,32 +544,39 @@ window.MedBot = window.MedBot || {};
         }
       }
 
-      // Lower Black Laser-Cut Power Bay + Finger-Joint Edges + Workshop Micro-Details
+      // Lower Black Powder-Coated 2.0 mm Sheet-Metal Power Bay (Real Bent Steel/Aluminum + M4 Rivets + Nameplate!)
       addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17);
       if (!showInt) {
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.20, 0.42, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         for (const side of [1, -1]) {
           for (let vi = 0; vi < 5; vi++) {
             queuePart(meshes.flatBox, M.boxAt(mHull, -0.06+vi*0.026, side*0.171, 0.028, 0.012, 0.004, 0.036), [0.02,0.03,0.04,1], 0.1, 0.9, (side>0?sim.temp.btsL:sim.temp.btsR)*0.85, 0, null, false, 'powerbay');
           }
           for (const gx of [0.060, -0.135]) {
-            queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.173, -0.018, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), [0.18,0.20,0.24,1], 0.1, 0.7, T_AMB+3, 0, null, false, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.173, -0.018, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
           }
         }
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.25, 0.55, T_AMB+8, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
         queuePart(meshes.cyl, M.boxAt(mHull, -0.266, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+        // Rear anodized aluminum technical warning & port nameplate!
+        queuePart(meshes.flatBox, M.boxAt(mHull, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
       } else {
-        // In exploded mode, drop the lower hull shell cleanly below the floating 1:1 electronics!
+        // In exploded mode, drop the 2.0 mm bent sheet-metal lower hull shell cleanly below the electronics!
         if (exp > 0.12) {
-          queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.045, 0.48, 0.34, 0.036), [1,1,1,1], 0.20, 0.45, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.048, 0.48, 0.34, 0.022), [1,1,1,1], 0.72, 0.36, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         }
-        // ========== 1:1 MILLIMETER-EXACT PROFESSIONAL POWER BAY INTERIOR (480 × 340 × 125 mm) ==========
-        // Base Structural Floor Plate (480×340×6 mm) + subtle 4 corner aluminum mounting L-posts
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.02, 0, -0.063, 0.48, 0.34, 0.008), [0.13,0.14,0.17,1], 0.28, 0.52, T_AMB+3, 0, null, true, 'powerbay');
-        for (const [px, py] of [[-0.245,0.155],[-0.245,-0.155],[0.205,0.155],[0.205,-0.155]]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, px, py, -0.004, 0.014, 0.014, 0.114), [0.22,0.24,0.28,1], 0.65, 0.36, T_AMB+2, 0, null, false, 'powerbay');
+        // ========== 1:1 MILLIMETER-EXACT SHEET-METAL POWER BAY INTERIOR (480 × 340 × 125 mm, 3.0 mm Aluminum Base!) ==========
+        // Real 3.0 mm structural brushed aluminum base plate + 2.0 mm bent aluminum corner mounting L-brackets
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.02, 0, -0.062, 0.48, 0.34, 0.0035), [0.22,0.25,0.30,1], 0.84, 0.28, T_AMB+3, 0, null, true, 'powerbay');
+        // 2.0 mm folded perimeter bottom stiffening lip
+        for (const sy of [0.168, -0.168]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, -0.054, 0.48, 0.0025, 0.016), [0.18,0.20,0.24,1], 0.82, 0.30, T_AMB+3, 0, null, false, 'powerbay');
+        }
+        for (const [px, py] of [[-0.248,0.160],[-0.248,-0.160],[0.208,0.160],[0.208,-0.160]]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, px, py, -0.004, 0.012, 0.0025, 0.116), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, px, py, -0.004, 0.0025, 0.012, 0.116), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
         }
 
         // 1. REAL 1:1 12.8V 12Ah LiFePO4 4S BATTERY PACK (151 × 98 × 84 mm) — sits cleanly BETWEEN the two M8 rods!
@@ -666,9 +716,9 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
 
-        // 5. 2× STRUCTURAL M8 STEEL CROSS-RODS + MACHINED ALUMINUM PILLOW BLOCKS + M8 HEX NUTS!
+        // 5. 2× STRUCTURAL THREADED M8 STEEL CROSS-RODS + CNC ALUMINUM PILLOW BLOCKS + M8 HEX NUTS!
         for (const rx of [0.060, -0.135]) {
-          queuePart(meshes.cyl, M.boxAt(chM, rx, 0, 0.016, 0.008, 0.008, 0.36, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+2, 0, null, true, 'powerbay');
+          queuePart(meshes.cyl, M.boxAt(chM, rx, 0, 0.016, 0.008, 0.008, 0.36, Math.PI/2, 0, 0), [1,1,1,1], 0.94, 0.18, T_AMB+2, 0, tex.threadM8, true, 'powerbay');
           for (const s of [1, -1]) {
             queuePart(meshes.bevBox, M.boxAt(chM, rx, s * 0.154, 0.016, 0.026, 0.018, 0.028), C_ALU, 0.90, 0.24, T_AMB+2, 0, null, true, 'powerbay');
             queuePart(meshes.hexNut, M.boxAt(chM, rx, s * 0.138, 0.016, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'powerbay');
@@ -714,31 +764,75 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.wireFanPwr,   chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'powerbay');
       }
 
-      // Satin Metallic Gold Upper Deck & Octagonal Tray Walls (lifts cleanly on mDeck during Exploded View!)
-      if (!showInt) queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, 0, 0.062, 0.62, 0.44, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
-      else {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015,  0.205, 0.062, 0.62, 0.030, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, -0.205, 0.062, 0.62, 0.030, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.265, 0, 0.062, 0.12, 0.44, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
+      // Brushed Anodized Gold 3.0 mm Sheet-Metal Upper Deck + Folded Edge Flanges + 2.5 mm Bent Octagonal Tray Walls!
+      if (!showInt) {
+        // Real 3.0 mm sheet aluminum deck plate (top at z=0.0685) + 12 mm down-bent perimeter stiffening flanges (2.5 mm wall!)
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, 0, 0.067, 0.62, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      } else {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015,  0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, -0.205, 0.067, 0.62, 0.030, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.265, 0, 0.067, 0.12, 0.44, 0.0035), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       }
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035,  0.190, 0.108, 0.46, 0.013, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035, -0.190, 0.108, 0.46, 0.013, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1975, 0.108, 0.43, 0.002, 0.072), [1,1,1,1], 0.08, 0.58, T_AMB+2, 0, tex.trayLabel, false);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1975, 0.108, 0.43, 0.002, 0.072), [1,1,1,1], 0.08, 0.58, T_AMB+2, 0, tex.trayLabel, false);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.265, 0, 0.108, 0.013, 0.38, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.013, 0.25, 0.068), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      // 2.5 mm down-bent sheet-metal deck perimeter edge flanges (gives true stamped aluminum edge silhouette!)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015,  0.219, 0.060, 0.62, 0.0028, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015, -0.219, 0.060, 0.62, 0.0028, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.324,  0,     0.060, 0.0028, 0.44, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck,-0.294,  0,     0.060, 0.0028, 0.44, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+
+      // Live Addressable WS2812B Status LED Strips in Aluminum Diffuser Channels (Front + Rear: Turn Signals, Brake, Status!)
+      const ledBlink = Math.sin(sim.simTime * 11.0) > 0;
+      const ledBreath = 0.55 + 0.35 * Math.sin(sim.simTime * 2.6);
+      const hasAlert = P.faults.fuseBlown || P.faults.lidarFault || sim.tipped || (sim.sensors && !sim.sensors.ds18b20.coldChainOk);
+      const turnL = P.input.steer > 0.15 || sim.vyaw > 0.35;
+      const turnR = P.input.steer < -0.15 || sim.vyaw < -0.35;
+      const isBraking = P.input.brake || (P.input.throttle < -0.05 && sim.vFwd > 0.08);
+      // Front 10-segment WS2812B bar on front sheet-metal lip (x=0.326, z=0.059)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.3258, 0, 0.059, 0.003, 0.33, 0.008), [0.12,0.14,0.17,1], 0.7, 0.3, T_AMB+2, 0, null, false);
+      for (let li = 0; li < 10; li++) {
+        const ly = -0.145 + li * 0.0322;
+        let lc = [0.10 * ledBreath, 0.76 * ledBreath, 1.0 * ledBreath, 1], le = 0.85;
+        if (hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.22, 0.04, 0.04, 1]; le = ledBlink ? 1.0 : 0.2; }
+        else if (sim.cleared) { lc = [0.12, 0.96, 0.45, 1]; le = 0.95; }
+        else if (turnL && li >= 7) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.25, 0.16, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
+        else if (turnR && li <= 2) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.25, 0.16, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.3275, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
+      }
+      // Rear 8-segment WS2812B Brake + Turn Tail-Light bar (x=-0.296, z=0.059)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2958, 0, 0.059, 0.003, 0.28, 0.008), [0.12,0.14,0.17,1], 0.7, 0.3, T_AMB+2, 0, null, false);
+      for (let li = 0; li < 8; li++) {
+        const ly = -0.115 + li * 0.0328;
+        let lc = isBraking ? [1.0, 0.08, 0.08, 1] : [0.45, 0.06, 0.06, 1], le = isBraking ? 1.0 : 0.45;
+        if (hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.18, 0.03, 0.03, 1]; le = ledBlink ? 1.0 : 0.15; }
+        else if (turnL && li >= 6) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.22, 0.14, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
+        else if (turnR && li <= 1) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.22, 0.14, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2975, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
+      }
+
+      // 2.5 mm Bent Anodized Gold Sheet-Metal Octagonal Tray Walls + Folded 7 mm Top Stiffening Hem!
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035,  0.194, 0.108, 0.46, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035, -0.194, 0.108, 0.46, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      // Folded 7 mm top inward stiffening hem along left/right/rear metal walls
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1905, 0.148, 0.46, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1905, 0.148, 0.46, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1965, 0.108, 0.43, 0.0015, 0.072), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1965, 0.108, 0.43, 0.0015, 0.072), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.265, 0, 0.108, 0.0032, 0.388, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2615, 0, 0.148, 0.008, 0.388, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.0032, 0.25, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck,  0.2245, 0, 0.134, 0.008, 0.25, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       for (const ny of [0.042, -0.042]) {
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.236, ny, 0.098, 0.022, 0.022, 0.004, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+2);
-        queuePart(meshes.hexNut, M.boxAt(mDeck, 0.241, ny, 0.098, 0.018, 0.018, 0.010, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+2);
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.232, ny, 0.098, 0.022, 0.022, 0.003, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+2);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, 0.237, ny, 0.098, 0.018, 0.018, 0.009, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+2);
       }
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202,  0.158, 0.100, 0.088, 0.013, 0.068, 0, 0, -0.78), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202, -0.158, 0.100, 0.088, 0.013, 0.068, 0, 0,  0.78), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202,  0.158, 0.100, 0.092, 0.0032, 0.068, 0, 0, -0.78), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202, -0.158, 0.100, 0.092, 0.0032, 0.068, 0, 0,  0.78), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      // CNC Brushed Aluminum Corner Gusset Plates (3.0 mm) + Stainless M4 Hex Socket Bolts!
       for (const s of [1, -1]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.178, s*0.196, 0.102, 0.036, 0.018, 0.062), C_ALU, 0.90, 0.22, T_AMB+2);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.194, s*0.182, 0.102, 0.018, 0.030, 0.062, 0, 0, s*-0.78), C_ALU, 0.90, 0.22, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.178, s*0.198, 0.102, 0.036, 0.0035, 0.062), C_ALU, 0.94, 0.18, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.194, s*0.184, 0.102, 0.0035, 0.030, 0.062, 0, 0, s*-0.78), C_ALU, 0.94, 0.18, T_AMB+2);
         for (const bz of [0.120, 0.086]) {
-          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.172, s*0.207, bz, 0.008, 0.008, 0.006, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2);
-          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.188, s*0.207, bz, 0.008, 0.008, 0.006, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2);
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.172, s*0.201, bz, 0.007, 0.007, 0.005, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.188, s*0.201, bz, 0.007, 0.007, 0.005, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB+2);
         }
       }
 
@@ -752,9 +846,9 @@ window.MedBot = window.MedBot || {};
         const sM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(sm.x, sm.y, sm.z)), M.m4RotZ(sm.rz));
         const sDist = (sim.sensors && sim.sensors.sonar[si]) ? sim.sensors.sonar[si].dist : 1.20;
         addPickable('sonar', M.m4Pt(sM, [0.006, 0, 0]), 0.044, 2);
-        // Dark-grey 3D-printed PETG L-bracket bolted to golden deck
-        queuePart(meshes.bevBox, M.boxAt(sM, -0.006, 0, -0.009, 0.016, 0.048, 0.004), [0.22,0.25,0.30,1], 0.18, 0.52, T_AMB+2, 0, null, true, 'sonar');
-        queuePart(meshes.bevBox, M.boxAt(sM, -0.003, 0,  0.000, 0.004, 0.048, 0.022), [0.22,0.25,0.30,1], 0.18, 0.52, T_AMB+2, 0, null, true, 'sonar');
+        // Real 2.5 mm 3D-printed dark-grey PETG L-bracket (textured layer lines!) bolted to metal deck
+        queuePart(meshes.bevBox, M.boxAt(sM, -0.006, 0, -0.0095, 0.015, 0.048, 0.0028), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, true, 'sonar');
+        queuePart(meshes.bevBox, M.boxAt(sM, -0.0025, 0, 0.000, 0.0028, 0.048, 0.022), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, true, 'sonar');
         for (const by of [-0.016, 0.016]) {
           queuePart(meshes.hexNut, M.boxAt(sM, -0.010, by, -0.006, 0.005, 0.005, 0.003), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false, 'sonar');
         }
@@ -815,12 +909,13 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.bevBox, M.boxAt(mRpi, 0.194, 0.075, 0.085, 0.015, 0.012, 0.009), C_BLK, 0.14, 0.46, T_AMB+6, 0, null, false, 'rpi5');
 
       if (!cut || exp > 0.05) {
-        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160,  0.086, 0.137, 0.126, 0.184, 0.008), [1,1,1,1], 0.56, 0.32, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
-        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160, -0.125, 0.137, 0.126, 0.114, 0.008), [1,1,1,1], 0.56, 0.32, T_AMB+3, 0, tex.goldGrain);
-        for (let gi = 0; gi < 6; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.118+gi*0.014, 0.075, 0.1415, 0.007, 0.068, 0.002), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.78, 0, null, false, 'rpi5');
-        for (let gi = 0; gi < 4; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.128+gi*0.016, -0.125, 0.1415, 0.008, 0.052, 0.002), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+8, 0, null, false);
+        // Real 2.0 mm laser-cut brushed anodized gold aluminum ventilated top cover plates!
+        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160,  0.086, 0.135, 0.126, 0.184, 0.0025), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
+        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160, -0.125, 0.135, 0.126, 0.114, 0.0025), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
+        for (let gi = 0; gi < 6; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.118+gi*0.014, 0.075, 0.1368, 0.007, 0.068, 0.0015), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.78, 0, null, false, 'rpi5');
+        for (let gi = 0; gi < 4; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.128+gi*0.016, -0.125, 0.1368, 0.008, 0.052, 0.0015), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+8, 0, null, false);
         for (const [sx, sy] of [[0.108,0.165],[0.212,0.165],[0.108,-0.165],[0.212,-0.165]]) {
-          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.142, 0.008, 0.008, 0.004), C_STL, 0.94, 0.16, T_AMB+2);
+          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.138, 0.0075, 0.0075, 0.0035), C_STL, 0.95, 0.14, T_AMB+2);
         }
       }
       queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, 0.192, 0.115, 0.018, 0.018, 0.018), C_BRS, 0.92, 0.18, T_AMB+2);
@@ -846,23 +941,29 @@ window.MedBot = window.MedBot || {};
       const my = -0.055;
       addPickable('camera', M.m4Pt(mMast, [0.195, my, 0.348]), 0.055, 2);
       addPickable('lidar',  M.m4Pt(mLidar, [0.172, my, 0.418]), 0.060, 2);
-      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.088, 0.060, 0.060, 0.042), C_GRY, 0.22, 0.46, T_AMB+2);
-      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.215, 0.032, 0.032, 0.23), [1,1,1,1], 0.62, 0.28, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.088, 0.060, 0.060, 0.034), C_ALU, 0.88, 0.24, T_AMB+2);
+      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.215, 0.030, 0.030, 0.23), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       for (const zt of [0.165, 0.250]) {
-        queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, zt, 0.038, 0.038, 0.007), C_BLK, 0.10, 0.55, T_AMB+2);
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.148, my, zt, 0.010, 0.010, 0.010), C_BLK, 0.10, 0.55, T_AMB+2);
+        queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, zt, 0.036, 0.036, 0.006), C_BLK, 0.08, 0.55, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.148, my, zt, 0.010, 0.010, 0.009), C_BLK, 0.08, 0.55, T_AMB+2);
       }
       if (viewState.camMode !== 'fpv') {
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.312, 0.048, 0.062, 0.022), [1,1,1,1], 0.58, 0.30, T_AMB+3, 0, tex.goldGrain, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.352, 0.062, 0.084, 0.068), [1,1,1,1], 0.58, 0.30, T_AMB+3, 0, tex.goldGrain, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.205, my, 0.350, 0.024, 0.068, 0.031), [0.09,0.10,0.12,1], 0.18, 0.38, T_AMB+10, 0, null, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.217, my, 0.350, 0.004, 0.046, 0.024), [0.84,0.87,0.90,1], 0.45, 0.26, T_AMB+10, 0, null, false, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.312, 0.048, 0.062, 0.018), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.352, 0.062, 0.084, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.205, my, 0.350, 0.024, 0.068, 0.031), [0.09,0.10,0.12,1], 0.12, 0.42, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.217, my, 0.350, 0.004, 0.046, 0.024), [0.84,0.87,0.90,1], 0.65, 0.24, T_AMB+10, 0, null, false, 'camera');
         queuePart(meshes.cyl, M.boxAt(mMast, 0.220, my, 0.350, 0.022, 0.022, 0.007, 0, Math.PI/2, 0), [0.07,0.08,0.10,1], 0.30, 0.24, T_AMB+10, 0, null, true, 'camera');
         queuePart(meshes.cyl, M.boxAt(mMast, 0.224, my, 0.350, 0.013, 0.013, 0.004, 0, Math.PI/2, 0), [0.04,0.14,0.28,1], 0.12, 0.04, T_AMB+10, 0.15, null, false, 'camera');
         queuePart(meshes.flatBox, M.boxAt(mMast, 0.220, my+0.022, 0.350, 0.003, 0.004, 0.004), [0.2,1.0,0.4,1], 0.1, 0.2, T_AMB+10, 0.95, null, false, 'camera');
-        queuePart(meshes.flatBox, M.boxAt(mMast, 0.205, my, 0.324, 0.006, 0.044, 0.006), [1.0,0.96,0.85,1], 0.1, 0.2, T_AMB+12, 0.85, null, false, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my+0.048, 0.344, 0.018, 0.024, 0.026), C_BLK, 0.12, 0.50, T_AMB+5, 0, null, true, 'camera');
-        queuePart(meshes.bevBox, M.boxAt(mLidar, 0.172, my, 0.391, 0.098, 0.098, 0.012), [1,1,1,1], 0.58, 0.30, T_AMB+4, 0, tex.goldGrain, true, 'lidar');
+        // Aluminum LED headlamp bar + warm glowing emitter lens + subtle forward light beam!
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.204, my, 0.324, 0.010, 0.050, 0.010), C_ALU, 0.88, 0.24, T_AMB+12, 0, null, false, 'camera');
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.210, my, 0.324, 0.003, 0.044, 0.006), [1.0,0.97,0.86,1], 0.1, 0.2, T_AMB+12, 0.98, null, false, 'camera');
+        if (!thermal) {
+          queuePart(meshes.flatBox, M.boxAt(mMast, 0.236, my, 0.319, 0.048, 0.042, 0.002, 0, 0.18, 0), [1.0,0.96,0.82,1], 0, 1, null, 0.42, null, false);
+        }
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my+0.048, 0.344, 0.018, 0.024, 0.026), [1,1,1,1], 0.06, 0.56, T_AMB+5, 0, tex.petg, true, 'camera');
+        // 3.0 mm brushed anodized gold aluminum RPLIDAR C1 top mounting plate
+        queuePart(meshes.bevBox, M.boxAt(mLidar, 0.172, my, 0.391, 0.098, 0.098, 0.0035), [1,1,1,1], 0.88, 0.22, T_AMB+4, 0, tex.goldGrain, true, 'lidar');
         queuePart(meshes.cyl, M.boxAt(mLidar, 0.172, my, 0.405, 0.080, 0.080, 0.016), [0.09,0.10,0.12,1], 0.22, 0.38, T_AMB+14, 0, null, true, 'lidar');
         queuePart(meshes.cyl, M.boxAt(mLidar, 0.172, my, 0.417, 0.074, 0.074, 0.015, 0, 0, P.faults.lidarFault?0:sim.lidarRot), [0.03,0.04,0.07,1], 0.15, 0.06, T_AMB+14, 0, null, true, 'lidar');
         queuePart(meshes.lidarCap, M.boxAt(mLidar, 0.172, my, 0.433, 0.082, 0.082, 0.019), [0.10,0.11,0.13,1], 0.24, 0.34, T_AMB+14, 0, null, true, 'lidar');
@@ -881,19 +982,33 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(mBox, bx,  0.107, bz, 0.35, 0.036, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
         queuePart(meshes.bevBox, M.boxAt(mBox, bx, -0.107, bz, 0.35, 0.036, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
         queuePart(meshes.flatBox, M.boxAt(mBox, bx, 0, bz - 0.060, 0.275, 0.175, 0.008), C_WHT, 0.02, 0.80, sim.temp.boxCold, 0, tex.foam, false, 'box');
+        // Continuous Black EPDM Rubber Perimeter Lid-Seal Gasket around top rim of insulated box!
+        queuePart(meshes.flatBox, M.boxAt(mBox, bx,  0.107, bz + 0.094, 0.33, 0.008, 0.005), [0.06,0.07,0.09,1], 0.04, 0.82, sim.temp.boxCold+2, 0, null, false, 'box');
+        queuePart(meshes.flatBox, M.boxAt(mBox, bx, -0.107, bz + 0.094, 0.33, 0.008, 0.005), [0.06,0.07,0.09,1], 0.04, 0.82, sim.temp.boxCold+2, 0, null, false, 'box');
+        queuePart(meshes.flatBox, M.boxAt(mBox, bx + 0.157, 0, bz + 0.094, 0.008, 0.22, 0.005), [0.06,0.07,0.09,1], 0.04, 0.82, sim.temp.boxCold+2, 0, null, false, 'box');
+        queuePart(meshes.flatBox, M.boxAt(mBox, bx - 0.157, 0, bz + 0.094, 0.008, 0.22, 0.005), [0.06,0.07,0.09,1], 0.04, 0.82, sim.temp.boxCold+2, 0, null, false, 'box');
         if (cfg.icePacksIn) {
-          const C_ICE = [0.10, 0.68, 0.96, 1];
-          queuePart(meshes.bevBox, M.boxAt(mVials, bx,  0.074, bz - 0.005, 0.24, 0.022, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
-          queuePart(meshes.bevBox, M.boxAt(mVials, bx, -0.074, bz - 0.005, 0.24, 0.022, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
-          queuePart(meshes.bevBox, M.boxAt(mVials, bx - 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
-          queuePart(meshes.bevBox, M.boxAt(mVials, bx + 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
+          // Embossed Ribbed Blue HDPE Medical PCM +4°C Freezer Cold-Packs!
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx,  0.074, bz - 0.005, 0.24, 0.022, 0.115), [1,1,1,1], 0.12, 0.30, sim.temp.boxCold - 1.5, 0.04, tex.pcmPack, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx, -0.074, bz - 0.005, 0.24, 0.022, 0.115), [1,1,1,1], 0.12, 0.30, sim.temp.boxCold - 1.5, 0.04, tex.pcmPack, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx - 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), [1,1,1,1], 0.12, 0.30, sim.temp.boxCold - 1.5, 0.04, tex.pcmPack, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx + 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), [1,1,1,1], 0.12, 0.30, sim.temp.boxCold - 1.5, 0.04, tex.pcmPack, true, 'box');
         }
         queuePart(meshes.bevBox, M.boxAt(mVials, bx, 0, bz - 0.042, 0.165, 0.105, 0.032), [0.90,0.93,0.96,1], 0.04, 0.78, sim.temp.boxCold, 0, null, true, 'box');
+        // 6x Realistic Medical Glass Vaccine Vials (liquid level + VACCINE 2-8°C label + crimped aluminum cap + septum!)
         for (let r = 0; r < 2; r++) {
           for (let col = 0; col < 3; col++) {
             const vx = bx - 0.048 + col * 0.048, vy = -0.026 + r * 0.052;
-            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz - 0.002, 0.022, 0.022, 0.052), [0.82,0.92,0.98,1], 0.15, 0.08, sim.temp.boxCold, 0, null, false, 'box');
-            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz + 0.028, 0.017, 0.017, 0.012), (col%2===0)?[0.14,0.52,0.92,1]:[0.14,0.72,0.45,1], 0.75, 0.25, sim.temp.boxCold, 0, null, false, 'box');
+            const liqC = (col % 2 === 0) ? [0.16, 0.62, 0.96, 1] : [0.16, 0.80, 0.52, 1];
+            // Lower vaccine liquid fill inside glass vial
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz - 0.012, 0.020, 0.020, 0.028), liqC, 0.18, 0.12, sim.temp.boxCold, 0.08, null, false, 'box');
+            // Upper clear borosilicate glass neck
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz + 0.012, 0.022, 0.022, 0.026), [0.84,0.93,0.99,1], 0.15, 0.06, sim.temp.boxCold, 0, null, false, 'box');
+            // Crisp white medical wrap-around label ("VACCINE 2-8°C")
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz - 0.003, 0.0226, 0.0226, 0.022), [1,1,1,1], 0.04, 0.65, sim.temp.boxCold, 0, tex.vialLabel, false, 'box');
+            // Crimped metallic aluminum flip-off cap + dark butyl rubber septum
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz + 0.027, 0.016, 0.016, 0.009), C_ALU, 0.92, 0.18, sim.temp.boxCold, 0, null, false, 'box');
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz + 0.032, 0.013, 0.013, 0.004), liqC, 0.12, 0.35, sim.temp.boxCold, 0, null, false, 'box');
           }
         }
         // REAL 1:1 Waterproof Stainless DS18B20 Cold-Chain Probe (Ø6×50 mm) + Black Polyolefin Strain-Relief Sleeve inside box!
@@ -903,6 +1018,10 @@ window.MedBot = window.MedBot || {};
       }
       queuePart(meshes.flatBox, M.boxAt(mBox, bx,  0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
       queuePart(meshes.flatBox, M.boxAt(mBox, bx, -0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
+      // 4x Shiny Silver Aluminum Foil Corner Reinforcement Tape Strips along vertical edges of insulated box!
+      for (const [cx, cy] of [[bx+0.175,0.125],[bx+0.175,-0.125],[bx-0.175,0.125],[bx-0.175,-0.125]]) {
+        queuePart(meshes.flatBox, M.boxAt(mBox, cx, cy, bz, 0.014, 0.014, 0.184), [0.90,0.93,0.97,1], 0.94, 0.14, sim.temp.boxCold+3, 0, null, false, 'box');
+      }
       for (const hy of [-0.08, 0.08]) queuePart(meshes.cyl, M.boxAt(mBox, bx - 0.178, hy, 0.266, 0.012, 0.012, 0.036, Math.PI/2, 0, 0), C_STL, 0.92, 0.20, T_AMB);
 
       const hingeM = M.m4Mul(M.m4Mul(mLidExp, M.m4Trans(bx - 0.178, 0, 0.266)), M.m4RotY(-sim.lidOpen * 1.66));
@@ -945,6 +1064,9 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mBox, 0.109, 0.042, 0.232, 0.002, 0.068, 0.034), [1,1,1,1], 0.05, 0.18, null, 0.82, tex.w3230, false, 'box');
       queuePart(meshes.wireW3230Prb, mBox, C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
       queuePart(meshes.wireW3230Pwr, mBox, C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
+      // Live 0.96" Dual-Color SSD1306 OLED Status Display (27 × 27 mm dark-blue PCB + glowing pixel screen!)
+      queuePart(meshes.bevBox, M.boxAt(mBox, 0.095, -0.012, 0.232, 0.008, 0.030, 0.028), [0.06,0.14,0.34,1], 0.18, 0.40, T_AMB+4, 0, null, true, 'rpi5');
+      queuePart(meshes.flatBox, M.boxAt(mBox, 0.100, -0.012, 0.232, 0.002, 0.025, 0.018), [1,1,1,1], 0.05, 0.16, null, 0.90, tex.oled, false, 'rpi5');
 
       // 4. Exact 6-DOF Rigid 2020 Suspension + Routed Wires + 6x Bolted Motor Clamps + 6x Wheels
       const cy = Math.cos(sim.yaw), sy = Math.sin(sim.yaw);
@@ -962,10 +1084,14 @@ window.MedBot = window.MedBot || {};
         addPickable('suspension', pApex1, 0.07);
         addPickable('suspension', pApex2, 0.07);
 
-        queuePart(meshes.bevBox, M.boxAt(chM,  0.060, yPivot, 0.016, 0.046, 0.036, 0.044), C_GRY, 0.20, 0.48, T_AMB+2, 0, null, true, 'suspension');
-        queuePart(meshes.cyl, M.boxAt(chM,  0.060, yPivot+sign*0.020, 0.016, 0.018, 0.018, 0.008, Math.PI/2, 0, 0), C_STL, 0.92, 0.18, T_AMB+2, 0, null, true, 'suspension');
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.135, yPivot, 0.016, 0.046, 0.036, 0.044), C_GRY, 0.20, 0.48, T_AMB+2, 0, null, true, 'suspension');
-        queuePart(meshes.cyl, M.boxAt(chM, -0.135, yPivot+sign*0.020, 0.016, 0.018, 0.018, 0.008, Math.PI/2, 0, 0), C_STL, 0.92, 0.18, T_AMB+2, 0, null, true, 'suspension');
+        // CNC Machined Aluminum Rocker/Bogie Pivot Blocks + Real 3-Layer 608ZZ Steel Ball Bearings!
+        for (const px of [0.060, -0.135]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, px, yPivot, 0.016, 0.046, 0.034, 0.044), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, true, 'suspension');
+          // 608ZZ Bearing: chrome outer race (Ø22mm) + dark steel dust shield (Ø17mm) + chrome inner race + M8 locknut!
+          queuePart(meshes.cyl, M.boxAt(chM, px, yPivot+sign*0.019, 0.016, 0.022, 0.022, 0.007, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, true, 'suspension');
+          queuePart(meshes.cyl, M.boxAt(chM, px, yPivot+sign*0.020, 0.016, 0.017, 0.017, 0.0072, Math.PI/2, 0, 0), [0.16,0.18,0.22,1], 0.60, 0.35, T_AMB+2, 0, null, false, 'suspension');
+          queuePart(meshes.hexNut, M.boxAt(chM, px, yPivot+sign*0.024, 0.016, 0.013, 0.013, 0.006, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'suspension');
+        }
 
         // Wheel mount sits 40 mm inboard from wheel center (yMount = sign*0.240 vs yWheel = sign*0.280)
         const dIn = -sign * 0.040;
@@ -986,9 +1112,15 @@ window.MedBot = window.MedBot || {};
           const expLat = sign * 0.14 * exp;
           const wx = w.x - expLat * sy, wy = w.y + expLat * cy;
           const wYawM = M.m4Mul(M.m4Trans(wx, wy, w.z), M.m4RotZ(sim.yaw));
-          queuePart(meshes.bevBox, M.boxAt(wYawM, 0, dIn, 0.018, 0.034, 0.028, 0.026), C_GRY, 0.18, 0.50, mT*0.65, 0, null, true, 'wheel');
-          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn, 0, 0.044, 0.044, 0.030, Math.PI/2, 0, 0), [0.36,0.40,0.46,1], 0.22, 0.48, mT*0.80, 0, null, true, 'wheel');
-          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.016, 0, 0.022, 0.022, 0.008, Math.PI/2, 0, 0), C_STL, 0.94, 0.16, mT*0.75, 0, null, true, 'wheel');
+          // 3D-Printed Dark-Grey PETG Motor Clamp Collar (with FDM layer texture + 2x M3 Stainless Clamping Bolts!)
+          queuePart(meshes.bevBox, M.boxAt(wYawM, 0, dIn, 0.018, 0.034, 0.028, 0.026), [1,1,1,1], 0.06, 0.56, mT*0.65, 0, tex.petg, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn, 0, 0.044, 0.044, 0.030, Math.PI/2, 0, 0), [1,1,1,1], 0.06, 0.56, mT*0.80, 0, tex.petg, true, 'wheel');
+          for (const bxM of [-0.014, 0.014]) {
+            queuePart(meshes.hexNut, M.boxAt(wYawM, bxM, dIn, 0.032, 0.006, 0.006, 0.004), C_STL, 0.95, 0.14, mT*0.6, 0, null, false, 'wheel');
+          }
+          // Real 3-Layer 626ZZ Shaft Support Bearing (chrome outer + dark steel shield + brass HEX 12mm coupler!)
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.016, 0, 0.022, 0.022, 0.008, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, mT*0.75, 0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.017, 0, 0.016, 0.016, 0.0082, Math.PI/2, 0, 0), [0.16,0.18,0.22,1], 0.60, 0.35, mT*0.75, 0, null, false, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.028, 0, 0.037, 0.037, 0.058, Math.PI/2, 0, 0), isDead?[0.78,0.18,0.18,1]:[0.76,0.80,0.84,1], 0.90, 0.24, mT, isDead?0.35:0, null, true, 'wheel');
           queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.062, 0, 0.034, 0.034, 0.014, Math.PI/2, 0, 0), C_BLK, 0.10, 0.55, mT*0.90, 0, null, true, 'wheel');
           // 6-pin JST Hall-encoder + motor power pigtail routing cleanly from motor tail cap up to 2020 strut wire!
@@ -1134,6 +1266,7 @@ window.MedBot = window.MedBot || {};
     function renderFrame() {
       const sim = MB.Physics.sim;
       assets.updateThermometerTex(sim.temp.boxCold);
+      assets.updateOledTex(sim);
       if (MB.Physics.cfg.obsType === 'dyno') assets.updateDynoScreenTex(sim.dyno, MB.Physics.cfg.dynoLoadPct);
       buildDrawQueue();
 
