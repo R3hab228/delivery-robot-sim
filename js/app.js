@@ -1,0 +1,753 @@
+// DELIVERY ROBOT v1.2 — Main Application Controller (Clean Tabbed Studio UI, WASD, Gamepad, Voice/Nav2)
+(function (MB) {
+  'use strict';
+
+  const P = MB.Physics;
+  const A = MB.Audio;
+  const canvas = document.getElementById('glCanvas');
+  const R = MB.Renderer.createRenderer(canvas);
+  const vs = R.viewState;
+
+  // ==================== UI ELEMENT REFS ====================
+  const statusBadge = document.getElementById('statusBadge');
+  const tSpeed = document.getElementById('tSpeed');
+  const tClear = document.getElementById('tClear');
+  const tTilt = document.getElementById('tTilt');
+  const tBat = document.getElementById('tBat');
+  const tRpi = document.getElementById('tRpi');
+  const tBox = document.getElementById('tBox');
+  const cpuBadge = document.getElementById('cpuBadge');
+  const thermalGrid = document.getElementById('thermalGrid');
+  const wheelGrid = document.getElementById('wheelGrid');
+  const rosLog = document.getElementById('rosLog');
+  const voiceInput = document.getElementById('voiceInput');
+  const radarCanvas = document.getElementById('radarCanvas');
+  const rCtx = radarCanvas.getContext('2d');
+  const scopeCanvas = document.getElementById('scopeCanvas');
+  const sCtx = scopeCanvas.getContext('2d');
+  const dynoCanvas = document.getElementById('dynoCanvas');
+  const dCtx = dynoCanvas.getContext('2d');
+  const wearGrid = document.getElementById('wearGrid');
+  const aiOverlay = document.getElementById('aiOverlay');
+  const scopeHist = { i: [], v: [], clr: [], maxN: 150 };
+  let radarMode = 'slam'; // 'slam' | 'scan'
+
+  function appendLog(line) {
+    rosLog.textContent = (rosLog.textContent + '\n' + line).split('\n').slice(-10).join('\n');
+    rosLog.scrollTop = rosLog.scrollHeight;
+  }
+
+  P.setCallbacks(
+    (txt, col) => { statusBadge.textContent = txt; statusBadge.style.color = col; },
+    appendLog
+  );
+
+  // ==================== RIGHT PANEL TABS ====================
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + tabName));
+  }
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  // ==================== INSPECTOR CARD ====================
+  function refreshInspector() {
+    const card = document.getElementById('inspectCard');
+    const id = vs.selectedPartId;
+    if (!id || !P.PART_INFO[id]) {
+      card.classList.add('hidden');
+      return;
+    }
+    const info = P.PART_INFO[id];
+    document.getElementById('insTitle').textContent = info.title;
+    document.getElementById('insSpecs').textContent = info.specs;
+    document.getElementById('insLive').textContent = info.live();
+    document.getElementById('insDesc').textContent = info.desc;
+    card.classList.remove('hidden');
+  }
+
+  // ==================== CAMERA & VIEW MODES ====================
+  const CAM_ORDER = ['chase', 'orbit', 'fpv', 'wheel', 'bay', 'box'];
+  function setCamMode(mode) {
+    vs.camMode = mode;
+    if (mode === 'chase') { vs.yaw = 0.0; vs.pitch = 0.38; vs.dist = 1.78; vs.smoothChaseYaw = P.sim.yaw; }
+    else if (mode === 'orbit') { vs.yaw = 0.72; vs.pitch = 0.32; vs.dist = 1.56; }
+    else if (mode === 'wheel') { vs.yaw = 0.65; vs.pitch = 0.14; vs.dist = 0.52; }
+    else if (mode === 'bay') { vs.yaw = 0.88; vs.pitch = 0.22; vs.dist = 0.74; if (!vs.cutawayView) toggleCutaway(); }
+    else if (mode === 'box') { vs.yaw = 0.62; vs.pitch = 0.58; vs.dist = 0.80; if (!P.cfg.lidTargetOpen) setLidOpen(true); }
+    document.getElementById('fpvHud').classList.toggle('hidden', mode !== 'fpv');
+    document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+    A.playClick(580);
+  }
+
+  function setLidOpen(open) {
+    P.cfg.lidTargetOpen = open;
+    const btn = document.getElementById('btnLid');
+    btn.textContent = open ? '📦 Открыт' : '📦 Закрыт';
+    btn.classList.toggle('active-cyan', open);
+    A.playClick(open ? 660 : 420);
+  }
+
+  function toggleCutaway() {
+    vs.cutawayView = !vs.cutawayView;
+    document.getElementById('btnCutaway').classList.toggle('active-cyan', vs.cutawayView);
+    A.playClick(540);
+  }
+
+  function setExplodeTarget(val01) {
+    vs.explodeTarget = MB.Math.clamp(val01, 0, 1);
+    const pct = Math.round(vs.explodeTarget * 100);
+    document.getElementById('slExplode').value = pct;
+    document.getElementById('valExplode').textContent = `${pct}%`;
+    document.getElementById('btnExplode').classList.toggle('active-orange', pct > 5);
+  }
+
+  function toggleExplode() {
+    setExplodeTarget(vs.explodeTarget > 0.2 ? 0.0 : 1.0);
+    if (vs.explodeTarget > 0.2 && vs.camMode === 'fpv') setCamMode('orbit');
+    A.playClick(vs.explodeTarget > 0.2 ? 680 : 440);
+  }
+
+  function toggleThermal() {
+    vs.thermalView = !vs.thermalView;
+    document.getElementById('btnThermal').classList.toggle('active-orange', vs.thermalView);
+    document.getElementById('flirLegend').classList.toggle('hidden', !vs.thermalView);
+    A.playClick(500);
+  }
+
+  function toggleLidar() {
+    vs.showLidar = !vs.showLidar;
+    document.getElementById('btnLidar').classList.toggle('active-cyan', vs.showLidar);
+    document.getElementById('radarBox').classList.toggle('hidden', !vs.showLidar);
+  }
+
+  function toggleForces() {
+    vs.showForces = !vs.showForces;
+    document.getElementById('btnForces').classList.toggle('active-green', vs.showForces);
+  }
+
+  function toggleCom() {
+    vs.showCom = !vs.showCom;
+    document.getElementById('btnCom').classList.toggle('active-orange', vs.showCom);
+  }
+
+  function toggleAudio() {
+    const next = !A.isEnabled();
+    A.setEnabled(next);
+    const btn = document.getElementById('btnAudio');
+    btn.textContent = next ? '🔊' : '🔇';
+    btn.classList.toggle('active-green', next);
+    if (next) A.playClick(640);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  }
+
+  function toggleHudCinema() {
+    document.body.classList.toggle('hud-hidden');
+  }
+
+  function setMap(obs) {
+    P.cfg.obsType = obs;
+    document.querySelectorAll('.obs-btn').forEach(b => b.classList.toggle('active', b.dataset.obs === obs));
+    P.resetSim();
+    if (MB.Slam) MB.Slam.resetMap();
+    scopeHist.i.length = 0; scopeHist.v.length = 0; scopeHist.clr.length = 0;
+    vs.smoothChaseYaw = P.sim.yaw;
+    if (vs.camMode === 'chase') vs.yaw = 0.0;
+    if (obs === 'dyno') switchTab('dyno');
+    A.playClick(480);
+  }
+
+  // ==================== VOICE & 2D NAV2 COMMANDS ====================
+  function executeVoiceCommand(raw) {
+    const txt = (raw || '').trim().toLowerCase();
+    if (!txt) return;
+    const sim = P.sim;
+    sim.aiSpikeTimer = 2.6;
+    const sttMs = Math.round(340 + Math.random() * 120);
+    const nluMs = Math.round(70 + Math.random() * 35);
+    const bp = P.getBaseAndPostPos();
+    let action = 'unknown', sc = 0.44;
+
+    if (txt.includes('стоп') || txt.includes('зупин')) {
+      action = 'emergency_stop'; sc = 0.996; P.clearNavTarget();
+      P.input.throttle = 0; P.input.steer = 0;
+    } else if (txt.includes('відкрий') || txt.includes('открой')) {
+      action = 'open_isothermal_box'; sc = 0.992; P.clearNavTarget(); setLidOpen(true);
+    } else if (txt.includes('закрий') || txt.includes('закрой')) {
+      action = 'close_isothermal_box'; sc = 0.994; setLidOpen(false);
+    } else if (txt.includes('пост') || txt.includes('вакцин') || txt.includes('достав') || txt.includes('вперед')) {
+      action = 'nav2_deliver_post_1'; sc = 0.986; setLidOpen(false);
+      P.setNavTarget(bp.post.x, bp.post.y, 'Пост 1');
+    } else if (txt.includes('штурм') || txt.includes('перешкод') || txt.includes('максим')) {
+      action = 'nav2_climb_max_torque'; sc = 0.971; setLidOpen(false);
+      P.cfg.pwmLevel = 0.95;
+      document.getElementById('slPwm').value = 95;
+      document.getElementById('valPwm').textContent = '95%';
+      P.setNavTarget(bp.post.x, bp.post.y, 'Пост 1 (95%)');
+    } else if (txt.includes('баз') || txt.includes('назад') || txt.includes('поверн')) {
+      action = 'nav2_return_base'; sc = 0.981; setLidOpen(false);
+      P.setNavTarget(bp.base.x, bp.base.y, 'База');
+    }
+    appendLog(`[STT:${sttMs}ms | bge:${nluMs}ms | ${sc}] "${raw}" → ${action}`);
+    A.playClick(740);
+  }
+
+  // ==================== KEYBOARD + VIRTUAL PAD + GAMEPAD INPUT ====================
+  const keys = Object.create(null);
+  const padKeys = { w: false, s: false, a: false, d: false, space: false };
+
+  function syncDriveInputs() {
+    let thr = 0, str = 0, brk = false, turbo = false;
+
+    if (keys['KeyW'] || keys['ArrowUp'] || padKeys.w) thr += 1;
+    if (keys['KeyS'] || keys['ArrowDown'] || padKeys.s) thr -= 1;
+    if (keys['KeyA'] || keys['ArrowLeft'] || padKeys.a) str += 1;
+    if (keys['KeyD'] || keys['ArrowRight'] || padKeys.d) str -= 1;
+    if (keys['Space'] || padKeys.space) brk = true;
+    if (keys['ShiftLeft'] || keys['ShiftRight']) turbo = true;
+
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < gps.length; i++) {
+      const gp = gps[i];
+      if (!gp) continue;
+      const ly = -gp.axes[1], lx = -gp.axes[0];
+      if (Math.abs(ly) > 0.14) thr = ly;
+      if (Math.abs(lx) > 0.14) str = lx;
+      if (gp.buttons[7] && gp.buttons[7].value > 0.1) thr = Math.max(thr, gp.buttons[7].value);
+      if (gp.buttons[6] && gp.buttons[6].value > 0.1) thr = Math.min(thr, -gp.buttons[6].value);
+      if (gp.buttons[0] && gp.buttons[0].pressed) brk = true;
+      if (gp.buttons[5] && gp.buttons[5].pressed) turbo = true;
+    }
+
+    P.input.throttle = MB.Math.clamp(thr, -1, 1);
+    P.input.steer = MB.Math.clamp(str, -1, 1);
+    P.input.brake = brk;
+    P.input.turbo = turbo;
+
+    document.getElementById('keyW').classList.toggle('pressed', thr > 0.15);
+    document.getElementById('keyS').classList.toggle('pressed', thr < -0.15);
+    document.getElementById('keyA').classList.toggle('pressed', str > 0.15);
+    document.getElementById('keyD').classList.toggle('pressed', str < -0.15);
+    document.getElementById('keySpace').classList.toggle('pressed', brk);
+  }
+
+  window.addEventListener('keydown', e => {
+    if (document.activeElement === voiceInput) return;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Tab'].includes(e.code)) e.preventDefault();
+    keys[e.code] = true;
+
+    if (e.repeat) return;
+    if (e.code === 'KeyV') setCamMode(CAM_ORDER[(CAM_ORDER.indexOf(vs.camMode) + 1) % CAM_ORDER.length]);
+    else if (e.code === 'KeyO') setLidOpen(!P.cfg.lidTargetOpen);
+    else if (e.code === 'KeyX') toggleCutaway();
+    else if (e.code === 'KeyE') toggleExplode();
+    else if (e.code === 'KeyT') toggleThermal();
+    else if (e.code === 'KeyL') toggleLidar();
+    else if (e.code === 'KeyG') toggleForces();
+    else if (e.code === 'KeyC') toggleCom();
+    else if (e.code === 'KeyM') toggleAudio();
+    else if (e.code === 'KeyF') toggleFullscreen();
+    else if (e.code === 'KeyH' || e.code === 'Tab') toggleHudCinema();
+    else if (e.code === 'KeyR') { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') vs.yaw = 0.0; A.playClick(420); }
+    else if (e.code === 'Digit1') setMap('clinic');
+    else if (e.code === 'Digit2') setMap('dyno');
+    else if (e.code === 'Digit3') setMap('step');
+    else if (e.code === 'Digit4') setMap('stairs');
+    else if (e.code === 'Digit5') setMap('asym');
+    else if (e.code === 'Digit6') setMap('bump');
+    else if (e.key === '?' || e.code === 'F1') { e.preventDefault(); document.getElementById('helpModal').classList.toggle('hidden'); }
+    else if (e.code === 'Escape') {
+      document.getElementById('helpModal').classList.add('hidden');
+      vs.selectedPartId = null; refreshInspector();
+    }
+  });
+
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+  function bindVirtualKey(elId, prop) {
+    const el = document.getElementById(elId);
+    const down = e => { e.preventDefault(); padKeys[prop] = true; };
+    const up = () => { padKeys[prop] = false; };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointerleave', up);
+    el.addEventListener('pointercancel', up);
+  }
+  bindVirtualKey('keyW', 'w');
+  bindVirtualKey('keyS', 's');
+  bindVirtualKey('keyA', 'a');
+  bindVirtualKey('keyD', 'd');
+  bindVirtualKey('keySpace', 'space');
+
+  // ==================== 2D POLAR LIDAR RADAR / REAL SLAM OCCUPANCY MAP ====================
+  function drawLidarRadar() {
+    if (!vs.showLidar) return;
+    const sim = P.sim;
+    const hits = P.lidarHits;
+    const w = radarCanvas.width, h = radarCanvas.height;
+    if (radarMode === 'slam' && MB.Slam) {
+      MB.Slam.renderSlamCanvas(rCtx, w, h, sim, hits);
+      if (P.faults.lidarFault) {
+        rCtx.fillStyle = 'rgba(239,68,68,0.85)'; rCtx.font = 'bold 11px monospace'; rCtx.textAlign = 'center';
+        rCtx.fillText('NO /scan', w / 2, h / 2); rCtx.textAlign = 'left';
+      }
+      return;
+    }
+    const cx = w / 2, cy = h / 2, rad = Math.min(w, h) * 0.46;
+    rCtx.clearRect(0, 0, w, h);
+    rCtx.fillStyle = '#020617';
+    rCtx.beginPath(); rCtx.arc(cx, cy, rad, 0, Math.PI * 2); rCtx.fill();
+    rCtx.strokeStyle = 'rgba(56,189,248,0.22)'; rCtx.lineWidth = 1;
+    for (const f of [0.33, 0.66, 1.0]) { rCtx.beginPath(); rCtx.arc(cx, cy, rad * f, 0, Math.PI * 2); rCtx.stroke(); }
+    rCtx.beginPath(); rCtx.moveTo(cx - rad, cy); rCtx.lineTo(cx + rad, cy); rCtx.moveTo(cx, cy - rad); rCtx.lineTo(cx, cy + rad); rCtx.stroke();
+
+    if (P.faults.lidarFault) {
+      rCtx.fillStyle = '#ef4444'; rCtx.font = 'bold 11px monospace'; rCtx.textAlign = 'center';
+      rCtx.fillText('OFFLINE', cx, cy + 4); rCtx.textAlign = 'left';
+      return;
+    }
+    const sw = sim.lidarRot * 0.5;
+    rCtx.strokeStyle = 'rgba(56,189,248,0.65)'; rCtx.lineWidth = 1.5;
+    rCtx.beginPath(); rCtx.moveTo(cx, cy); rCtx.lineTo(cx + Math.cos(sw) * rad, cy - Math.sin(sw) * rad); rCtx.stroke();
+
+    for (let i = 0; i < hits.length; i++) {
+      const pt = hits[i];
+      if (!pt.hitWall) continue;
+      const frac = Math.min(1, pt.dist / 5.4);
+      const rx = cx - Math.sin(pt.relA) * frac * rad;
+      const ry = cy - Math.cos(pt.relA) * frac * rad;
+      rCtx.fillStyle = pt.dist < 0.7 ? '#facc15' : '#ef4444';
+      rCtx.fillRect(rx - 1.5, ry - 1.5, 3, 3);
+    }
+    rCtx.fillStyle = '#22c55e';
+    rCtx.beginPath(); rCtx.moveTo(cx, cy - 5); rCtx.lineTo(cx - 3.5, cy + 4); rCtx.lineTo(cx + 3.5, cy + 4); rCtx.closePath(); rCtx.fill();
+  }
+
+  // Live YOLOv8 / Face ID Screen Bounding Boxes projected onto 3D Nurse & Walking Patient!
+  function syncAiBoxes() {
+    if (P.cfg.obsType !== 'clinic' || document.body.classList.contains('hud-hidden')) {
+      aiOverlay.innerHTML = '';
+      return;
+    }
+    const sim = P.sim;
+    let html = '';
+    for (const pe of P.people) {
+      if (!pe.active) continue;
+      const isNurse = pe.role === 'nurse';
+      const showBox = (vs.camMode === 'fpv') || (isNurse && (sim.hri.faceScanPct > 0 || sim.hri.faceVerified)) || (!isNurse && sim.hri.yielding);
+      if (!showBox) continue;
+      const pTop = R.projectWorldToScreen([pe.x, pe.y, pe.z + 1.65]);
+      const pBot = R.projectWorldToScreen([pe.x, pe.y, pe.z + 0.05]);
+      if (!pTop || !pBot) continue;
+      const bh = Math.abs(pBot.y - pTop.y);
+      if (bh < 28 || bh > window.innerHeight * 0.92) continue;
+      const bw = bh * 0.42;
+      const left = (pTop.x + pBot.x) * 0.5 - bw * 0.5;
+      const top = Math.min(pTop.y, pBot.y);
+      let cls = 'ai-box', label = '';
+      if (isNurse) {
+        if (sim.hri.faceVerified) { cls = 'ai-box'; label = `FACE ID ✓ ${pe.name}`; }
+        else if (sim.hri.faceScanPct > 0) { cls = 'ai-box scan'; label = `FACE ID СКАН ${Math.round(sim.hri.faceScanPct)}%`; }
+        else { cls = 'ai-box scan'; label = `YOLOv8: NURSE • ${sim.hri.nurseDist.toFixed(1)}м`; }
+      } else {
+        cls = sim.hri.yielding ? 'ai-box warn' : 'ai-box';
+        label = sim.hri.yielding ? `⚠ УСТУПАЮ: PERSON ${sim.hri.patientDist.toFixed(1)}м` : `YOLOv8: PERSON 96% • ${sim.hri.patientDist.toFixed(1)}м`;
+      }
+      html += `<div class="${cls}" style="left:${left.toFixed(0)}px;top:${top.toFixed(0)}px;width:${bw.toFixed(0)}px;height:${bh.toFixed(0)}px;"><div class="ai-tag">${label}</div></div>`;
+    }
+    aiOverlay.innerHTML = html;
+  }
+
+  function drawScope() {
+    const sim = P.sim;
+    scopeHist.i.push(sim.current);
+    scopeHist.v.push(Math.abs(sim.vFwd));
+    scopeHist.clr.push(sim.liveClearanceMm);
+    if (scopeHist.i.length > scopeHist.maxN) {
+      scopeHist.i.shift(); scopeHist.v.shift(); scopeHist.clr.shift();
+    }
+    const w = scopeCanvas.width, h = scopeCanvas.height;
+    sCtx.clearRect(0, 0, w, h);
+    sCtx.strokeStyle = 'rgba(148,163,184,0.16)'; sCtx.lineWidth = 1;
+    for (let gy = 1; gy <= 3; gy++) {
+      sCtx.beginPath(); sCtx.moveTo(0, (h * gy) / 4); sCtx.lineTo(w, (h * gy) / 4); sCtx.stroke();
+    }
+    function trace(arr, maxVal, col) {
+      if (arr.length < 2) return;
+      sCtx.strokeStyle = col; sCtx.lineWidth = 1.6; sCtx.beginPath();
+      for (let k = 0; k < arr.length; k++) {
+        const px = (k / (scopeHist.maxN - 1)) * w;
+        const py = h - 4 - MB.Math.clamp(arr[k] / maxVal, 0, 1) * (h - 8);
+        if (k === 0) sCtx.moveTo(px, py); else sCtx.lineTo(px, py);
+      }
+      sCtx.stroke();
+    }
+    trace(scopeHist.clr, 130, '#22c55e');
+    trace(scopeHist.v, 0.80, '#38bdf8');
+    trace(scopeHist.i, 24.0, '#f59e0b');
+  }
+
+  function drawDynoChart() {
+    const dyno = P.sim.dyno;
+    const w = dynoCanvas.width, h = dynoCanvas.height;
+    const padL = 24, padB = 16, padT = 8, padR = 8;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    dCtx.clearRect(0, 0, w, h);
+
+    // Grid & axes
+    dCtx.strokeStyle = 'rgba(148,163,184,0.18)'; dCtx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (ph * i) / 4;
+      dCtx.beginPath(); dCtx.moveTo(padL, y); dCtx.lineTo(w - padR, y); dCtx.stroke();
+    }
+    for (let i = 0; i <= 4; i++) {
+      const x = padL + (pw * i) / 4;
+      dCtx.beginPath(); dCtx.moveTo(x, padT); dCtx.lineTo(x, h - padB); dCtx.stroke();
+    }
+    dCtx.fillStyle = '#94a3b8'; dCtx.font = '9px monospace';
+    dCtx.fillText('0', padL, h - 4);
+    dCtx.fillText('60', padL + pw * 0.5 - 6, h - 4);
+    dCtx.fillText('120 RPM', w - 42, h - 4);
+    dCtx.fillText('20Нм', 2, padT + 8);
+
+    const pts = dyno.curve.slice().sort((a, b) => a.rpm - b.rpm);
+    if (pts.length >= 2) {
+      // Torque curve (amber, max 20 N·m)
+      dCtx.strokeStyle = '#f59e0b'; dCtx.lineWidth = 2; dCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = padL + MB.Math.clamp(p.rpm / 125, 0, 1) * pw;
+        const y = padT + ph - MB.Math.clamp(p.torque / 20, 0, 1) * ph;
+        if (idx === 0) dCtx.moveTo(x, y); else dCtx.lineTo(x, y);
+      });
+      dCtx.stroke();
+      // Mechanical Power curve (cyan, max 110 W)
+      dCtx.strokeStyle = '#38bdf8'; dCtx.lineWidth = 2; dCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = padL + MB.Math.clamp(p.rpm / 125, 0, 1) * pw;
+        const y = padT + ph - MB.Math.clamp(p.power / 110, 0, 1) * ph;
+        if (idx === 0) dCtx.moveTo(x, y); else dCtx.lineTo(x, y);
+      });
+      dCtx.stroke();
+    }
+    // Live operating dot
+    if (dyno.locked && (dyno.wheelRpm > 1 || dyno.torqueNm > 0.2)) {
+      const lx = padL + MB.Math.clamp(dyno.wheelRpm / 125, 0, 1) * pw;
+      const lyT = padT + ph - MB.Math.clamp(dyno.torqueNm / 20, 0, 1) * ph;
+      const lyP = padT + ph - MB.Math.clamp(dyno.mechPowerW / 110, 0, 1) * ph;
+      dCtx.fillStyle = '#f59e0b'; dCtx.beginPath(); dCtx.arc(lx, lyT, 3.5, 0, Math.PI * 2); dCtx.fill();
+      dCtx.fillStyle = '#38bdf8'; dCtx.beginPath(); dCtx.arc(lx, lyP, 3.5, 0, Math.PI * 2); dCtx.fill();
+    }
+  }
+
+  function wearBarRow(label, health01, extraTxt) {
+    const pct = Math.round(MB.Math.clamp(health01 * 100, 0, 100));
+    const col = pct < 30 ? '#ef4444' : (pct < 65 ? '#f59e0b' : '#22c55e');
+    return `<div class="tbar-wrap"><div class="tbar-top"><span style="color:var(--muted)">${label}</span><span style="color:${col};font-weight:700">${pct}% ${extraTxt}</span></div><div class="tbar-track"><div class="tbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
+  }
+
+  function tempBarRow(label, tempC, minT, maxT, warnT) {
+    const pct = MB.Math.clamp(((tempC - minT) / (maxT - minT)) * 100, 2, 100);
+    const col = tempC < 12 ? '#06b6d4' : (tempC >= warnT ? '#ef4444' : (tempC >= warnT - 15 ? '#f59e0b' : '#22c55e'));
+    return `<div class="tbar-wrap"><div class="tbar-top"><span style="color:var(--muted)">${label}</span><span style="color:${col};font-weight:700">${tempC.toFixed(1)} °C</span></div><div class="tbar-track"><div class="tbar-fill" style="width:${pct}%;background:${col}"></div></div></div>`;
+  }
+
+  // ==================== UI SYNC & 480 Hz MAIN LOOP ====================
+  let uiT = 0;
+  function syncUI(dt) {
+    uiT += dt;
+    if (uiT < 0.065) return;
+    uiT = 0;
+    const sim = P.sim;
+    const maxM = Math.max(...sim.temp.motors);
+    const maxCase = Math.max(...sim.temp.motorCase);
+    const maxBts = Math.max(sim.temp.btsL, sim.temp.btsR);
+    const pcmHrs = (sim.temp.pcmKJ / (7.3 * 3.6)).toFixed(1);
+    const clrCol = sim.liveClearanceMm < 20 ? '#ef4444' : (sim.liveClearanceMm < 55 ? '#f59e0b' : '#22c55e');
+
+    drawLidarRadar();
+    drawScope();
+    drawDynoChart();
+    syncAiBoxes();
+    A.update(sim);
+
+    // Sync lid button state if HRI Face ID auto-opened the box!
+    const btnLid = document.getElementById('btnLid');
+    btnLid.textContent = P.cfg.lidTargetOpen ? '📦 Открыт' : '📦 Закрыт';
+    btnLid.classList.toggle('active-cyan', P.cfg.lidTargetOpen);
+    // Sync fault button visual states
+    document.getElementById('btnFaultFuse').classList.toggle('fault-on', P.faults.fuseBlown);
+    document.getElementById('btnFaultFan').classList.toggle('fault-on', P.faults.fanFault);
+    document.getElementById('btnFaultLidar').classList.toggle('fault-on', P.faults.lidarFault);
+    document.querySelectorAll('.mf-btn').forEach(b => b.classList.toggle('fault-on', P.faults.motorDead[Number(b.dataset.mf)]));
+
+    // Sync Dyno & Real Wear UI
+    const dyno = sim.dyno, W = sim.wear;
+    const dPill = document.getElementById('dynoStatePill');
+    dPill.textContent = dyno.locked ? (dyno.sweepActive ? 'ПРОГОН ВСХ...' : 'ЗАФИКСИРОВАН 6×6') : (P.cfg.obsType === 'dyno' ? 'ЗАЕДЬ НА РАМПУ (W)' : 'НЕ НА СТЕНДЕ');
+    dPill.style.color = dyno.locked ? '#22c55e' : '#f59e0b';
+    document.getElementById('dTorque').textContent = `${dyno.torqueNm.toFixed(1)} Н·м`;
+    document.getElementById('dPower').textContent = `${dyno.mechPowerW.toFixed(0)} Вт`;
+    document.getElementById('dRpmEff').textContent = `${Math.round(dyno.wheelRpm)} об/м · ${dyno.effPct.toFixed(0)}%`;
+    document.getElementById('dPeak').textContent = `${dyno.peakTorqueNm.toFixed(1)} Н·м / ${dyno.peakPowerW.toFixed(0)} Вт`;
+    if (dyno.sweepActive) {
+      document.getElementById('slDynoLoad').value = Math.round(P.cfg.dynoLoadPct);
+      document.getElementById('valDynoLoad').textContent = `${Math.round(P.cfg.dynoLoadPct)}%`;
+    }
+    const treadMm = (0.4 + 4.1 * W.tire).toFixed(1);
+    const etaNow = Math.round((0.78 - 0.22 * (1 - W.gear)) * 100);
+    const rAdd = (1.85 * (1 - W.brush)).toFixed(2);
+    wearGrid.innerHTML = [
+      wearBarRow('Щётки JGB37-520', W.brush, `(+${rAdd}Ω)`),
+      wearBarRow('Редуктор 1:56', W.gear, `(КПД ${etaNow}%)`),
+      wearBarRow('Протектор шин Ø160', W.tire, `(${treadMm} мм)`),
+      wearBarRow('Подшипники 626ZZ', W.bearing, ''),
+      wearBarRow('АКБ LiFePO4 (SoH)', (W.battery - 0.70) / 0.30, `(${Math.round(W.battery * 100)}%)`)
+    ].join('');
+
+    const yawRateDeg = Math.round((sim.vyaw * 180) / Math.PI);
+    tSpeed.textContent = Math.abs(yawRateDeg) > 8
+      ? `${sim.vFwd.toFixed(2)} м/с · ${yawRateDeg > 0 ? '+' : ''}${yawRateDeg}°/с`
+      : `${sim.vFwd.toFixed(2)} м/с`;
+    tClear.textContent = `${sim.liveClearanceMm} мм`;
+    tClear.style.color = clrCol;
+    tTilt.textContent = `${(sim.pitch*180/Math.PI).toFixed(1)}° / ${(sim.roll*180/Math.PI).toFixed(1)}°`;
+    tBat.textContent = `${sim.voltage.toFixed(2)}В · ${sim.current.toFixed(1)}А`;
+    tRpi.textContent = `${sim.temp.rpi.toFixed(1)}°C`;
+    tBox.textContent = `+${sim.temp.boxCold.toFixed(1)}°C`;
+    tBox.style.color = sim.temp.boxCold > 8.1 ? '#ef4444' : '#38bdf8';
+    cpuBadge.textContent = `CPU ${Math.round(sim.cpuPct)}% • ${sim.rpiPowerW.toFixed(1)} Вт`;
+
+    thermalGrid.innerHTML = [
+      tempBarRow(`RPi 5 (Кулер ${sim.fanRpm} об/м)`, sim.temp.rpi, 20, 85, 72),
+      tempBarRow(`Моторы обм. / корп. (${maxCase.toFixed(0)}°)`, maxM, 20, 110, 82),
+      tempBarRow(`BTS7960 L/R (${sim.temp.btsL.toFixed(0)}°/${sim.temp.btsR.toFixed(0)}°)`, maxBts, 20, 90, 68),
+      tempBarRow(`АКБ LiFePO4 (SoC ${sim.soc.toFixed(1)}%)`, sim.temp.battery, 20, 55, 45),
+      tempBarRow(`Бокс 14л PCM (~${pcmHrs} ч)`, sim.temp.boxCold, 0, 25, 8.1)
+    ].join('');
+
+    const labels = ['W1 П.Л', 'W4 П.П', 'W2 С.Л', 'W5 С.П', 'W3 З.Л', 'W6 З.П'];
+    const order = [0, 3, 1, 4, 2, 5];
+    wheelGrid.innerHTML = order.map((idx, k) => {
+      const w = sim.wheels[idx], mt = sim.temp.motors[idx];
+      const tag = P.faults.motorDead[idx] ? '<span style="color:#ef4444">DEAD</span>'
+                : w.inAir ? '<span style="color:#94a3b8">AIR</span>'
+                : w.derated ? '<span style="color:#ef4444">HOT</span>'
+                : w.slipping ? `<span style="color:#f59e0b">S${Math.round(w.slipRatio*100)}%</span>`
+                : w.onWall ? '<span style="color:#38bdf8">WALL</span>'
+                : '<span style="color:#22c55e">GRIP</span>';
+      return `<div class="wheel-cell"><span>${labels[k]}</span><span>${w.normalN.toFixed(0)}Н ${mt.toFixed(0)}° ${tag}</span></div>`;
+    }).join('');
+
+    const sSonarVal = document.getElementById('sSonarVal');
+    const sInaVal = document.getElementById('sInaVal');
+    const sColdVal = document.getElementById('sColdVal');
+    if (sim.sensors) {
+      const sn = sim.sensors.sonar;
+      const minCm = Math.min(sn[0].cm, sn[1].cm, sn[2].cm);
+      sSonarVal.textContent = `L ${sn[0].cm} · C ${sn[1].cm} · R ${sn[2].cm} см`;
+      sSonarVal.style.color = minCm < 25 ? '#ef4444' : (minCm < 55 ? '#f59e0b' : '#38bdf8');
+
+      const ina = sim.sensors.ina226;
+      sInaVal.textContent = `${ina.busV.toFixed(2)}В · ${ina.currentA.toFixed(1)}А (${ina.shuntMv.toFixed(1)}мВ) · ${ina.usedMah.toFixed(0)}мА·ч`;
+      sInaVal.style.color = ina.overcurrentWarn ? '#ef4444' : '#f59e0b';
+
+      const ds = sim.sensors.ds18b20, rd = sim.sensors.reedMc38;
+      const lidTxt = rd.closed ? 'ЗАМКНУТ' : `РАЗРЫВ (${rd.openSec.toFixed(0)}с)`;
+      sColdVal.textContent = `+${ds.tempC.toFixed(2)}°C (${ds.coldChainOk ? 'OK' : 'ТРЕВОГА'}) · ${lidTxt}`;
+      sColdVal.style.color = (!ds.coldChainOk || rd.openAlarm) ? '#ef4444' : (!rd.closed ? '#f59e0b' : '#22c55e');
+    }
+
+    if (vs.selectedPartId) refreshInspector();
+  }
+
+  // ==================== BUTTON & SLIDER WIRING ====================
+  document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamMode(b.dataset.cam)));
+  document.querySelectorAll('.obs-btn').forEach(b => b.addEventListener('click', () => setMap(b.dataset.obs)));
+  document.getElementById('btnLid').addEventListener('click', () => setLidOpen(!P.cfg.lidTargetOpen));
+  document.getElementById('btnCutaway').addEventListener('click', toggleCutaway);
+  document.getElementById('btnExplode').addEventListener('click', toggleExplode);
+  document.getElementById('slExplode').addEventListener('input', e => setExplodeTarget(Number(e.target.value) / 100));
+  document.getElementById('btnRadarMode').addEventListener('click', () => {
+    radarMode = radarMode === 'slam' ? 'scan' : 'slam';
+    document.getElementById('radarTitle').textContent = radarMode === 'slam' ? 'SLAM MAP' : 'RPLIDAR /scan';
+    document.getElementById('btnRadarMode').textContent = radarMode === 'slam' ? '/scan' : 'SLAM';
+  });
+
+  // Fault Injection Panel Handlers
+  document.querySelectorAll('.mf-btn').forEach(b => b.addEventListener('click', () => {
+    const idx = Number(b.dataset.mf);
+    P.faults.motorDead[idx] = !P.faults.motorDead[idx];
+    appendLog(`[FAULT] Мотор W${idx + 1}: ${P.faults.motorDead[idx] ? 'ОТКАЗ (обрыв цепи!)' : 'восстановлен'}`);
+    A.playClick(P.faults.motorDead[idx] ? 260 : 620);
+  }));
+  document.getElementById('btnFaultFuse').addEventListener('click', () => {
+    P.faults.fuseBlown = !P.faults.fuseBlown;
+    appendLog(`[FAULT] Предохранитель 30A: ${P.faults.fuseBlown ? 'ПЕРЕГОРЕЛ (моторы обесточены!)' : 'заменён на новый'}`);
+    A.playClick(P.faults.fuseBlown ? 200 : 640);
+  });
+  document.getElementById('btnFaultFan').addEventListener('click', () => {
+    P.faults.fanFault = !P.faults.fanFault;
+    appendLog(`[FAULT] Кулер RPi 5: ${P.faults.fanFault ? 'ЗАКЛИНИЛ (0 об/мин — риск троттлинга!)' : 'восстановлен'}`);
+    A.playClick(P.faults.fanFault ? 240 : 640);
+  });
+  document.getElementById('btnFaultLidar').addEventListener('click', () => {
+    P.faults.lidarFault = !P.faults.lidarFault;
+    appendLog(`[FAULT] RPLIDAR C1: ${P.faults.lidarFault ? 'ОТКЛЮЧЁН (/scan TIMEOUT!)' : 'онлайн 10 Гц'}`);
+    A.playClick(P.faults.lidarFault ? 220 : 640);
+  });
+  document.getElementById('btnFaultBat').addEventListener('click', () => { P.injectLowBattery(); A.playClick(260); });
+  document.getElementById('btnFixFaults').addEventListener('click', () => { P.clearAllFaults(); A.playClick(700); });
+  document.getElementById('btnThermal').addEventListener('click', toggleThermal);
+  document.getElementById('btnLidar').addEventListener('click', toggleLidar);
+  document.getElementById('btnForces').addEventListener('click', toggleForces);
+  document.getElementById('btnCom').addEventListener('click', toggleCom);
+  document.getElementById('btnAudio').addEventListener('click', toggleAudio);
+  document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
+  document.getElementById('hudRestorePill').addEventListener('click', toggleHudCinema);
+  document.getElementById('btnReset').addEventListener('click', () => { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') vs.yaw = 0.0; });
+  document.getElementById('btnCoolAll').addEventListener('click', () => { P.resetThermals(); A.playClick(620); });
+  document.getElementById('btnDynoSweep').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'dyno') setMap('dyno');
+    P.startDynoSweep();
+    A.playClick(700);
+  });
+  document.getElementById('btnDynoUnlatch').addEventListener('click', () => { P.unlatchDyno(); A.playClick(440); });
+  document.getElementById('slDynoLoad').addEventListener('input', e => {
+    P.cfg.dynoLoadPct = Number(e.target.value);
+    document.getElementById('valDynoLoad').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('btnService').addEventListener('click', () => { P.serviceRobot(); A.playClick(680); });
+  document.querySelectorAll('.wmult-btn').forEach(b => b.addEventListener('click', () => {
+    P.cfg.wearMult = Number(b.dataset.wmult);
+    document.querySelectorAll('.wmult-btn').forEach(x => x.classList.toggle('active', x === b));
+    A.playClick(520);
+  }));
+  document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
+  document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
+    const pid = el.dataset.inspect;
+    if (pid === 'ina226') setCamMode('bay');
+    else if (pid === 'coldchain') { vs.camMode = 'orbit'; vs.yaw = 0.78; vs.pitch = 0.42; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
+    else if (pid === 'sonar') { vs.camMode = 'orbit'; vs.yaw = 0.35; vs.pitch = 0.25; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
+    vs.selectedPartId = pid;
+    refreshInspector();
+    A.playClick(700);
+  }));
+  document.getElementById('btnHelp').addEventListener('click', () => document.getElementById('helpModal').classList.remove('hidden'));
+  document.getElementById('btnCloseHelp').addEventListener('click', () => document.getElementById('helpModal').classList.add('hidden'));
+  document.getElementById('helpModal').addEventListener('click', e => { if (e.target.id === 'helpModal') e.target.classList.add('hidden'); });
+
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    vs.lightTheme = !vs.lightTheme;
+    document.body.classList.toggle('theme-light', vs.lightTheme);
+  });
+
+  document.getElementById('btnDrawer').addEventListener('click', () => {
+    const dr = document.getElementById('rightDrawer');
+    dr.classList.toggle('collapsed');
+    document.body.classList.toggle('drawer-closed', dr.classList.contains('collapsed'));
+  });
+
+  document.getElementById('slStep').addEventListener('input', e => {
+    P.cfg.obsH = Number(e.target.value) / 1000;
+    document.getElementById('valStep').textContent = `${e.target.value} мм`;
+  });
+  document.getElementById('slPayload').addEventListener('input', e => {
+    P.cfg.payloadKg = Number(e.target.value);
+    document.getElementById('valPayload').textContent = `${P.cfg.payloadKg.toFixed(1)} кг`;
+  });
+  function setMu(v) {
+    P.cfg.muStatic = v;
+    document.getElementById('slMu').value = v;
+    const n = v < 0.4 ? 'Плитка' : (v < 0.7 ? 'Линолеум' : (v < 0.95 ? 'Бетон' : 'Резина'));
+    document.getElementById('valMu').textContent = `${v.toFixed(2)} (${n})`;
+  }
+  document.getElementById('slMu').addEventListener('input', e => setMu(Number(e.target.value)));
+  document.querySelectorAll('.mu-preset').forEach(b => b.addEventListener('click', () => setMu(Number(b.dataset.mu))));
+  document.getElementById('slPwm').addEventListener('input', e => {
+    P.cfg.pwmLevel = Number(e.target.value) / 100;
+    document.getElementById('valPwm').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('chkPid').addEventListener('change', e => {
+    P.cfg.pidEnabled = e.target.checked;
+    P.sim.pidIntL = 0; P.sim.pidIntR = 0;
+  });
+  document.getElementById('chkIcePacks').addEventListener('change', e => {
+    P.cfg.icePacksIn = e.target.checked;
+    P.sim.temp.pcmKJ = P.cfg.icePacksIn ? 420.0 : 0.0;
+    if (P.cfg.icePacksIn) P.sim.temp.boxCold = 3.8;
+  });
+
+  // Voice & Mic
+  document.getElementById('btnSendVoice').addEventListener('click', () => { executeVoiceCommand(voiceInput.value); voiceInput.value = ''; });
+  voiceInput.addEventListener('keydown', e => { if (e.key === 'Enter') { executeVoiceCommand(voiceInput.value); voiceInput.value = ''; } });
+  document.querySelectorAll('.cmd-chip').forEach(b => b.addEventListener('click', () => executeVoiceCommand(b.dataset.cmd)));
+  document.getElementById('btnMic').addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { appendLog('[MIC] Введи команду текстом или кнопкой.'); return; }
+    const rec = new SR();
+    rec.lang = 'uk-UA';
+    rec.onresult = e => { voiceInput.value = e.results[0][0].transcript; executeVoiceCommand(voiceInput.value); };
+    rec.start();
+  });
+
+  // Right-Click Anywhere on Clinic Floor -> Real A* Nav2 Path Planning!
+  canvas.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const pt = R.pickFloorAt(e.clientX, e.clientY);
+    if (!pt) return;
+    const tx = MB.Math.clamp(pt.x, P.ARENA_BOUNDS.xMin + 0.42, P.ARENA_BOUNDS.xMax - 0.42);
+    const ty = MB.Math.clamp(pt.y, P.ARENA_BOUNDS.yMin + 0.42, P.ARENA_BOUNDS.yMax - 0.42);
+    P.setNavTarget(tx, ty, `Точка (${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+    const nWps = MB.Slam ? MB.Slam.activePath.length : 1;
+    appendLog(`[Nav2:A*] Маршрут построен (${nWps} точек) → (${tx.toFixed(2)}, ${ty.toFixed(2)})`);
+    A.playClick(720);
+  });
+
+  // Mouse Orbit, Zoom, Double-Click to Recenter Chase Cam & Click-to-Inspect
+  let drag = false, downX = 0, downY = 0, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    drag = true; downX = lx = e.clientX; downY = ly = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    vs.yaw -= (e.clientX - lx) * 0.0075;
+    vs.pitch = MB.Math.clamp(vs.pitch + (e.clientY - ly) * 0.0075, 0.04, 1.46);
+    lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (drag && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+      R.pickPartAt(e.clientX, e.clientY);
+      refreshInspector();
+      if (vs.selectedPartId) A.playClick(700);
+    }
+    drag = false;
+  });
+  canvas.addEventListener('dblclick', () => {
+    if (vs.camMode === 'chase') { vs.yaw = 0.0; vs.pitch = 0.38; vs.dist = 1.78; }
+  });
+  canvas.addEventListener('pointercancel', () => { drag = false; });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    vs.dist = MB.Math.clamp(vs.dist * (e.deltaY > 0 ? 1.08 : 0.92), 0.42, 4.8);
+  }, { passive: false });
+
+  // ==================== BOOT ENGINE ====================
+  P.resetSim();
+  let lastT = performance.now();
+  function frame(t) {
+    const fdt = Math.min(0.032, (t - lastT) / 1000);
+    lastT = t;
+    syncDriveInputs();
+    for (let i = 0; i < 8; i++) P.stepPhysics(fdt / 8);
+    R.renderFrame();
+    syncUI(fdt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})(window.MedBot);

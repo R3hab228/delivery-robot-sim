@@ -1,0 +1,648 @@
+// DELIVERY ROBOT v1.2 — High-Detail Procedural CAD Geometry & High-Res PBR Textures
+window.MedBot = window.MedBot || {};
+
+(function (MB) {
+  'use strict';
+
+  function makeCanvasTex(gl, w, h, drawFn, repeat) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    drawFn(c.getContext('2d'), w, h);
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  }
+
+  function createMesh(gl, v, n, u, idx) {
+    const vb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    const nb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, nb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(n), gl.STATIC_DRAW);
+    const ub = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, ub);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(u), gl.STATIC_DRAW);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { vb, nb, ub, ib, count: idx.length };
+  }
+
+  function buildBeveledBox(gl, b) {
+    b = b || 0.055;
+    const p = [], n = [], u = [], idx = [], h = 0.5, i = h - b;
+    function q(v0, v1, v2, v3) {
+      const e1 = [v1[0]-v0[0], v1[1]-v0[1], v1[2]-v0[2]];
+      const e2 = [v2[0]-v0[0], v2[1]-v0[1], v2[2]-v0[2]];
+      let nx = e1[1]*e2[2] - e1[2]*e2[1];
+      let ny = e1[2]*e2[0] - e1[0]*e2[2];
+      let nz = e1[0]*e2[1] - e1[1]*e2[0];
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const bs = p.length / 3;
+      [v0, v1, v2, v3].forEach(v => { p.push(v[0], v[1], v[2]); n.push(nx, ny, nz); });
+      u.push(0, 1, 1, 1, 1, 0, 0, 0);
+      idx.push(bs, bs+1, bs+2, bs, bs+2, bs+3);
+    }
+    q([-i,-i,h],[i,-i,h],[i,i,h],[-i,i,h]);
+    q([-i,i,-h],[i,i,-h],[i,-i,-h],[-i,-i,-h]);
+    q([h,-i,-i],[h,i,-i],[h,i,i],[h,-i,i]);
+    q([-h,i,-i],[-h,-i,-i],[-h,-i,i],[-h,i,i]);
+    q([i,h,-i],[-i,h,-i],[-i,h,i],[i,h,i]);
+    q([-i,-h,-i],[i,-h,-i],[i,-h,i],[-i,-h,i]);
+    q([-i,-h,i],[i,-h,i],[i,-i,h],[-i,-i,h]);
+    q([i,h,i],[-i,h,i],[-i,i,h],[i,i,h]);
+    q([h,-i,i],[h,i,i],[i,i,h],[i,-i,h]);
+    q([-h,i,i],[-h,-i,i],[-i,-i,h],[-i,i,h]);
+    q([i,-h,-i],[-i,-h,-i],[-i,-i,-h],[i,-i,-h]);
+    q([-i,h,-i],[i,h,-i],[i,i,-h],[-i,i,-h]);
+    q([h,i,-i],[h,-i,-i],[i,-i,-h],[i,i,-h]);
+    q([-h,-i,-i],[-h,i,-i],[-i,i,-h],[-i,-i,-h]);
+    q([h,-i,-i],[i,-h,-i],[i,-h,i],[h,-i,i]);
+    q([i,h,-i],[h,i,-i],[h,i,i],[i,h,i]);
+    q([-i,-h,-i],[-h,-i,-i],[-h,-i,i],[-i,-h,i]);
+    q([-h,i,-i],[-i,h,-i],[-i,h,i],[-h,i,i]);
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  function buildExtrusion2020(gl) {
+    const c = 0.45, o = 0.50, sw = 0.16, sd = 0.30;
+    const ring = [
+      [c,o],[sw,o],[sw,sd],[-sw,sd],[-sw,o],[-c,o],
+      [-o,c],[-o,sw],[-sd,sw],[-sd,-sw],[-o,-sw],[-o,-c],
+      [-c,-o],[-sw,-o],[-sw,-sd],[sw,-sd],[sw,-o],[c,-o],
+      [o,-c],[o,-sw],[sd,-sw],[sd,sw],[o,sw],[o,c]
+    ];
+    const p = [], n = [], u = [], idx = [];
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length];
+      const dy = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dy, dz) || 1;
+      const ny = -dz / l, nz = dy / l, bs = p.length / 3;
+      p.push(-0.5, a[0], a[1], 0.5, a[0], a[1], 0.5, b[0], b[1], -0.5, b[0], b[1]);
+      for (let t = 0; t < 4; t++) n.push(0, ny, nz);
+      u.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(bs, bs+1, bs+2, bs, bs+2, bs+3);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  function buildRevolveMesh(gl, prof, segs) {
+    const p = [], n = [], u = [], idx = [];
+    for (let r = 0; r < prof.length - 1; r++) {
+      const r0 = prof[r][0], z0 = prof[r][1], nr0 = prof[r][2], nz0 = prof[r][3];
+      const r1 = prof[r+1][0], z1 = prof[r+1][1], nr1 = prof[r+1][2], nz1 = prof[r+1][3];
+      const bs = p.length / 3;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        p.push(ca*r0, sa*r0, z0, ca*r1, sa*r1, z1);
+        n.push(ca*nr0, sa*nr0, nz0, ca*nr1, sa*nr1, nz1);
+        u.push(i / segs, 0, i / segs, 1);
+      }
+      for (let i = 0; i < segs; i++) {
+        const k = bs + i * 2;
+        idx.push(k, k+2, k+3, k, k+3, k+1);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  function buildBeveledCyl(gl, segs, bev) {
+    segs = segs || 28; bev = bev || 0.055;
+    return buildRevolveMesh(gl, [
+      [0,-0.5,0,-1],[0.5-bev,-0.5,0,-1],[0.5,-0.5+bev,0.7,-0.7],[0.5,-0.5+bev,1,0],
+      [0.5,0.5-bev,1,0],[0.5,0.5-bev,0.7,0.7],[0.5-bev,0.5,0,1],[0,0.5,0,1]
+    ], segs);
+  }
+
+  // Deep-dish RC beadlock rim profile (matches glossy black recessed 5-spoke wheel in real photo!)
+  function buildDeepDishRim(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.14,-0.46, 0,-1],[0.47,-0.46, 0,-1],[0.50,-0.42, 1,0],[0.50,0.42, 1,0],
+      [0.47,0.48, 0,1],[0.40,0.48, 0,1],[0.38,0.16, -0.95,0.3],[0.15,0.12, 0,1],
+      [0.14,-0.12, 0,-1],[0.38,-0.16, -0.95,-0.3],[0.40,-0.46, 0,-1]
+    ], segs || 28);
+  }
+
+  // Sculpted bulbous off-road tire carcass with realistic bead + rounded shoulder
+  function buildRoundedTire(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.26,-0.40, 0,-1],[0.32,-0.47, 0.1,-0.99],[0.41,-0.49, 0.35,-0.93],
+      [0.47,-0.43, 0.72,-0.69],[0.50,-0.28, 0.96,-0.28],[0.505,0, 1,0],
+      [0.50,0.28, 0.96,0.28],[0.47,0.43, 0.72,0.69],[0.41,0.49, 0.35,0.93],
+      [0.32,0.47, 0.1,0.99],[0.26,0.40, 0,1]
+    ], segs || 34);
+  }
+
+  // Chamfered Slamtec RPLIDAR C1 top dome turret profile
+  function buildLidarCap(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0,-0.5,0,-1],[0.50,-0.5,0,-1],[0.50,0.15,1,0],
+      [0.44,0.42,0.68,0.73],[0.36,0.50,0,1],[0,0.50,0,1]
+    ], segs || 30);
+  }
+
+  function buildTubeMesh(gl, pts, radius, radSegs) {
+    radSegs = radSegs || 8;
+    const p = [], n = [], u = [], idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i], prev = pts[Math.max(0, i-1)], next = pts[Math.min(pts.length-1, i+1)];
+      let tx = next[0]-prev[0], ty = next[1]-prev[1], tz = next[2]-prev[2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl; ty /= tl; tz /= tl;
+      let rx = 0, ry = 0, rz = 1;
+      if (Math.abs(tz) > 0.9) { rx = 1; ry = 0; rz = 0; }
+      let bx = ty*rz - tz*ry, by = tz*rx - tx*rz, bz = tx*ry - ty*rx;
+      const bl = Math.hypot(bx, by, bz) || 1;
+      bx /= bl; by /= bl; bz /= bl;
+      const nx = by*tz - bz*ty, ny = bz*tx - bx*tz, nz = bx*ty - by*tx;
+      for (let j = 0; j <= radSegs; j++) {
+        const a = (j / radSegs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const vx = bx*ca + nx*sa, vy = by*ca + ny*sa, vz = bz*ca + nz*sa;
+        p.push(cur[0] + vx*radius, cur[1] + vy*radius, cur[2] + vz*radius);
+        n.push(vx, vy, vz);
+        u.push(j / radSegs, i / (pts.length - 1));
+      }
+    }
+    const st = radSegs + 1;
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let j = 0; j < radSegs; j++) {
+        const k = i * st + j;
+        idx.push(k, k+st, k+st+1, k, k+st+1, k+1);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  function buildFlatBox(gl) {
+    const p = [], n = [], u = [], idx = [];
+    const faces = [
+      { n:[0,0,1],  v:[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]] },
+      { n:[0,0,-1], v:[[-.5,.5,-.5],[.5,.5,-.5],[.5,-.5,-.5],[-.5,-.5,-.5]] },
+      { n:[1,0,0],  v:[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]] },
+      { n:[-1,0,0], v:[[-.5,.5,-.5],[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5]] },
+      { n:[0,1,0],  v:[[.5,.5,-.5],[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5]] },
+      { n:[0,-1,0], v:[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]] }
+    ];
+    faces.forEach((f, fi) => {
+      const b = fi * 4;
+      f.v.forEach(v => { p.push(v[0], v[1], v[2]); n.push(f.n[0], f.n[1], f.n[2]); });
+      u.push(0, 1, 1, 1, 1, 0, 0, 0);
+      idx.push(b, b+1, b+2, b, b+2, b+3);
+    });
+    return createMesh(gl, p, n, u, idx);
+  }
+
+  function initAssets(gl) {
+    const meshes = {
+      bevBox: buildBeveledBox(gl, 0.055),
+      lidBox: buildBeveledBox(gl, 0.12),
+      flatBox: buildFlatBox(gl),
+      cyl: buildBeveledCyl(gl, 28, 0.055),
+      hexNut: buildBeveledCyl(gl, 6, 0.08),
+      lidarCap: buildLidarCap(gl, 32),
+      extr2020: buildExtrusion2020(gl),
+      tire: buildRoundedTire(gl, 34),
+      rim: buildDeepDishRim(gl, 28),
+      floor: createMesh(
+        gl,
+        [-6.5,-5.5,0, 6.5,-5.5,0, 6.5,5.5,0, -6.5,5.5,0],
+        [0,0,1, 0,0,1, 0,0,1, 0,0,1],
+        [0,0, 26,0, 26,22, 0,22],
+        [0,1,2, 0,2,3]
+      ),
+      cableLidar: buildTubeMesh(gl, [[0.140,-0.055,0.415],[0.105,-0.042,0.408],[0.098,-0.024,0.340],[0.136,-0.036,0.250],[0.148,-0.038,0.165],[0.155,0.015,0.095]], 0.0044, 8),
+      cableCam: buildTubeMesh(gl, [[0.172,-0.004,0.340],[0.152,0.012,0.310],[0.144,-0.015,0.240],[0.150,-0.022,0.165],[0.155,0.040,0.095]], 0.0040, 8),
+      cableRedLoop: buildTubeMesh(gl, [[0.03,0.178,0.100],[0.16,0.178,0.102],[0.208,0.136,0.104],[0.214,0.04,0.102],[0.210,-0.09,0.102],[0.176,-0.166,0.102],[0.03,-0.178,0.100]], 0.0058, 8),
+      cableRedLoop2: buildTubeMesh(gl, [[0.03,0.172,0.112],[0.155,0.172,0.114],[0.202,0.130,0.114],[0.208,0.04,0.112],[0.204,-0.088,0.112],[0.170,-0.160,0.112],[0.03,-0.172,0.110]], 0.0046, 8),
+      cableBlueLoop: buildTubeMesh(gl, [[0.03,0.165,0.094],[0.155,0.165,0.096],[0.196,0.125,0.098],[0.202,0.04,0.096],[0.198,-0.085,0.096],[0.165,-0.155,0.096],[0.03,-0.165,0.094]], 0.0054, 8),
+      // Exact 1:1 Internal Power Bay 3D Silicone Wire Harnesses!
+      wireBatPos:   buildTubeMesh(gl, [[0.002,0.032,0.032],[0.036,0.034,0.024],[0.056,0.032,-0.010],[0.074,0.028,-0.034],[0.078,0.068,-0.042],[0.078,0.102,-0.040]], 0.0042, 8),
+      // Battery GND -> 50A/75mV Shunt (battery terminal) -> 50A/75mV Shunt (load terminal) -> GND Busbar!
+      wireBatNeg:   buildTubeMesh(gl, [[0.002,-0.032,0.032],[0.036,-0.032,0.022],[0.058,-0.024,-0.010],[0.076,-0.020,-0.038]], 0.0042, 8),
+      wireShuntGnd: buildTubeMesh(gl, [[0.076,-0.060,-0.038],[0.077,-0.082,-0.042],[0.078,-0.105,-0.040]], 0.0042, 8),
+      // INA226 Kelvin differential sense pair (Shunt M3 sense screws -> INA226 IN+/IN- terminal) + I2C bus to ESP32!
+      wireInaSensA: buildTubeMesh(gl, [[0.068,-0.027,-0.043],[0.056,-0.048,-0.046],[0.047,-0.078,-0.044]], 0.0018, 6),
+      wireInaSensB: buildTubeMesh(gl, [[0.068,-0.053,-0.043],[0.058,-0.068,-0.046],[0.042,-0.078,-0.044]], 0.0018, 6),
+      wireInaI2c:   buildTubeMesh(gl, [[0.032,-0.088,-0.046],[-0.015,-0.118,-0.050],[-0.118,-0.116,-0.050],[-0.155,-0.020,-0.050],[-0.172,0.064,-0.044]], 0.0022, 6),
+      // External sensor harnesses: DS18B20 waterproof 1-Wire probe cable & MC-38 magnetic reed switch twin lead!
+      wireDs18b20:  buildTubeMesh(gl, [[0.094,-0.052,0.232],[0.122,-0.056,0.212],[0.132,-0.068,0.150],[0.115,-0.082,0.095]], 0.0028, 7),
+      wireReedMc38: buildTubeMesh(gl, [[0.036,0.131,0.256],[0.022,0.134,0.228],[0.018,0.138,0.160],[0.015,0.155,0.105]], 0.0018, 6),
+      wireSonarL:   buildTubeMesh(gl, [[0.268,0.160,0.078],[0.244,0.148,0.074],[0.218,0.126,0.074]], 0.0020, 6),
+      wireSonarC:   buildTubeMesh(gl, [[0.286,0.000,0.078],[0.262,0.000,0.074],[0.232,0.000,0.074]], 0.0020, 6),
+      wireSonarR:   buildTubeMesh(gl, [[0.268,-0.160,0.078],[0.244,-0.148,0.074],[0.218,-0.126,0.074]], 0.0020, 6),
+      wireBusBtsL:  buildTubeMesh(gl, [[0.082,0.112,-0.040],[0.112,0.124,-0.042],[0.136,0.116,-0.028]], 0.0036, 7),
+      wireBusBtsR:  buildTubeMesh(gl, [[0.082,-0.112,-0.040],[0.112,-0.124,-0.042],[0.136,-0.116,-0.028]], 0.0036, 7),
+      wireBusDcdcR: buildTubeMesh(gl, [[0.082,0.095,-0.040],[0.106,0.045,-0.046],[0.126,0.014,-0.044]], 0.0030, 7),
+      wireBusDcdcB: buildTubeMesh(gl, [[0.082,-0.095,-0.040],[0.106,-0.045,-0.046],[0.126,-0.014,-0.044]], 0.0030, 7),
+      wireDcdcRpi:  buildTubeMesh(gl, [[0.168,0.014,-0.036],[0.184,0.032,-0.010],[0.172,0.058,0.038],[0.156,0.062,0.076]], 0.0032, 7),
+      wireEspPwm:   buildTubeMesh(gl, [[-0.162,0.108,-0.036],[-0.118,0.138,-0.044],[0.010,0.146,-0.046],[0.100,0.142,-0.042],[0.135,0.105,-0.020]], 0.0028, 7),
+      wireEspPwmR:  buildTubeMesh(gl, [[-0.162,0.062,-0.036],[-0.138,-0.065,-0.048],[0.010,-0.144,-0.048],[0.105,-0.140,-0.042],[0.135,-0.105,-0.020]], 0.0026, 7),
+      wireEspUsb:   buildTubeMesh(gl, [[-0.158,0.088,-0.036],[-0.120,0.095,-0.012],[0.045,0.095,0.038],[0.125,0.078,0.076]], 0.0028, 7)
+    };
+
+    const textures = {
+      // Clinic speckled vinyl tile floor (just like the real laboratory tiles in the photo!)
+      floor: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#e5e7ea'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 6500; i++) {
+          const shades = ['rgba(120,115,105,0.08)','rgba(165,160,150,0.09)','rgba(90,98,110,0.06)'];
+          ctx.fillStyle = shades[i % 3];
+          ctx.fillRect(Math.random()*w, Math.random()*h, 2 + Math.random()*3, 1.5 + Math.random()*2);
+        }
+        ctx.strokeStyle = '#c5cbd4'; ctx.lineWidth = 3;
+        ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+        ctx.strokeStyle = 'rgba(148,163,184,0.36)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(w/2, 0); ctx.lineTo(w/2, h); ctx.moveTo(0, h/2); ctx.lineTo(w, h/2); ctx.stroke();
+      }, true),
+
+      zoneBase: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#dfe5ec'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 14; ctx.setLineDash([28, 16]);
+        ctx.strokeRect(12, 12, w - 24, h - 24); ctx.setLineDash([]);
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('БАЗА', w / 2, h / 2 - 4);
+        ctx.font = 'bold 20px monospace'; ctx.fillStyle = '#b45309';
+        ctx.fillText('ЗАРЯДКА 12V', w / 2, h / 2 + 30);
+      }, false),
+
+      zonePost1: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#dcfce7'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 14;
+        ctx.strokeRect(12, 12, w - 24, h - 24);
+        ctx.fillStyle = '#14532d'; ctx.font = 'bold 38px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('ПОСТ 1', w / 2, h / 2 - 4);
+        ctx.font = 'bold 20px monospace'; ctx.fillStyle = '#15803d';
+        ctx.fillText('МЕД. ДОСТАВКА', w / 2, h / 2 + 30);
+      }, false),
+
+      // Satin metallic gold painted/3D-printed finish matching the photo's warm gold sheen!
+      goldGrain: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#e3b54d'); g.addColorStop(0.35, '#cfa037'); g.addColorStop(0.7, '#d8aa42'); g.addColorStop(1, '#ba8827');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 2) {
+          ctx.fillStyle = (y % 4 === 0) ? 'rgba(255,248,220,0.055)' : 'rgba(90,55,10,0.035)';
+          ctx.fillRect(0, y, w, 1);
+        }
+        for (let i = 0; i < 2400; i++) {
+          ctx.fillStyle = `rgba(255,245,195,${Math.random()*0.07})`;
+          ctx.fillRect(Math.random()*w, Math.random()*h, 1.5, 1.5);
+        }
+      }, false),
+
+      // Crinkled iridescent/metallic thermal foil (exact photo look!)
+      foil: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#d8e0e8'); g.addColorStop(0.5, '#c2ccd6'); g.addColorStop(1, '#dfe6ee');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Crinkled micro-facets with subtle pearlescent thermal shimmer
+        for (let i = 0; i < 1600; i++) {
+          const x = Math.random()*w, y = Math.random()*h, sz = 4 + Math.random()*14;
+          const cols = [
+            'rgba(255,255,255,0.28)','rgba(100,116,139,0.20)','rgba(226,232,240,0.26)',
+            'rgba(186,230,253,0.14)','rgba(233,213,255,0.10)','rgba(71,85,105,0.16)'
+          ];
+          ctx.fillStyle = cols[i % cols.length];
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + sz, y + (Math.random()-0.5)*sz);
+          ctx.lineTo(x + (Math.random()-0.5)*sz, y + sz);
+          ctx.closePath();
+          ctx.fill();
+        }
+        for (let i = 0; i < 260; i++) {
+          ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.34)' : 'rgba(51,65,85,0.20)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          const x = Math.random()*w, y = Math.random()*h;
+          ctx.moveTo(x, y); ctx.lineTo(x + (Math.random()-0.5)*50, y + (Math.random()-0.5)*50); ctx.stroke();
+        }
+      }, false),
+
+      // Realistic expanded polystyrene (EPS) beaded foam texture!
+      foam: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#f4f6f9'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2400; i++) {
+          const x = Math.random()*w, y = Math.random()*h, r = 2.5 + Math.random()*4.5;
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.55)' : 'rgba(226,232,240,0.45)';
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+          ctx.strokeStyle = 'rgba(148,163,184,0.24)'; ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }, false),
+
+      // Blue masking tape exactly like the photo: "REFRIGERATED / DELIVERY - DO NOT OPEN"
+      blueTape: makeCanvasTex(gl, 1024, 256, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#2563c2'); g.addColorStop(0.5, '#1d56b0'); g.addColorStop(1, '#194a99');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Subtle crepe masking tape vertical grain
+        for (let x = 0; x < w; x += 3) {
+          ctx.fillStyle = (x % 6 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)';
+          ctx.fillRect(x, 0, 1.5, h);
+        }
+        ctx.fillStyle = '#09152b';
+        ctx.font = 'bold 66px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('REFRIGERATED', w / 2, 104);
+        ctx.font = 'bold 46px "Segoe UI", sans-serif';
+        ctx.fillText('DELIVERY - DO NOT OPEN', w / 2, 186);
+      }, false),
+
+      // High-res side tray decal: exact navy ROS 2 sticker + cream marker-style "DELIVERY ROBOT v1.2" tape!
+      trayLabel: makeCanvasTex(gl, 1024, 256, (ctx, w, h) => {
+        // Satin gold background
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#d8aa40'); g.addColorStop(1, '#c3902a');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+        // Navy ROS 2 square badge on the left
+        ctx.fillStyle = '#243c7a';
+        ctx.fillRect(42, 26, 204, 204);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4;
+        ctx.strokeRect(42, 26, 204, 204);
+        ctx.fillStyle = '#f8fafc';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            ctx.beginPath();
+            ctx.arc(98 + c * 46, 66 + r * 38, 10, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.font = 'bold 42px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('ROS 2', 144, 214);
+
+        // Cream masking-tape label "DELIVERY ROBOT v1.2" matching the photo!
+        ctx.fillStyle = '#f4ebd4';
+        ctx.fillRect(276, 36, 700, 174);
+        ctx.strokeStyle = 'rgba(120,90,40,0.25)'; ctx.lineWidth = 4;
+        ctx.strokeRect(276, 36, 700, 174);
+        ctx.fillStyle = '#18181b';
+        ctx.font = 'bold 62px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DELIVERY ROBOT v1.2', 626, 144);
+      }, false),
+
+      // Laser-cut black acrylic/plywood hull panel with subtle dark grain + finger-joint edge accents
+      hullBlack: makeCanvasTex(gl, 512, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#14171c'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = 'rgba(255,255,255,0.015)';
+          ctx.fillRect(Math.random()*w, Math.random()*h, 2, 2);
+        }
+        // Subtle laser-cut corner finger-joint tabs (brown/charred plywood edge like in photo!)
+        ctx.fillStyle = '#5c4328';
+        for (let y = 18; y < h - 18; y += 36) {
+          ctx.fillRect(0, y, 7, 16);
+          ctx.fillRect(w - 7, y, 7, 16);
+        }
+        // Subtle M3 screw heads near corners
+        ctx.fillStyle = '#94a3b8';
+        for (const [sx, sy] of [[24,24],[w-24,24],[24,h-24],[w-24,h-24]]) {
+          ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI*2); ctx.fill();
+        }
+      }, false),
+
+      rpi5: makeCanvasTex(gl, 512, 320, (ctx, w, h) => {
+        ctx.fillStyle = '#136b38'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#1fb55d'; ctx.lineWidth = 2;
+        for (let i = 0; i < 22; i++) {
+          ctx.beginPath(); ctx.moveTo(30, 32 + i*12); ctx.lineTo(w - 30, 32 + i*12); ctx.stroke();
+        }
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(184, 92, 108, 108);
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(68, 96, 72, 96);
+        // 40-pin GPIO gold header
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(46, 12, 412, 28);
+        ctx.fillStyle = '#eab308';
+        for (let i = 0; i < 20; i++) {
+          ctx.fillRect(54 + i * 20, 16, 7, 8);
+          ctx.fillRect(54 + i * 20, 28, 7, 8);
+        }
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 26px monospace'; ctx.fillText('Raspberry Pi 5 8GB', 110, 286);
+      }, false),
+
+      // 1:1 12.8V 12Ah LiFePO4 4S Battery Shrink-Wrap Label Texture
+      lifepo4: makeCanvasTex(gl, 512, 320, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#1a60c9'); g.addColorStop(0.5, '#134ea8'); g.addColorStop(1, '#0e3c82');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(28, 34, w - 56, h - 68);
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(28, 34, w - 56, 54);
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('LiFePO4  12.8V  12Ah', w / 2, 73);
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px monospace';
+        ctx.fillText('153.6 Wh • 4S BMS 30A', w / 2, 134);
+        ctx.fillStyle = '#475569'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('151 × 98 × 84 mm • 1.55 kg', w / 2, 174);
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(52, 206, 92, 46);
+        ctx.fillStyle = '#111827'; ctx.fillRect(w - 144, 206, 92, 46);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 26px monospace';
+        ctx.fillText('+12V', 98, 238); ctx.fillText('GND', w - 98, 238);
+        ctx.fillStyle = '#16a34a'; ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('CE • RoHS • UN38.3', w / 2, 238);
+      }, false),
+
+      // 1:1 BTS7960 43A H-Bridge Motor Driver PCB Texture
+      bts7960: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#154794'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 3; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // Twin Infineon BTN7960 MOSFET packages
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(36, 42, 74, 86); ctx.fillRect(146, 42, 74, 86);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(46, 28, 54, 14); ctx.fillRect(156, 28, 54, 14);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('BTS7960', 73, 90); ctx.fillText('BTS7960', 183, 90);
+        // 74HC244 buffer IC + silkscreen
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(92, 148, 72, 28);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('IBT-2 43A H-BRIDGE', w / 2, 212);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 15px monospace';
+        ctx.fillText('B+   B-   M+   M-', w / 2, 240);
+      }, false),
+
+      // 1:1 ESP32-WROOM-32 + Green Screw-Terminal Breakout Shield
+      esp32: makeCanvasTex(gl, 512, 320, (ctx, w, h) => {
+        ctx.fillStyle = '#166534'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 3; ctx.strokeRect(10, 10, w - 20, h - 20);
+        // Inner dark ESP32 DevKitC PCB
+        ctx.fillStyle = '#111827'; ctx.fillRect(58, 74, 396, 172);
+        // Gold Wi-Fi meander PCB antenna on left
+        ctx.strokeStyle = '#eab308'; ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(74, 110); ctx.lineTo(114, 110); ctx.lineTo(114, 134); ctx.lineTo(84, 134);
+        ctx.lineTo(84, 158); ctx.lineTo(114, 158); ctx.lineTo(114, 184); ctx.lineTo(74, 184);
+        ctx.stroke();
+        // Silver RF Metal Shield Can "ESP-WROOM-32"
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(138, 96, 132, 128);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 3; ctx.strokeRect(138, 96, 132, 128);
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('ESP-WROOM', 204, 150); ctx.fillText('32 (WiFi/BT)', 204, 176);
+        // Pin rows
+        ctx.fillStyle = '#eab308';
+        for (let i = 0; i < 19; i++) {
+          ctx.fillRect(72 + i * 20, 56, 10, 14);
+          ctx.fillRect(72 + i * 20, 250, 10, 14);
+        }
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('HALL ENCODERS + PWM SHIELD', w / 2, 302);
+      }, false),
+
+      // 1:1 Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter Nameplate
+      dcdc: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(16, 20, w - 32, h - 40);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.strokeRect(16, 20, w - 32, h - 40);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('DC-DC BUCK', w / 2, 72);
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 30px monospace';
+        ctx.fillText('12V → 5V', w / 2, 124);
+        ctx.fillStyle = '#facc15'; ctx.font = 'bold 26px monospace';
+        ctx.fillText('5A / 25W', w / 2, 168);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 15px monospace';
+        ctx.fillText('IP67 • RPi 5 RAIL', w / 2, 212);
+      }, false),
+
+      // 1:1 HC-SR04 Ultrasonic Module Royal-Blue PCB Silkscreen (45 × 20 mm)
+      hcsr04: makeCanvasTex(gl, 512, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#1246a6'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // 4 corner silver mounting pads
+        ctx.fillStyle = '#e2e8f0';
+        for (const [cx, cy] of [[24,24],[w-24,24],[24,h-24],[w-24,h-24]]) {
+          ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e2e8f0';
+        }
+        // Transducer footprint circles + silkscreen T / R
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(136, 128, 82, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(376, 128, 82, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 30px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('HC-SR04', w / 2, 46);
+        ctx.font = 'bold 26px monospace';
+        ctx.fillText('T', 46, 140); ctx.fillText('R', w - 46, 140);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('VCC  TRIG  ECHO  GND', w / 2, h - 18);
+      }, false),
+
+      // 1:1 INA226 36V High-Precision I2C Current/Power Monitor PCB (20 × 19 mm)
+      ina226: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#4c1d95'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // Gold mounting holes
+        ctx.fillStyle = '#eab308';
+        for (const [cx, cy] of [[26,26],[w-26,26],[26,h-26],[w-26,h-26]]) {
+          ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#eab308';
+        }
+        // Center INA226 MSOP-10 IC silkscreen + copper traces
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(92, 92, 72, 58);
+        ctx.fillStyle = '#cbd5e1';
+        for (let p = 0; p < 5; p++) {
+          ctx.fillRect(78, 98 + p * 10, 14, 5);
+          ctx.fillRect(164, 98 + p * 10, 14, 5);
+        }
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 28px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('INA226', w / 2, 58);
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('I2C • 16-BIT', w / 2, 188);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('IN+  IN-  SDA  SCL', w / 2, 224);
+      }, false),
+
+      w3230: gl.createTexture(),
+      dynoScreen: gl.createTexture()
+    };
+
+    // Real RED 7-segment style digital thermometer ("4.0°C") matching the user's actual photo!
+    const ledCanvas = document.createElement('canvas');
+    ledCanvas.width = 256; ledCanvas.height = 128;
+    const ledCtx = ledCanvas.getContext('2d');
+    let lastLedStr = '';
+
+    function updateThermometerTex(tempC) {
+      const s = tempC.toFixed(1);
+      if (s === lastLedStr) return;
+      lastLedStr = s;
+      ledCtx.fillStyle = '#090a0f'; ledCtx.fillRect(0, 0, 256, 128);
+      ledCtx.strokeStyle = '#334155'; ledCtx.lineWidth = 5; ledCtx.strokeRect(3, 3, 250, 122);
+      // Glowing crimson-red LED digits just like the "4.0°C" display in the real photo!
+      ledCtx.shadowColor = tempC > 8.5 ? '#ff2a2a' : '#ff3b30';
+      ledCtx.shadowBlur = 12;
+      ledCtx.fillStyle = tempC > 8.5 ? '#ff5555' : '#ff3b30';
+      ledCtx.font = 'bold 64px monospace'; ledCtx.textAlign = 'center';
+      ledCtx.fillText(s, 108, 84);
+      ledCtx.shadowBlur = 0;
+      ledCtx.fillStyle = '#fca5a5';
+      ledCtx.font = 'bold 28px sans-serif';
+      ledCtx.fillText('°C', 208, 70);
+      ledCtx.fillStyle = '#64748b';
+      ledCtx.font = 'bold 14px monospace';
+      ledCtx.fillText('PCM 2-8°C', 128, 114);
+      gl.bindTexture(gl.TEXTURE_2D, textures.w3230);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ledCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    // Live 3D Dyno Monitor Tower Screen Texture (shows real-time Torque, Power, RPM & Efficiency in 3D!)
+    const dynoCanvas = document.createElement('canvas');
+    dynoCanvas.width = 512; dynoCanvas.height = 320;
+    const dynoCtx = dynoCanvas.getContext('2d');
+    let lastDynoStr = '';
+    function updateDynoScreenTex(dyno, loadPct) {
+      if (!dyno) return;
+      const key = `${dyno.locked?1:0}_${dyno.torqueNm.toFixed(1)}_${dyno.mechPowerW.toFixed(0)}_${Math.round(dyno.wheelRpm)}_${Math.round(loadPct)}`;
+      if (key === lastDynoStr) return;
+      lastDynoStr = key;
+      dynoCtx.fillStyle = '#070b14'; dynoCtx.fillRect(0, 0, 512, 320);
+      dynoCtx.strokeStyle = dyno.locked ? '#38bdf8' : '#f59e0b'; dynoCtx.lineWidth = 6;
+      dynoCtx.strokeRect(5, 5, 502, 310);
+      dynoCtx.fillStyle = dyno.locked ? '#38bdf8' : '#f59e0b';
+      dynoCtx.font = 'bold 26px monospace'; dynoCtx.textAlign = 'left';
+      dynoCtx.fillText(dyno.locked ? 'DYNO 6x6 • LOCKED' : 'DYNO 6x6 • DRIVE ON', 24, 46);
+      dynoCtx.fillStyle = '#94a3b8'; dynoCtx.font = 'bold 20px monospace';
+      dynoCtx.fillText(`LOAD: ${Math.round(loadPct)}%`, 360, 46);
+
+      dynoCtx.fillStyle = '#f59e0b'; dynoCtx.font = 'bold 56px monospace';
+      dynoCtx.fillText(`${dyno.torqueNm.toFixed(1)} Nm`, 24, 126);
+      dynoCtx.fillStyle = '#38bdf8'; dynoCtx.font = 'bold 56px monospace';
+      dynoCtx.fillText(`${dyno.mechPowerW.toFixed(0)} W`, 290, 126);
+
+      dynoCtx.fillStyle = '#e2e8f0'; dynoCtx.font = 'bold 34px monospace';
+      dynoCtx.fillText(`${Math.round(dyno.wheelRpm)} RPM`, 24, 192);
+      dynoCtx.fillStyle = '#22c55e';
+      dynoCtx.fillText(`EFF ${dyno.effPct.toFixed(0)}%`, 290, 192);
+
+      dynoCtx.fillStyle = '#94a3b8'; dynoCtx.font = 'bold 22px monospace';
+      dynoCtx.fillText(`PEAK: ${dyno.peakTorqueNm.toFixed(1)} Nm | ${dyno.peakPowerW.toFixed(0)} W`, 24, 248);
+
+      // Load bar
+      dynoCtx.fillStyle = '#1e293b'; dynoCtx.fillRect(24, 272, 464, 24);
+      dynoCtx.fillStyle = '#ef4444'; dynoCtx.fillRect(24, 272, 4.64 * Math.min(100, loadPct), 24);
+
+      gl.bindTexture(gl.TEXTURE_2D, textures.dynoScreen);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, dynoCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    return { meshes, textures, updateThermometerTex, updateDynoScreenTex };
+  }
+
+  MB.Assets = { initAssets };
+})(window.MedBot);

@@ -1,0 +1,1524 @@
+// DELIVERY ROBOT v1.2 — 480 Hz 6-DOF Skid-Steer Electro-Thermo-Mechanical Physics Engine
+window.MedBot = window.MedBot || {};
+
+(function (MB) {
+  'use strict';
+
+  const { clamp, wrapAngle } = MB.Math;
+
+  // ==================== REAL PHYSICAL CONSTANTS (МАН 2026) ====================
+  const CONST = {
+    R_WHEEL: 0.082,          // Ø160 mm lugged tire outer radius
+    TRACK_B: 0.560,          // 560 mm wheel track
+    Z_CHASSIS_NOM: 0.182,    // 118 mm nominal ground clearance
+    G: 9.81,
+    T_AMB: 23.0,
+    WX: [0.25, -0.02, -0.26],
+    WY_SIDE: [0.28, -0.28],  // +Y = Left, -Y = Right
+    M_DRY: 12.90,
+    COM_DRY: { x: 0.010, z: 0.185 },
+    COM_PAYLOAD: { x: -0.085, z: 0.365 },
+    BAT_AH: 12.0,
+    BAT_R_INT: 0.062,
+    BAT_R_POL: 0.035,
+    BAT_TAU_POL: 4.5,
+    MOTOR_R20: 3.55,         // JGB37-520 12V 110RPM copper resistance at 20°C
+    MOTOR_KE: 0.96,          // V·s/rad
+    MOTOR_KT: 0.96,          // N·m/A
+    MOTOR_ETA: 0.78,         // 1:56 metal gearbox efficiency
+    MOTOR_T0: 0.09,          // N·m no-load friction
+    J_WHEEL: 0.016,          // kg·m² reflected rotor+gearbox+wheel inertia
+    R_BTS_WIRE: 0.096,       // BTS7960 R_DS(on) + wiring resistance
+    C_RR: 0.028,             // Off-road rubber rolling resistance
+    STEP_X: 0.48,
+    STAIR_DEPTH: 0.44
+  };
+
+  // Exact fixed 3D lengths of aluminum 2020 suspension struts
+  CONST.L_LEG_W1 = Math.hypot(0.25 - 0.060, 0.240 - 0.185, 0.098 - 0.198);
+  CONST.L_LEG_W2 = Math.hypot(-0.02 - 0.060, 0.240 - 0.185, 0.098 - 0.198);
+  CONST.L_LEG_W3 = Math.hypot(-0.26 - (-0.135), 0.240 - 0.185, 0.098 - 0.198);
+
+  // Full Clinic Room Boundary Walls (6.4 m x 4.6 m open driving arena)
+  const ARENA_BOUNDS = { xMin: -2.45, xMax: 3.45, yMin: -2.15, yMax: 2.15 };
+  const CLINIC_WALLS = [
+    { x0: -2.55, x1:  3.55, y0: -2.28, y1: -2.16, h: 1.45, tag: 'wall' }, // Far right wall (-Y)
+    { x0: -2.55, x1:  3.55, y0:  2.16, y1:  2.28, h: 1.45, tag: 'wall' }, // Far left wall (+Y)
+    { x0:  3.45, x1:  3.57, y0: -2.28, y1:  2.28, h: 1.45, tag: 'wall' }, // End wall (+X)
+    { x0: -2.57, x1: -2.45, y0: -2.28, y1:  2.28, h: 1.45, tag: 'wall' }  // Back wall (-X)
+  ];
+
+  // Clinic furniture / props (always in full clinic mode; gives realistic 360° RPLIDAR C1 echoes)
+  const CLINIC_PROPS = [
+    { x0:  2.55, x1:  3.15, y0:  1.45, y1:  2.05, h: 1.15, color: [0.78, 0.84, 0.90, 1], tag: 'cabinet' }, // Medical cabinet
+    { x0: -2.15, x1: -1.75, y0:  1.40, y1:  2.00, h: 0.95, color: [0.74, 0.78, 0.84, 1], tag: 'desk' },    // Nurse desk
+    { x0:  2.10, x1:  2.24, y0: -0.78, y1: -0.64, h: 0.78, color: [0.16, 0.68, 0.36, 1], tag: 'beacon' }   // Post 1 Green Beacon
+  ];
+
+  // ==================== MUTABLE ENGINE CONFIG & STATE ====================
+  const cfg = {
+    obsType: 'clinic',     // 'clinic' | 'dyno' | 'step' | 'stairs' | 'asym' | 'bump'
+    obsH: 0.125,           // meters (0..0.230)
+    payloadKg: 2.5,        // kg (1.5 kg PCM + 1.0 kg vials)
+    muStatic: 0.85,        // tire/floor static friction
+    pwmLevel: 0.80,        // throttle cap (0.25..1.0)
+    icePacksIn: true,
+    pidEnabled: true,
+    lidTargetOpen: false,
+    dynoLoadPct: 35,       // 0..100% eddy-current magnetic brake load on roller dyno
+    wearMult: 25           // 1 (real-time) | 25 (demo) | 100 (endurance stress test)
+  };
+
+  const DYNO_GEO = {
+    xCenter: 0.85,
+    yCenter: 0.0,
+    deckH: 0.095,
+    xRampStart: -0.35,
+    xDeckStart: 0.25,
+    xDeckEnd: 1.50,
+    halfW: 0.56,
+    drumR: 0.044,
+    drumPairHalfGap: 0.056
+  };
+
+  const input = {
+    throttle: 0,           // -1..+1 (W/S, Up/Down, Gamepad, UI)
+    steer: 0,              // -1..+1 (A=+1 left, D=-1 right)
+    turbo: false,          // Shift boost -> 100% PWM
+    brake: false           // Space active H-bridge E-brake
+  };
+
+  let sim = {};
+  let navTarget = null;    // { x, y, label, waypoints: [], wpIdx: 0 }
+  let lidarHits = [];
+  let statusCb = null;
+  let logCb = null;
+
+  // Real-Time Fault Injection State ("What if it breaks in real life?")
+  const faults = {
+    motorDead: [false, false, false, false, false, false],
+    fuseBlown: false,
+    fuseOverloadT: 0,
+    fanFault: false,
+    lidarFault: false
+  };
+
+  // Living Clinic HRI Characters (Active in 'clinic' mode: Nurse at Post 1 + Walking Patient!)
+  const people = [
+    { id: 'nurse',   role: 'nurse',   name: 'Медсестра Анна', x: 2.04, y: 0.44, z: 0.125, yaw: -2.4, walkPhase: 0, dir: 1, active: true },
+    { id: 'patient', role: 'patient', name: 'Пациент',        x: -0.22, y: -0.95, z: 0.0,  yaw: 1.57, walkPhase: 0, dir: 1, active: true }
+  ];
+
+  function clearAllFaults() {
+    for (let i = 0; i < 6; i++) faults.motorDead[i] = false;
+    faults.fuseBlown = false;
+    faults.fuseOverloadT = 0;
+    faults.fanFault = false;
+    faults.lidarFault = false;
+    emitLog('[FAULT] Все неисправности устранены: 6 моторов OK, предохранитель 30A новый, LiDAR и кулер OK.');
+  }
+
+  function injectLowBattery() {
+    if (sim) {
+      sim.soc = 6.5;
+      emitLog('[FAULT] АКБ LiFePO4 разряжена до 6.5% (нижнее колено напряжения ~12.2В → глубокая просадка!)');
+    }
+  }
+
+  function setCallbacks(onStatus, onLog) {
+    statusCb = onStatus;
+    logCb = onLog;
+  }
+
+  function emitStatus(txt, col) {
+    sim.statusText = txt;
+    sim.statusColor = col;
+    if (statusCb) statusCb(txt, col);
+  }
+
+  function emitLog(txt) {
+    if (logCb) logCb(txt);
+  }
+
+  function computeMassProps() {
+    // Removing freezer PCM cold-packs physically removes 1.50 kg from the insulated box!
+    const pcmKg = cfg.icePacksIn ? 1.50 : 0.0;
+    const effPayload = Math.max(0, cfg.payloadKg - (cfg.icePacksIn ? 0 : Math.min(cfg.payloadKg, 1.50)));
+    const totalM = CONST.M_DRY + effPayload;
+    // Opening the 0.42 kg foam lid shifts CoM slightly rearward and upward!
+    const lidShiftX = -0.008 * (sim.lidOpen || 0);
+    const lidShiftZ =  0.006 * (sim.lidOpen || 0);
+    const comX = (CONST.M_DRY * CONST.COM_DRY.x + effPayload * CONST.COM_PAYLOAD.x) / totalM + lidShiftX;
+    const comZ = (CONST.M_DRY * CONST.COM_DRY.z + effPayload * CONST.COM_PAYLOAD.z) / totalM + lidShiftZ;
+    const Iyy = 0.46 + effPayload * (0.04 + Math.pow(CONST.COM_PAYLOAD.x - comX, 2) + Math.pow(CONST.COM_PAYLOAD.z - comZ, 2));
+    const Ixx = 0.36 + effPayload * (0.03 + Math.pow(CONST.COM_PAYLOAD.z - comZ, 2));
+    const Izz = 0.56 + effPayload * (0.055 + Math.pow(CONST.COM_PAYLOAD.x - comX, 2));
+    const alphaCritDeg = Math.atan2(Math.max(0.05, comX - CONST.WX[2]), comZ) * 180 / Math.PI;
+    return { totalM, effPayload, pcmKg, comX, comZ, Iyy, Ixx, Izz, alphaCritDeg };
+  }
+
+  function lifepo4Ocv(soc) {
+    const pts = [[0,10.60],[5,12.10],[10,12.65],[20,12.98],[50,13.14],[80,13.24],[95,13.32],[100,13.55]];
+    const s = clamp(soc, 0, 100);
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (s <= pts[i+1][0]) {
+        const f = (s - pts[i][0]) / (pts[i+1][0] - pts[i][0]);
+        return pts[i][1] + (pts[i+1][1] - pts[i][1]) * f;
+      }
+    }
+    return 13.55;
+  }
+
+  function tireMuFromSlip(slipAbs, muPeak) {
+    const sOpt = 0.14;
+    if (slipAbs <= sOpt) return muPeak * Math.sin((Math.PI * 0.5) * (slipAbs / sOpt));
+    const muKin = muPeak * 0.78;
+    return muKin + (muPeak - muKin) * Math.exp(-3.8 * (slipAbs - sOpt));
+  }
+
+  // ==================== 3D SOLID OBSTACLE BLOCKS PER MAP ====================
+  function getObstacleBlocks() {
+    const H = cfg.obsH;
+    const sx = CONST.STEP_X;
+    const blocks = [];
+    if (cfg.obsType === 'dyno') {
+      // Smooth 4-step steel drive-on ramp leading up to the 95 mm Chassis Roller Dynamometer deck!
+      const dh = DYNO_GEO.deckH, hw = DYNO_GEO.halfW;
+      blocks.push({ x0: -0.35, x1: -0.18, y0: -hw, y1: hw, h: dh * 0.25, stripe: false, color: [0.34,0.38,0.44,1], dyno: true });
+      blocks.push({ x0: -0.20, x1: -0.03, y0: -hw, y1: hw, h: dh * 0.50, stripe: false, color: [0.32,0.36,0.42,1], dyno: true });
+      blocks.push({ x0: -0.05, x1:  0.12, y0: -hw, y1: hw, h: dh * 0.75, stripe: false, color: [0.30,0.34,0.40,1], dyno: true });
+      blocks.push({ x0:  0.10, x1:  0.27, y0: -hw, y1: hw, h: dh * 0.92, stripe: false, color: [0.28,0.32,0.38,1], dyno: true });
+      blocks.push({ x0:  0.25, x1:  1.50, y0: -hw, y1: hw, h: dh,        stripe: false, color: [0.24,0.28,0.34,1], dyno: true });
+      return blocks;
+    }
+    if (H > 0.002) {
+      if (cfg.obsType === 'dyno') {
+      base.x = -1.15; base.y = 0.0;
+      post = { x: DYNO_GEO.xCenter, y: DYNO_GEO.yCenter, z: DYNO_GEO.deckH };
+    } else if (cfg.obsType === 'clinic') {
+        // Center concrete step platform leading to Post 1
+        blocks.push({ x0: 0.30, x1: 2.35, y0: -0.62, y1: 0.62, h: H, stripe: true, color: null });
+        // Left lane: Cable ramp / threshold bump
+        blocks.push({ x0: -0.45, x1: -0.29, y0: 0.95, y1: 1.90, h: H * 0.55, stripe: false, color: [0.54,0.58,0.63,1] });
+        blocks.push({ x0: -0.31, x1: -0.15, y0: 0.95, y1: 1.90, h: H * 0.92, stripe: true,  color: [0.50,0.54,0.60,1] });
+        blocks.push({ x0: -0.17, x1: -0.01, y0: 0.95, y1: 1.90, h: H * 0.55, stripe: false, color: [0.54,0.58,0.63,1] });
+        // Right lane: Asymmetric curb strip
+        blocks.push({ x0: -0.40, x1: 1.40, y0: -1.85, y1: -1.10, h: H, stripe: true, color: [0.56,0.60,0.66,1] });
+      } else if (cfg.obsType === 'step') {
+        blocks.push({ x0: sx, x1: sx + 1.80, y0: -0.78, y1: 0.78, h: H, stripe: true, color: null });
+      } else if (cfg.obsType === 'stairs') {
+        blocks.push({ x0: sx, x1: sx + CONST.STAIR_DEPTH + 0.02, y0: -0.78, y1: 0.78, h: H, stripe: true, color: null });
+        blocks.push({ x0: sx + CONST.STAIR_DEPTH, x1: sx + CONST.STAIR_DEPTH + 1.45, y0: -0.78, y1: 0.78, h: H * 2, stripe: true, color: [0.51,0.55,0.61,1] });
+      } else if (cfg.obsType === 'asym') {
+        blocks.push({ x0: sx, x1: sx + 1.80, y0: 0.02, y1: 0.85, h: H, stripe: true, color: null });
+      } else if (cfg.obsType === 'bump') {
+        blocks.push({ x0: sx, x1: sx + 0.16, y0: -0.78, y1: 0.78, h: H * 0.55, stripe: false, color: null });
+        blocks.push({ x0: sx + 0.14, x1: sx + 0.30, y0: -0.78, y1: 0.78, h: H, stripe: true, color: null });
+        blocks.push({ x0: sx + 0.28, x1: sx + 0.44, y0: -0.78, y1: 0.78, h: H * 0.55, stripe: false, color: null });
+      }
+    }
+    return blocks;
+  }
+
+  function getBaseAndPostPos() {
+    const H = cfg.obsH;
+    const base = { x: -0.75, y: 0.0, z: 0.0 };
+    let post = { x: 1.55, y: 0.0, z: H > 0.002 ? H : 0 };
+    if (cfg.obsType === 'dyno') {
+      base.x = -1.15; base.y = 0.0;
+      post = { x: DYNO_GEO.xCenter, y: DYNO_GEO.yCenter, z: DYNO_GEO.deckH };
+    } else if (cfg.obsType === 'clinic') {
+      base.x = -1.15; base.y = 0.0;
+      post = { x: 1.70, y: 0.0, z: H > 0.002 ? H : 0 };
+    } else if (cfg.obsType === 'stairs') {
+      post = { x: 1.65, y: 0.0, z: H > 0.002 ? H * 2 : 0 };
+    } else if (cfg.obsType === 'bump') {
+      post = { x: 1.55, y: 0.0, z: 0 };
+    } else if (cfg.obsType === 'asym') {
+      post = { x: 1.55, y: -0.25, z: 0 };
+    }
+    return { base, post };
+  }
+
+  function terrainHeightAt(x, y, blocks) {
+    let h = 0;
+    const list = blocks || getObstacleBlocks();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && b.h > h) h = b.h;
+    }
+    return h;
+  }
+
+  // ==================== EXACT 3D OMNI-DIRECTIONAL WHEEL-VS-BLOCK SOLVER ====================
+  function solveWheelContacts3D(wx, wy, wz, blocks) {
+    const R = CONST.R_WHEEL;
+    const WALL_EPS = 0.004;
+    let baseFloorH = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1 && b.h > baseFloorH) baseFloorH = b.h;
+    }
+
+    let zMin = baseFloorH + R;
+    let nx = 0, ny = 0, nz = 1;
+    let onWall = false, wallH = 0, wallNx = 0, wallNy = 0;
+    let pushX = 0, pushY = 0;
+
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.h <= baseFloorH + 0.001 && wx >= b.x0 && wx <= b.x1 && wy >= b.y0 && wy <= b.y1) continue;
+
+      const cx = clamp(wx, b.x0, b.x1);
+      const cy = clamp(wy, b.y0, b.y1);
+      const dx = wx - cx;
+      const dy = wy - cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 1e-6 && dist < R + WALL_EPS) {
+        const hnx = dx / dist; // outward horizontal normal from block toward wheel
+        const hny = dy / dist;
+        const stepRise = b.h - baseFloorH;
+        if (stepRise <= R || wz >= b.h - 0.004) {
+          if (dist < R) {
+            const zArc = b.h + Math.sqrt(Math.max(0, R * R - dist * dist));
+            if (zArc > zMin) {
+              zMin = zArc;
+              const s = dist / R;
+              nx = hnx * s;
+              ny = hny * s;
+              nz = Math.sqrt(Math.max(0, 1 - s * s));
+            }
+          }
+        } else {
+          onWall = true;
+          if (stepRise > wallH) {
+            wallH = stepRise;
+            wallNx = hnx;
+            wallNy = hny;
+          }
+          if (dist < R) {
+            const pen = R - dist;
+            pushX += hnx * pen;
+            pushY += hny * pen;
+          }
+          nx = hnx; ny = hny; nz = 0;
+        }
+      }
+    }
+
+    return { zMin, baseFloorH, nx, ny, nz, onWall, wallH, wallNx, wallNy, pushX, pushY };
+  }
+
+  // ==================== REAL 2D RAY-VS-AABB RAYCASTER FOR RPLIDAR C1 (360°) ====================
+  function castLidarRay2D(ox, oy, oz, ang, blocks) {
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    let bestT = 5.5;
+    function hitAABB(x0, x1, y0, y1) {
+      let tmin = -1e9, tmax = 1e9;
+      if (Math.abs(dx) > 1e-6) {
+        let t1 = (x0 - ox) / dx, t2 = (x1 - ox) / dx;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      } else if (ox < x0 || ox > x1) return;
+      if (Math.abs(dy) > 1e-6) {
+        let t1 = (y0 - oy) / dy, t2 = (y1 - oy) / dy;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      } else if (oy < y0 || oy > y1) return;
+      if (tmax >= Math.max(0.08, tmin) && tmin > 0.08 && tmin < bestT) bestT = tmin;
+    }
+
+    for (let i = 0; i < CLINIC_WALLS.length; i++) {
+      const w = CLINIC_WALLS[i];
+      hitAABB(w.x0, w.x1, w.y0, w.y1);
+    }
+    for (let i = 0; i < CLINIC_PROPS.length; i++) {
+      const p = CLINIC_PROPS[i];
+      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+    }
+    if (blocks) {
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (b.h > oz - 0.14) hitAABB(b.x0, b.x1, b.y0, b.y1);
+      }
+    }
+    // Also raycast 3D clinic people (Nurse & Walking Patient) as dynamic LiDAR cylinders!
+    if (cfg.obsType === 'clinic') {
+      for (let i = 0; i < people.length; i++) {
+        const pe = people[i];
+        if (!pe.active) continue;
+        const r = 0.20;
+        hitAABB(pe.x - r, pe.x + r, pe.y - r, pe.y + r);
+      }
+    }
+    return bestT;
+  }
+
+  function updateLidarScan(chM) {
+    if (faults.lidarFault) {
+      lidarHits = [];
+      return lidarHits;
+    }
+    const blocks = getObstacleBlocks();
+    const lp = MB.Math.m4Pt(chM, [0.172, -0.055, 0.415]);
+    lidarHits = [];
+    for (let i = 0; i < 64; i++) {
+      const relA = (i / 64) * Math.PI * 2;
+      const worldA = sim.yaw + relA;
+      const dist = castLidarRay2D(lp[0], lp[1], lp[2], worldA, blocks);
+      const hitWall = dist < 5.4;
+      lidarHits.push({
+        relA,
+        worldA,
+        dist,
+        hitWall,
+        hx: lp[0] + Math.cos(worldA) * dist,
+        hy: lp[1] + Math.sin(worldA) * dist,
+        hz: lp[2],
+        ox: lp[0],
+        oy: lp[1],
+        oz: lp[2]
+      });
+    }
+    if (MB.Slam) MB.Slam.updateFromLidar(lidarHits);
+    return lidarHits;
+  }
+
+  // ==================== 3× HC-SR04 ULTRASONIC NEAR-FIELD SONAR RAYCASTER ====================
+  // Detects low steps/curbs (h >= 3 cm), walls, furniture & clinic people that the high 0.60 m LiDAR shoots over!
+  function castSonarRay2D(ox, oy, ang, blocks) {
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    let bestT = 1.20;
+    function hitAABB(x0, x1, y0, y1) {
+      let tmin = -1e9, tmax = 1e9;
+      if (Math.abs(dx) > 1e-6) {
+        let t1 = (x0 - ox) / dx, t2 = (x1 - ox) / dx;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      } else if (ox < x0 || ox > x1) return;
+      if (Math.abs(dy) > 1e-6) {
+        let t1 = (y0 - oy) / dy, t2 = (y1 - oy) / dy;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      } else if (oy < y0 || oy > y1) return;
+      if (tmax >= Math.max(0.03, tmin) && tmin > 0.03 && tmin < bestT) bestT = tmin;
+    }
+    for (let i = 0; i < CLINIC_WALLS.length; i++) {
+      const w = CLINIC_WALLS[i];
+      hitAABB(w.x0, w.x1, w.y0, w.y1);
+    }
+    for (let i = 0; i < CLINIC_PROPS.length; i++) {
+      const p = CLINIC_PROPS[i];
+      if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+    }
+    if (blocks) {
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        // Ignore platform robot is already standing on top of; catch any low step/curb >= 3 cm!
+        if (b.h > 0.03 && !(ox >= b.x0 && ox <= b.x1 && oy >= b.y0 && oy <= b.y1)) {
+          hitAABB(b.x0, b.x1, b.y0, b.y1);
+        }
+      }
+    }
+    if (cfg.obsType === 'clinic') {
+      for (let i = 0; i < people.length; i++) {
+        const pe = people[i];
+        if (!pe.active) continue;
+        hitAABB(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22);
+      }
+    }
+    return bestT;
+  }
+
+  const SONAR_MOUNTS = [
+    { name: 'L', pos: [0.285,  0.172, 0.080], relA:  0.56 },
+    { name: 'C', pos: [0.304,  0.000, 0.080], relA:  0.00 },
+    { name: 'R', pos: [0.285, -0.172, 0.080], relA: -0.56 }
+  ];
+
+  function updateSonarScan(chM) {
+    if (!sim.sensors) return [];
+    const blocks = getObstacleBlocks();
+    for (let i = 0; i < 3; i++) {
+      const m = SONAR_MOUNTS[i];
+      const op = MB.Math.m4Pt(chM, m.pos);
+      const baseA = sim.yaw + m.relA;
+      // 15-degree acoustic ultrasonic cone: 3 sub-rays (-7 deg, 0 deg, +7 deg) -> nearest echo!
+      let minD = 1.20;
+      for (const da of [-0.12, 0, 0.12]) {
+        const d = castSonarRay2D(op[0], op[1], baseA + da, blocks);
+        if (d < minD) minD = d;
+      }
+      const hit = minD < 1.18;
+      sim.sensors.sonar[i] = {
+        name: m.name,
+        dist: minD,
+        cm: Math.round(minD * 100),
+        hit,
+        worldA: baseA,
+        ox: op[0], oy: op[1], oz: op[2],
+        hx: op[0] + Math.cos(baseA) * minD,
+        hy: op[1] + Math.sin(baseA) * minD,
+        hz: op[2]
+      };
+    }
+    return sim.sensors.sonar;
+  }
+
+  // ==================== RESET & THERMAL INIT ====================
+  function resetThermals() {
+    sim.temp = {
+      rpi: 42.5,
+      btsL: 25.0,
+      btsR: 25.0,
+      motors: [24.5, 24.5, 24.5, 24.5, 24.5, 24.5],
+      motorCase: [24.0, 24.0, 24.0, 24.0, 24.0, 24.0],
+      tires: [23.5, 23.5, 23.5, 23.5, 23.5, 23.5],
+      boxCold: cfg.icePacksIn ? 3.8 : 22.0,
+      pcmKJ: cfg.icePacksIn ? 420.0 : 0.0,
+      battery: 24.0
+    };
+    sim.fanRpm = 0;
+    sim.aiSpikeTimer = 0;
+    sim.cpuPct = 18;
+    sim.rpiPowerW = 4.2;
+  }
+
+  function resetWear() {
+    sim.wear = {
+      brush: 1.0,          // 1.0 = 100% new carbon brushes -> 0.0 = worn out (+1.85 Ohm contact resistance)
+      gear: 1.0,           // 1.0 = 100% fresh 1:56 steel gears -> 0.0 = worn (efficiency drops 78%->56%, higher drag)
+      tire: 1.0,           // 1.0 = 4.5 mm tread depth -> 0.0 = 0.4 mm bald (-32% peak grip)
+      bearing: 1.0,        // 1.0 = 100% smooth 626ZZ bearings -> 0.0 = worn (+rolling resistance)
+      battery: 1.0,        // 1.0 = 100% LiFePO4 SoH -> 0.70 = degraded (+90% internal resistance)
+      totalDistM: 0,
+      totalRevs: 0
+    };
+  }
+
+  function serviceRobot() {
+    resetWear();
+    resetThermals();
+    if (sim.dyno) { sim.dyno.peakTorqueNm = 0; sim.dyno.peakPowerW = 0; }
+    emitLog('[SERVICE] ТО выполнено: новые щётки JGB37-520, редукторы 1:56, шины 4.5 мм, подшипники 626ZZ.');
+  }
+
+  function resetSim() {
+    const mp = computeMassProps();
+    const bp = getBaseAndPostPos();
+    const startX = (cfg.obsType === 'clinic' || cfg.obsType === 'dyno') ? bp.base.x : -0.34;
+    const startY = 0.0;
+    const prevWear = sim.wear ? Object.assign({}, sim.wear) : null;
+    sim = {
+      x: startX, y: startY, z: CONST.Z_CHASSIS_NOM,
+      vx: 0, vy: 0, vFwd: 0, vLat: 0, ax: 0, ay: 0, vz: 0,
+      yaw: 0, vyaw: 0,
+      pitch: 0, vpitch: 0,
+      roll: 0, vroll: 0,
+      rockerAng: [0, 0],
+      bogieAng: [0, 0],
+      lidOpen: cfg.lidTargetOpen ? 1 : 0,
+      pidIntL: 0, pidIntR: 0,
+      dutyL: 0, dutyR: 0,
+      liveClearanceMm: 118,
+      scrubPowerW: 0,
+      vOcv: 13.28, vPol: 0,
+      soc: 95.0, voltage: 13.22, current: 0.7, powerW: 9,
+      lidarRot: 0,
+      bellyHit: false, tipped: false, stalled: false, cleared: false, stabilityPct: 100,
+      statusText: 'ГОТОВ К УПРАВЛЕНИЮ (WASD)',
+      statusColor: '#e2e8f0',
+      hri: {
+        yielding: false,
+        sawPatient: false,
+        sawNurse: false,
+        faceScanPct: 0,
+        faceVerified: false,
+        patientDist: 99,
+        nurseDist: 99
+      },
+      sensors: {
+        sonar: [
+          { name: 'L', dist: 1.20, cm: 120, hit: false, worldA: 0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0.5, hz: 0.26 },
+          { name: 'C', dist: 1.20, cm: 120, hit: false, worldA: 0.00, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: 0,   hz: 0.26 },
+          { name: 'R', dist: 1.20, cm: 120, hit: false, worldA: -0.56, ox: 0, oy: 0, oz: 0.26, hx: 1, hy: -0.5, hz: 0.26 }
+        ],
+        ina226: {
+          busV: 13.22,
+          shuntMv: 1.05,
+          currentA: 0.70,
+          powerW: 9.25,
+          usedMah: 0,
+          usedWh: 0,
+          overcurrentWarn: false,
+          overcurrentLogged: false
+        },
+        ds18b20: {
+          tempC: cfg.icePacksIn ? 3.8125 : 22.0,
+          minC: cfg.icePacksIn ? 3.8125 : 22.0,
+          maxC: cfg.icePacksIn ? 3.8125 : 22.0,
+          coldChainOk: cfg.icePacksIn,
+          alarmLogged: false
+        },
+        reedMc38: {
+          closed: !cfg.lidTargetOpen,
+          openSec: 0,
+          openAlarm: false,
+          alarmLogged: false
+        }
+      },
+      dyno: {
+        locked: false,
+        cooldown: 0,
+        sweepActive: false,
+        sweepT: 0,
+        drumOmega: [0, 0, 0, 0, 0, 0],
+        drumRot: [0, 0, 0, 0, 0, 0],
+        torqueNm: 0,
+        mechPowerW: 0,
+        effPct: 0,
+        wheelRpm: 0,
+        peakTorqueNm: 0,
+        peakPowerW: 0,
+        curve: []          // { rpm, torque, power, eff } sampled during live run / sweep
+      },
+      wheels: Array.from({ length: 6 }, (_, i) => {
+        const side = i < 3 ? 0 : 1;
+        const wi = i % 3;
+        return {
+          side, wi,
+          localX: CONST.WX[wi],
+          x: startX + CONST.WX[wi],
+          y: startY + CONST.WY_SIDE[side],
+          z: CONST.R_WHEEL,
+          omega: 0, rot: 0, currentA: 0,
+          normalN: (mp.totalM * CONST.G) / 6,
+          wallN: 0, fx: 0, fy: 0, fzClimb: 0, slipRatio: 0, deflMm: 1.4,
+          inAir: false, onWall: false, slipping: false, derated: false
+        };
+      })
+    };
+    if (prevWear) sim.wear = prevWear; else resetWear();
+    resetThermals();
+    navTarget = null;
+    input.throttle = 0; input.steer = 0; input.brake = false;
+    emitStatus(cfg.obsType === 'dyno' ? 'ДИНОСТЕНД: ЗАЕДЬ НА РАМПУ (W)' : 'ГОТОВ К УПРАВЛЕНИЮ (WASD)', '#e2e8f0');
+  }
+
+  function startDynoSweep() {
+    if (cfg.obsType !== 'dyno') {
+      emitLog('[DYNO] Сначала переключи полигон на «🔬 Диностенд 6×6»!');
+      return false;
+    }
+    if (!sim.dyno.locked) {
+      // Auto-drive onto the dyno rollers first!
+      setNavTarget(DYNO_GEO.xCenter, DYNO_GEO.yCenter, 'Диностенд 6×6');
+      sim.dyno.pendingSweep = true;
+      emitLog('[DYNO] Автозаезд робота на 6 роликов диностенда...');
+      return true;
+    }
+    sim.dyno.sweepActive = true;
+    sim.dyno.sweepT = 0;
+    sim.dyno.curve = [];
+    sim.dyno.peakTorqueNm = 0;
+    sim.dyno.peakPowerW = 0;
+    cfg.dynoLoadPct = 0;
+    emitLog('[DYNO] Запущен авто-прогон нагрузки 0% → 96% (снятие ВСХ моторов JGB37-520)...');
+    return true;
+  }
+
+  function unlatchDyno() {
+    if (!sim.dyno) return;
+    sim.dyno.locked = false;
+    sim.dyno.sweepActive = false;
+    sim.dyno.pendingSweep = false;
+    sim.dyno.cooldown = 3.5;
+    emitLog('[DYNO] Фиксаторы сняты — можно съехать с диностенда (S).');
+  }
+
+  // ==================== MAIN 480 Hz 6-DOF PHYSICS STEP ====================
+  function stepPhysics(dt) {
+    const mp = computeMassProps();
+    const totalW = mp.totalM * CONST.G;
+    const blocks = getObstacleBlocks();
+
+    // Smooth insulated box lid animation
+    sim.lidOpen += ((cfg.lidTargetOpen ? 1 : 0) - sim.lidOpen) * Math.min(1, dt * 6.5);
+
+    // 0. Roller Chassis Dynamometer Latch / Unlatch & Automatic Torque-Power Sweep
+    const dyno = sim.dyno;
+    if (dyno.cooldown > 0) dyno.cooldown = Math.max(0, dyno.cooldown - dt);
+    if (cfg.obsType === 'dyno' && !dyno.locked && dyno.cooldown <= 0) {
+      if (Math.abs(sim.x - DYNO_GEO.xCenter) < 0.14 && Math.abs(sim.y - DYNO_GEO.yCenter) < 0.16 && Math.abs(sim.yaw) < 0.30) {
+        dyno.locked = true;
+        navTarget = null;
+        sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0;
+        emitLog('[DYNO:LOCK] Робот зафиксирован на 6 стальных роликах! Дави W или жми «▶ Авто-прогон».');
+        if (dyno.pendingSweep) {
+          dyno.pendingSweep = false;
+          startDynoSweep();
+        }
+      }
+    }
+    if (cfg.obsType !== 'dyno' && dyno.locked) {
+      dyno.locked = false; dyno.sweepActive = false;
+    }
+
+    // 0b. Update Living Clinic HRI Characters (Walking Patient + Nurse at Post 1 + Face ID Verification!)
+    const clinicActive = (cfg.obsType === 'clinic');
+    people[0].active = clinicActive;
+    people[1].active = clinicActive;
+    sim.hri.yielding = false;
+    sim.hri.sawPatient = false;
+    sim.hri.sawNurse = false;
+
+    if (clinicActive) {
+      const nurse = people[0], pat = people[1];
+      nurse.z = cfg.obsH > 0.002 ? cfg.obsH : 0;
+      nurse.yaw = Math.atan2(sim.y - nurse.y, sim.x - nurse.x);
+      // Walking patient strolls smoothly across clinic corridor (pauses politely if robot is right in front!)
+      const dPat = Math.hypot(pat.x - sim.x, pat.y - sim.y);
+      sim.hri.patientDist = dPat;
+      if (dPat > 0.56) {
+        pat.y += pat.dir * 0.42 * dt;
+        pat.walkPhase += dt * 5.2;
+        if (pat.y > 1.12) { pat.y = 1.12; pat.dir = -1; }
+        if (pat.y < -1.12) { pat.y = -1.12; pat.dir = 1; }
+        pat.yaw = pat.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      }
+      // Real Logitech C270 camera cone check (64° FOV, range 0.25..3.0 m)
+      const angToPat = wrapAngle(Math.atan2(pat.y - sim.y, pat.x - sim.x) - sim.yaw);
+      if (dPat < 3.0 && Math.abs(angToPat) < 0.62) sim.hri.sawPatient = true;
+      // Autonomous HRI Safety Yield: if patient walks into forward safety cone, robot yields!
+      if (dPat < 0.92 && Math.abs(angToPat) < 0.68 && (navTarget || input.throttle > 0.1)) {
+        sim.hri.yielding = true;
+      }
+
+      const dNurse = Math.hypot(nurse.x - sim.x, nurse.y - sim.y);
+      sim.hri.nurseDist = dNurse;
+      const angToNurse = wrapAngle(Math.atan2(nurse.y - sim.y, nurse.x - sim.x) - sim.yaw);
+      if (dNurse < 3.0 && Math.abs(angToNurse) < 0.72) sim.hri.sawNurse = true;
+      // Face ID Verification at Post 1 -> Auto-Opens Refrigerated Box for Vaccine Handover!
+      if (dNurse < 1.05 && Math.abs(sim.vFwd) < 0.14 && !sim.hri.faceVerified) {
+        sim.aiSpikeTimer = Math.max(sim.aiSpikeTimer, 0.4);
+        sim.hri.faceScanPct = Math.min(100, sim.hri.faceScanPct + dt * 72);
+        if (sim.hri.faceScanPct >= 100) {
+          sim.hri.faceVerified = true;
+          cfg.lidTargetOpen = true;
+          emitLog('[HRI:FACE_ID] Особистість підтверджено: Медсестра Анна (cos=0.89) → Відкриваю термобокс!');
+        }
+      } else if (dNurse > 1.45) {
+        sim.hri.faceScanPct = 0;
+        sim.hri.faceVerified = false;
+      }
+    }
+
+    // Autonomous 2D A* Multi-Waypoint Nav2 Controller (with HRI Patient Yielding & LiDAR Fault Safety!)
+    let cmdThr = input.throttle;
+    let cmdSteer = input.steer;
+    if (dyno.locked && dyno.sweepActive) {
+      dyno.sweepT += dt;
+      cmdThr = 1.0; cmdSteer = 0;
+      if (dyno.sweepT < 0.8) cfg.dynoLoadPct = 0;
+      else cfg.dynoLoadPct = clamp(((dyno.sweepT - 0.8) / 6.8) * 96, 0, 96);
+      if (dyno.sweepT >= 7.8) {
+        dyno.sweepActive = false;
+        emitLog(`[DYNO:DONE] Пик момента: ${dyno.peakTorqueNm.toFixed(1)} Н·м • Пик мощности: ${dyno.peakPowerW.toFixed(1)} Вт!`);
+      }
+    } else if (navTarget) {
+      if (faults.lidarFault) {
+        navTarget = null;
+        if (MB.Slam) MB.Slam.clearPath();
+        emitLog('[Nav2:ERR] Потеря RPLIDAR C1 (/scan TIMEOUT) — автопилот остановлен!');
+      } else if (Math.abs(input.throttle) > 0.05 || Math.abs(input.steer) > 0.05 || input.brake) {
+        navTarget = null;
+        if (MB.Slam) MB.Slam.clearPath();
+        emitLog('[Nav2] Ручной перехват управления оператором.');
+      } else if (sim.hri.yielding) {
+        cmdThr = 0; cmdSteer = 0; // Politely yield to walking patient!
+      } else {
+        const wps = navTarget.waypoints && navTarget.waypoints.length ? navTarget.waypoints : [{ x: navTarget.x, y: navTarget.y }];
+        let wp = wps[navTarget.wpIdx] || wps[wps.length - 1];
+        let dx = wp.x - sim.x, dy = wp.y - sim.y, dist = Math.hypot(dx, dy);
+        // Advance to next A* waypoint once within 22 cm
+        while (dist < 0.22 && navTarget.wpIdx < wps.length - 1) {
+          navTarget.wpIdx++;
+          wp = wps[navTarget.wpIdx];
+          dx = wp.x - sim.x; dy = wp.y - sim.y; dist = Math.hypot(dx, dy);
+        }
+        if (navTarget.wpIdx === wps.length - 1 && dist < 0.10) {
+          emitLog(`[Nav2:INFO] Точка «${navTarget.label}» (${sim.x.toFixed(2)}, ${sim.y.toFixed(2)}) достигнута!`);
+          navTarget = null;
+          if (MB.Slam) MB.Slam.clearPath();
+          cmdThr = 0; cmdSteer = 0;
+        } else {
+          const desiredYaw = Math.atan2(dy, dx);
+          const yawErr = wrapAngle(desiredYaw - sim.yaw);
+          if (Math.abs(yawErr) > 0.45) {
+            cmdThr = 0.06;
+            cmdSteer = clamp(yawErr * 1.45, -0.85, 0.85);
+          } else {
+            cmdThr = clamp(dist * 1.65, 0.40, 1.0);
+            cmdSteer = clamp(yawErr * 1.85, -0.75, 0.75);
+          }
+        }
+      }
+    } else if (sim.hri.yielding && cmdThr > 0) {
+      cmdThr = 0; // Active collision-avoidance braking even in manual forward drive!
+    }
+
+    const effPwmCap = (input.turbo || (dyno.locked && dyno.sweepActive)) ? 1.0 : cfg.pwmLevel;
+    const activeBrake = input.brake || (Math.abs(cmdThr) < 0.02 && Math.abs(cmdSteer) < 0.02);
+
+    // Effective Component Health Modifiers (REAL wear physics impacts EVERY equation!)
+    const W = sim.wear;
+    const wearBrushAddR = 1.85 * (1.0 - W.brush);              // Worn carbon brushes increase contact resistance!
+    const wearGearEta = CONST.MOTOR_ETA - 0.22 * (1.0 - W.gear); // Worn 1:56 gears lose efficiency (78% -> 56%)!
+    const wearGearT0 = CONST.MOTOR_T0 + 0.16 * (1.0 - W.gear);   // Worn gears add mechanical drag torque!
+    const wearTireGrip = 0.68 + 0.32 * W.tire;                 // Bald tires (0.4 mm) lose -32% traction!
+    const wearCrr = CONST.C_RR + 0.032 * (1.0 - W.bearing);    // Worn 626ZZ bearings increase rolling resistance!
+    const wearBatRmul = 1.0 + 3.0 * (1.0 - W.battery);         // Degraded LiFePO4 SoH raises R_int up to +90%!
+
+    // 1. 4S LiFePO4 12.8V Electrochemistry + Temperature & Aging R_int + RC Polarization Sag
+    const vOcv = lifepo4Ocv(sim.soc);
+    const rBat = CONST.BAT_R_INT * wearBatRmul * (1.0 + 0.015 * Math.max(0, 25.0 - sim.temp.battery));
+    sim.vPol += ((sim.current * CONST.BAT_R_POL * wearBatRmul - sim.vPol) / CONST.BAT_TAU_POL) * dt;
+    const vEff = Math.max(9.6, vOcv - sim.current * rBat - sim.vPol);
+    sim.vOcv = vOcv;
+    sim.voltage = vEff;
+
+    // 2. Dynamic 3D Weight Transfer (Longitudinal pitch+accel, Lateral roll + Centrifugal Turn Force!)
+    const aCentLat = sim.vFwd * sim.vyaw; // +ay pushes CoM outward (right during left turn!)
+    const effComX = mp.comX - (mp.comZ * Math.sin(sim.pitch) + (sim.ax / CONST.G) * mp.comZ * 0.50);
+    const latLoadShift = (mp.comZ * (Math.sin(sim.roll) + (aCentLat + sim.ay * 0.35) / CONST.G)) / CONST.TRACK_B;
+    const leftFrac = clamp(0.5 - latLoadShift, 0.08, 0.92);
+    const rightFrac = 1.0 - leftFrac;
+
+    const tipMargin = effComX - CONST.WX[2];
+    sim.stabilityPct = Math.round(clamp((tipMargin / Math.max(0.05, mp.comX - CONST.WX[2])) * 100, 0, 100));
+    sim.tipped = (sim.pitch * 180 / Math.PI > mp.alphaCritDeg - 1.0) || (tipMargin < -0.015);
+
+    const bogieShare = clamp((effComX - CONST.WX[2]) / (0.115 - CONST.WX[2]), 0.06, 0.90);
+    const wShares = [bogieShare * 0.48, bogieShare * 0.52, 1.0 - bogieShare];
+
+    // Heading & rotation cosines
+    const cy = Math.cos(sim.yaw), sy = Math.sin(sim.yaw);
+    const cp = Math.cos(sim.pitch), sp = Math.sin(sim.pitch);
+    const cr = Math.cos(sim.roll), sr = Math.sin(sim.roll);
+
+    // Transform local chassis point (lx, ly, lz) -> world [wx, wy, wz]
+    function localToWorld(lx, ly, lz) {
+      const y1 = ly * cr + lz * sr;
+      const z1 = -ly * sr + lz * cr;
+      const x2 = lx * cp - z1 * sp;
+      const z2 = lx * sp + z1 * cp;
+      return [
+        sim.x + x2 * cy - y1 * sy,
+        sim.y + x2 * sy + y1 * cy,
+        sim.z + z2
+      ];
+    }
+
+    // 3. Exact 7-Point Geometric Underbody & Front PVC Clearance Check
+    const bellyPts = [
+      [0.240,  0.14, -0.012], [0.240, -0.14, -0.012],
+      [0.215,  0.15, -0.064], [0.215, -0.15, -0.064],
+      [0.000,  0.15, -0.064], [0.000, -0.15, -0.064],
+      [-0.230, 0.00, -0.064]
+    ];
+    let minClearM = 1.0;
+    for (let i = 0; i < bellyPts.length; i++) {
+      const pt = localToWorld(bellyPts[i][0], bellyPts[i][1], bellyPts[i][2]);
+      const clr = pt[2] - terrainHeightAt(pt[0], pt[1], blocks);
+      if (clr < minClearM) minClearM = clr;
+    }
+    sim.liveClearanceMm = Math.max(0, Math.round(minClearM * 1000));
+    sim.bellyHit = (minClearM <= 0.003);
+
+    // 4. Independent Left/Right ESP32 Closed-Loop Hall-Encoder PID + Soft-Start PWM Slew Limiter
+    const vMaxCruise = 0.72 * effPwmCap;
+    const vRefL = (cmdThr - cmdSteer * 1.05) * vMaxCruise;
+    const vRefR = (cmdThr + cmdSteer * 1.05) * vMaxCruise;
+    // On the dyno, Hall encoders read wheel peripheral speed directly!
+    const vTrackL = dyno.locked
+      ? ((sim.wheels[0].omega + sim.wheels[1].omega + sim.wheels[2].omega) / 3) * CONST.R_WHEEL
+      : (sim.vFwd - sim.vyaw * (CONST.TRACK_B * 0.5));
+    const vTrackR = dyno.locked
+      ? ((sim.wheels[3].omega + sim.wheels[4].omega + sim.wheels[5].omega) / 3) * CONST.R_WHEEL
+      : (sim.vFwd + sim.vyaw * (CONST.TRACK_B * 0.5));
+
+    let rawDutyL = 0, rawDutyR = 0;
+    if (activeBrake || sim.tipped) {
+      sim.pidIntL = 0; sim.pidIntR = 0;
+    } else if (dyno.locked && dyno.sweepActive) {
+      // Full-throttle open-loop WOT dyno sweep (100% PWM so we measure true JGB37-520 torque-speed curve!)
+      sim.pidIntL = 0; sim.pidIntR = 0;
+      rawDutyL = 1.0; rawDutyR = 1.0;
+    } else if (cfg.pidEnabled) {
+      const eL = vRefL - vTrackL, eR = vRefR - vTrackR;
+      sim.pidIntL = clamp(sim.pidIntL + eL * dt, -0.55, 0.55);
+      sim.pidIntR = clamp(sim.pidIntR + eR * dt, -0.55, 0.55);
+      rawDutyL = clamp((vRefL / 0.72) * 0.60 + eL * 1.55 + sim.pidIntL * 2.8, -1.0, 1.0);
+      rawDutyR = clamp((vRefR / 0.72) * 0.60 + eR * 1.55 + sim.pidIntR * 2.8, -1.0, 1.0);
+    } else {
+      sim.pidIntL = 0; sim.pidIntR = 0;
+      rawDutyL = clamp((cmdThr - cmdSteer * 1.0) * effPwmCap, -1.0, 1.0);
+      rawDutyR = clamp((cmdThr + cmdSteer * 1.0) * effPwmCap, -1.0, 1.0);
+    }
+    const maxSlew = (activeBrake ? 12.0 : 4.6) * dt;
+    sim.dutyL += clamp(rawDutyL - sim.dutyL, -maxSlew, maxSlew);
+    sim.dutyR += clamp(rawDutyR - sim.dutyR, -maxSlew, maxSlew);
+
+    // 5. Exact Rigid-Length 2020 Rocker-Bogie Arc Kinematics in 3D (rotated by yaw, pitch, roll!)
+    const dyLeg = 0.240 - 0.185;
+    function rigidWheelLocalX(wi, wz, side) {
+      const axL = wi < 2 ? 0.060 : -0.135;
+      const yPivot = (side === 0 ? 1 : -1) * 0.185;
+      const apexW = localToWorld(axL, yPivot, 0.016);
+      const dz = (wz + 0.016) - apexW[2];
+      const L = wi === 0 ? CONST.L_LEG_W1 : (wi === 1 ? CONST.L_LEG_W2 : CONST.L_LEG_W3);
+      const sgn = wi === 0 ? 1 : -1;
+      const dx2 = Math.max(0.0025, L * L - dyLeg * dyLeg - dz * dz);
+      // local X offset relative to hull X-axis
+      const xApexChassis = axL * cp - 0.016 * sp;
+      return xApexChassis + sgn * Math.sqrt(dx2);
+    }
+
+    function placeWheelWorld(w) {
+      w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
+      const ly = CONST.WY_SIDE[w.side];
+      w.x = sim.x + w.localX * cy - ly * sy;
+      w.y = sim.y + w.localX * sy + ly * cy;
+    }
+
+    // 6. Contact Detection + Grounded / Airborne (AIR) Normal Load Redistribution
+    const contacts = [];
+    const rawShares = new Float64Array(6);
+    let shareSum = 0, nWall = 0;
+    for (let i = 0; i < 6; i++) {
+      const w = sim.wheels[i];
+      placeWheelWorld(w);
+      const c = solveWheelContacts3D(w.x, w.y, w.z, blocks);
+      contacts.push(c);
+      w.onWall = c.onWall;
+      w.inAir = (!c.onWall && (w.z - c.zMin) > 0.009);
+      if (c.onWall) nWall++;
+      if (!w.inAir) {
+        const s = (w.side === 0 ? leftFrac : rightFrac) * wShares[w.wi] * (c.onWall ? 0.62 : 1.0);
+        rawShares[i] = s; shareSum += s;
+      }
+    }
+
+    const totalNormal = totalW * Math.max(0.3, Math.cos(sim.pitch));
+    let F_flatPush = 0;
+    for (let i = 0; i < 6; i++) {
+      const w = sim.wheels[i], c = contacts[i];
+      w.normalN = (w.inAir || shareSum < 1e-4) ? 0 : totalNormal * (rawShares[i] / shareSum);
+      w.deflMm = w.inAir ? 0 : Math.min(5.5, (w.normalN / 18500) * 1000);
+      w.derated = sim.temp.motors[i] > 92;
+      const sideDuty = w.side === 0 ? sim.dutyL : sim.dutyR;
+      if (!w.inAir && !c.onWall && Math.abs(sideDuty) > 0.02) {
+        const rCu = CONST.MOTOR_R20 * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
+        const vA = vEff * Math.abs(sideDuty) * (w.derated ? 0.55 : 1.0);
+        const iEst = Math.max(0, (vA - CONST.MOTOR_KE * Math.abs(w.omega)) / (rCu + CONST.R_BTS_WIRE));
+        F_flatPush += Math.min((CONST.MOTOR_ETA * CONST.MOTOR_KT * iEst) / CONST.R_WHEEL, cfg.muStatic * w.normalN);
+      }
+    }
+
+    // 7. 6× Independent DC Geared Motor ODE + True 2D Kamm Friction Circle (Combined Longitudinal + Lateral Skid-Steer!)
+    let F_fwd = 0, F_lat = 0, M_yaw = 0, F_resist = 0, scrubPowerW = 0;
+    let kLatImplicit = 0, kYawImplicit = 0; // Semi-implicit stabilization coefficients for zero-chatter rest
+    let anyWall = false, anyHardWall = false, wallStall = false, anySlip = false;
+    let iL = 0, iR = 0;
+    let pushXSum = 0, pushYSum = 0, wallArcPullFwd = 0;
+    const LAT_ANISO = 0.74; // Tall lugged off-road rubber lateral/longitudinal stiffness ratio
+    const U0_REG = 0.045;   // Smooth slip regularization radius (m/s)
+
+    for (let i = 0; i < 6; i++) {
+      const w = sim.wheels[i], c = contacts[i];
+      const ly = CONST.WY_SIDE[w.side];
+      w.slipping = false; w.wallN = 0; w.fx = 0; w.fy = 0; w.fzClimb = 0; w.slipRatio = 0;
+
+      // Rubber temperature + tread wear grip curve!
+      const tT = sim.temp.tires[i];
+      const tireGripMul = (tT > 62 ? Math.max(0.84, 1.0 - (tT - 62) * 0.006) : (1.0 + Math.min(0.03, Math.max(0, tT - 25) * 0.001))) * wearTireGrip;
+      const muWheel = cfg.muStatic * tireGripMul;
+
+      const rCu = CONST.MOTOR_R20 * (1.0 + 0.00393 * (sim.temp.motors[i] - 20.0));
+      const rTot = rCu + CONST.R_BTS_WIRE + wearBrushAddR;
+      const derate = w.derated ? 0.55 : 1.0;
+      const sideDuty = w.side === 0 ? sim.dutyL : sim.dutyR;
+      const motorOffline = faults.motorDead[i] || faults.fuseBlown;
+      const vArm = (activeBrake || sim.tipped || motorOffline) ? 0 : (vEff * sideDuty * derate);
+      const iArm = motorOffline ? 0 : clamp((vArm - CONST.MOTOR_KE * w.omega) / rTot, -10.0, 10.0);
+      const tauEm = wearGearEta * CONST.MOTOR_KT * iArm;
+      const tauDrag = Math.tanh(w.omega * 6.0) * (activeBrake && !motorOffline ? 0.48 : wearGearT0);
+
+      // Exact 2D rigid-body ground velocity at this wheel's contact patch (localX, ly)
+      const vPatchX = sim.vFwd - sim.vyaw * ly;
+      const vPatchY = sim.vLat + sim.vyaw * w.localX;
+
+      if (dyno.locked) {
+        // ========== REAL 6-ROLLER CHASSIS DYNAMOMETER CONTACT & EDDY-CURRENT BRAKE ==========
+        w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004; // Tires nestled cleanly into the steel roller cradle!
+        const vWheel = w.omega * CONST.R_WHEEL;
+        const vDrum = dyno.drumOmega[i] * DYNO_GEO.drumR;
+        const vSlipD = vWheel - vDrum;
+        const sD = Math.min(1.0, Math.abs(vSlipD) / Math.max(Math.abs(vWheel), Math.abs(vDrum), 0.14));
+        const muDrum = tireMuFromSlip(sD, muWheel * 1.12); // Knurled steel roller grip
+        const fDrum = Math.sign(vSlipD) * muDrum * w.normalN;
+        const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
+
+        // Semi-implicit wheel-to-drum coupled spin update
+        const kOmD = (muDrum * w.normalN * CONST.R_WHEEL * CONST.R_WHEEL) / Math.max(0.05, Math.abs(vSlipD) + 0.05);
+        const tauNetW = tauEm - (fDrum + fRoll) * CONST.R_WHEEL - tauDrag;
+        w.omega = clamp(w.omega + (tauNetW / (CONST.J_WHEEL + kOmD * dt)) * dt, -14.0, 14.0);
+
+        // Programmable Eddy-Current Magnetic Brake Load on steel roller drum (0..100%)
+        const J_DRUM = 0.022;
+        const loadFrac = cfg.dynoLoadPct / 100.0;
+        const tauEddy = loadFrac * 2.55 * Math.tanh(dyno.drumOmega[i] * 1.4) + dyno.drumOmega[i] * 0.015;
+        const tauDrumDrive = fDrum * DYNO_GEO.drumR;
+        dyno.drumOmega[i] = clamp(dyno.drumOmega[i] + ((tauDrumDrive - tauEddy) / J_DRUM) * dt, -28.0, 28.0);
+        dyno.drumRot[i] += dyno.drumOmega[i] * dt;
+
+        w.fx = fDrum;
+        w.fy = 0;
+        w.slipRatio = sD;
+        w.slipping = (sD > 0.25 && Math.abs(vSlipD) > 0.07);
+        if (w.slipping) anySlip = true;
+        scrubPowerW += Math.abs(fDrum * vSlipD);
+      } else if (w.inAir) {
+        let nearClimbWall = false;
+        if (Math.abs(sideDuty) > 0.05) {
+          for (let bi = 0; bi < blocks.length; bi++) {
+            const b = blocks[bi];
+            if (b.h <= c.baseFloorH + CONST.R_WHEEL) continue;
+            const bcx = clamp(w.x, b.x0, b.x1), bcy = clamp(w.y, b.y0, b.y1);
+            const bd = Math.hypot(w.x - bcx, w.y - bcy);
+            if (bd > 1e-5 && bd < CONST.R_WHEEL + 0.024) { nearClimbWall = true; break; }
+          }
+        }
+        w.z = Math.max(c.zMin, w.z - (nearClimbWall ? 0.12 : 1.95) * dt);
+        w.omega = clamp(w.omega + ((tauEm - tauDrag) / CONST.J_WHEEL) * dt, -13.5, 13.5);
+      } else if (c.onWall) {
+        anyWall = true;
+        const pushMag = Math.hypot(c.pushX, c.pushY);
+        if (pushMag > 0.0002) {
+          anyHardWall = true;
+          if (Math.abs(c.pushX) > Math.abs(pushXSum)) pushXSum = c.pushX;
+          if (Math.abs(c.pushY) > Math.abs(pushYSum)) pushYSum = c.pushY;
+        }
+        const intoWall = -(cy * c.wallNx + sy * c.wallNy) * Math.sign(sideDuty || cmdThr || 0);
+        const climbingIntoWall = intoWall > 0.20 && Math.abs(sideDuty) > 0.05;
+        w.wallN = climbingIntoWall ? (F_flatPush / Math.max(1, nWall)) * clamp(intoWall, 0.35, 1.0) : 0;
+        const fWallMax = muWheel * (w.wallN + w.normalN * 0.25);
+        const fStallAvail = Math.max(0, (CONST.MOTOR_ETA * CONST.MOTOR_KT * (Math.abs(vArm) / rTot) - CONST.MOTOR_T0) / CONST.R_WHEEL);
+        const strutLift = (w.wi > 0 && climbingIntoWall) ? (w.wallN * 0.34 * muWheel) : 0;
+        const fClimb = Math.min(fStallAvail, fWallMax) + strutLift;
+        const wReq = w.normalN * 0.66 + (c.wallH > 0.165 ? (c.wallH - 0.165) * 420 : 0);
+
+        if (climbingIntoWall && !sim.bellyHit && !sim.tipped && fClimb > wReq && c.wallH <= 0.195) {
+          const cv = Math.min(0.32, (fClimb - wReq) / (mp.totalM * 1.05) + 0.10);
+          const lx0 = rigidWheelLocalX(w.wi, w.z, w.side);
+          w.z += cv * dt;
+          w.fzClimb = fClimb;
+          const lx1 = rigidWheelLocalX(w.wi, w.z, w.side);
+          const dirSgn = Math.sign(sideDuty || 1);
+          if (dirSgn > 0 && lx1 < lx0) wallArcPullFwd = Math.max(wallArcPullFwd, lx0 - lx1);
+          if (dirSgn < 0 && lx1 > lx0) wallArcPullFwd = Math.min(wallArcPullFwd, -(lx1 - lx0));
+          const fWallBrake = Math.min(fWallMax, Math.max(0, wReq + (Math.abs(w.omega) * CONST.R_WHEEL - cv) * 65));
+          const targetSign = Math.sign(sideDuty || 1);
+          w.omega = clamp(w.omega + ((tauEm - targetSign * fWallBrake * CONST.R_WHEEL - tauDrag) / CONST.J_WHEEL) * dt, -12.5, 12.5);
+          if (targetSign > 0 && w.omega < cv / CONST.R_WHEEL) w.omega = cv / CONST.R_WHEEL;
+          if (targetSign < 0 && w.omega > -cv / CONST.R_WHEEL) w.omega = -cv / CONST.R_WHEEL;
+          w.slipRatio = Math.min(1, Math.abs(Math.abs(w.omega) * CONST.R_WHEEL - cv) / Math.max(0.10, Math.abs(w.omega) * CONST.R_WHEEL));
+          w.slipping = w.slipRatio > 0.40;
+          if (w.slipping) anySlip = true;
+          F_resist += wReq * 0.55;
+        } else if (climbingIntoWall) {
+          wallStall = true;
+          w.fzClimb = fClimb;
+          const tauWall = Math.sign(tauEm) * Math.min(Math.abs(tauEm), fWallMax * CONST.R_WHEEL);
+          w.omega = clamp(w.omega + ((tauEm - tauWall - tauDrag) / CONST.J_WHEEL) * dt, -12, 12);
+          w.slipRatio = Math.abs(w.omega) > 0.5 ? 1.0 : 0.0;
+          w.slipping = Math.abs(w.omega) > 0.8;
+          if (w.slipping) anySlip = true;
+          w.z = Math.max(c.zMin, w.z - 0.65 * dt);
+        } else {
+          w.z = Math.max(c.zMin, w.z - 0.90 * dt);
+          if (activeBrake) w.omega *= Math.pow(0.01, dt * 10);
+          else {
+            const vW = w.omega * CONST.R_WHEEL;
+            const ux = vW - vPatchX;
+            const uy = -vPatchY * LAT_ANISO;
+            const uEff = Math.hypot(ux, uy, U0_REG);
+            const fMax = tireMuFromSlip(Math.min(1, Math.hypot(ux, uy) / Math.max(Math.abs(vW), Math.hypot(vPatchX, vPatchY), 0.14)), muWheel) * w.normalN;
+            w.fx = fMax * (ux / uEff);
+            w.fy = fMax * (uy / uEff);
+            w.omega = clamp(w.omega + ((tauEm - w.fx * CONST.R_WHEEL - tauDrag) / CONST.J_WHEEL) * dt, -13.5, 13.5);
+            F_fwd += w.fx;
+            F_lat += w.fy;
+            M_yaw += w.localX * w.fy - ly * w.fx;
+          }
+        }
+      } else {
+        if (w.z < c.zMin) w.z = c.zMin;
+        else w.z = Math.max(c.zMin, w.z - 1.85 * dt);
+
+        // True 2D Kamm Friction Circle at contact patch (ux = longitudinal slip, uy = lateral scrub!)
+        const vTx = vPatchX * c.nz;
+        const vW = w.omega * CONST.R_WHEEL;
+        const ux = vW - vTx;
+        const uy = -vPatchY * LAT_ANISO;
+        const uMag = Math.hypot(ux, uy);
+        const uEff = Math.hypot(ux, uy, U0_REG);
+        const sAbs = Math.min(1.0, uMag / Math.max(Math.abs(vW), Math.hypot(vTx, vPatchY), 0.14));
+        const muEff = tireMuFromSlip(sAbs, muWheel);
+        const fCircle = muEff * w.normalN * Math.max(0.25, c.nz);
+
+        const fx = fCircle * (ux / uEff);
+        const fy = fCircle * (uy / uEff);
+        const fRoll = wearCrr * w.normalN * Math.tanh(w.omega * 5.0);
+
+        // Semi-implicit wheel angular update (unconditionally stable at 480 Hz even at mu=1.15 & 10kg!)
+        const kOm = (fCircle * CONST.R_WHEEL * CONST.R_WHEEL) / uEff;
+        const tauExplicit = tauEm - (fx + fRoll) * CONST.R_WHEEL - tauDrag;
+        w.omega = clamp(w.omega + (tauExplicit / (CONST.J_WHEEL + kOm * dt)) * dt, -13.5, 13.5);
+
+        w.fx = fx;
+        w.fy = fy;
+        w.slipRatio = sAbs;
+        w.slipping = (sAbs > 0.28 && uMag > 0.08);
+        if (w.slipping) anySlip = true;
+
+        // Accumulate 2D forces & exact rigid-body yaw torque M_z = x_i * F_y - y_i * F_x!
+        F_fwd += fx;
+        F_lat += fy;
+        M_yaw += w.localX * fy - ly * fx;
+
+        // Implicit damping slopes for rock-solid lateral & yaw convergence at low speeds
+        const kLat = (fCircle * LAT_ANISO) / uEff;
+        kLatImplicit += kLat;
+        kYawImplicit += kLat * w.localX * w.localX + (fCircle / uEff) * ly * ly;
+
+        // Real mechanical scrub power dissipated in rubber tire (Watts)
+        scrubPowerW += Math.abs(fy * vPatchY) + (w.slipping ? Math.abs(fx * ux) : 0);
+
+        const slopeAlongFwd = -(c.nx * cy + c.ny * sy);
+        if (slopeAlongFwd !== 0) F_resist += w.normalN * slopeAlongFwd;
+      }
+
+      w.rot += w.omega * dt;
+      w.currentA = Math.abs(iArm);
+      if (w.side === 0) iL += w.currentA; else iR += w.currentA;
+
+      // 8. Two-Node Motor Thermal ODE + Real Combined Slip Heating + REAL COMPONENT WEAR PHYSICS!
+      const pCu = iArm * iArm * (rCu + wearBrushAddR) + (1.0 - wearGearEta) * Math.abs(CONST.MOTOR_KT * iArm * w.omega);
+      const qWh = (sim.temp.motors[i] - sim.temp.motorCase[i]) / 1.4;
+      const rHa = 5.2 / (1.0 + 0.55 * Math.abs(dyno.locked ? w.omega * CONST.R_WHEEL * 0.35 : sim.vFwd));
+      const qHa = (sim.temp.motorCase[i] - CONST.T_AMB) / rHa;
+      sim.temp.motors[i] = clamp(sim.temp.motors[i] + ((pCu - qWh) / 8.5) * dt, CONST.T_AMB, 120);
+      sim.temp.motorCase[i] = clamp(sim.temp.motorCase[i] + ((qWh - qHa) / 38.0) * dt, CONST.T_AMB, 105);
+
+      const slipV = dyno.locked ? Math.abs(w.omega * CONST.R_WHEEL - dyno.drumOmega[i] * DYNO_GEO.drumR) : Math.abs(w.omega * CONST.R_WHEEL - vPatchX);
+      const pTire = (Math.abs(w.fy * vPatchY) * 0.55) + (w.slipping ? Math.abs((w.fx || w.fzClimb) * slipV) * 0.48 : 0);
+      sim.temp.tires[i] = clamp(sim.temp.tires[i] + ((pTire - (sim.temp.tires[i] - CONST.T_AMB) / 4.0) / 14.0) * dt, CONST.T_AMB, 85);
+
+      // Accumulate real physics-based mechanical & electrical wear (scaled by cfg.wearMult: 1x / 25x / 100x!)
+      const wm = cfg.wearMult * dt;
+      const omAbs = Math.abs(w.omega);
+      const tauAbs = Math.abs(tauEm);
+      const tempAccel = 1.0 + Math.max(0, sim.temp.motors[i] - 65.0) * 0.045;
+      W.brush   = Math.max(0, W.brush   - (iArm * iArm * (0.25 + omAbs) * tempAccel * 3.8e-6) * wm);
+      W.gear    = Math.max(0, W.gear    - (tauAbs * tauAbs * tauAbs * omAbs * 3.2e-6) * wm);
+      W.tire    = Math.max(0, W.tire    - ((pTire * 2.2e-5) + (w.normalN * omAbs * CONST.R_WHEEL * 1.4e-6)) * wm);
+      W.bearing = Math.max(0, W.bearing - (Math.pow(w.normalN / 30.0, 3) * omAbs * 4.5e-6) * wm);
+      W.totalRevs += (omAbs * dt) / (Math.PI * 2 * 6);
+    }
+    sim.scrubPowerW = scrubPowerW;
+    W.totalDistM += (dyno.locked ? Math.abs(sim.wheels[0].omega * CONST.R_WHEEL) : Math.abs(sim.vFwd)) * dt;
+    W.battery = Math.max(0.70, W.battery - (Math.pow(sim.current / 12.0, 2) * (1.0 + Math.max(0, sim.temp.battery - 35) * 0.06) * 4.0e-6) * cfg.wearMult * dt);
+
+    // 8b. Compute Live Dyno Torque, Mechanical Power, RPM & Efficiency + Record Curve Points!
+    if (dyno.locked) {
+      let sumTorque = 0, sumPower = 0, sumRpm = 0;
+      for (let i = 0; i < 6; i++) {
+        const w = sim.wheels[i];
+        const tW = Math.abs(w.fx * CONST.R_WHEEL);
+        sumTorque += tW;
+        sumPower += Math.abs(w.fx * w.omega * CONST.R_WHEEL);
+        sumRpm += Math.abs(w.omega) * (60 / (Math.PI * 2));
+      }
+      dyno.torqueNm = sumTorque;
+      dyno.mechPowerW = sumPower;
+      dyno.wheelRpm = sumRpm / 6;
+      dyno.effPct = sim.powerW > 5 ? clamp((sumPower / sim.powerW) * 100, 0, 95) : 0;
+      if (sumTorque > dyno.peakTorqueNm) dyno.peakTorqueNm = sumTorque;
+      if (sumPower > dyno.peakPowerW) dyno.peakPowerW = sumPower;
+      // Record dyno curve sample points during active motor run or sweep!
+      if ((dyno.sweepActive && dyno.sweepT > 0.75) || (!dyno.sweepActive && dyno.wheelRpm > 4 && sumTorque > 0.3)) {
+        const last = dyno.curve[dyno.curve.length - 1];
+        if (!last || Math.abs(last.rpm - dyno.wheelRpm) > 2.2 || Math.abs(last.torque - dyno.torqueNm) > 0.35) {
+          dyno.curve.push({ rpm: dyno.wheelRpm, torque: dyno.torqueNm, power: dyno.mechPowerW, eff: dyno.effPct });
+          if (dyno.curve.length > 120) dyno.curve.shift();
+        }
+      }
+    } else {
+      dyno.torqueNm *= 0.9; dyno.mechPowerW *= 0.9; dyno.wheelRpm *= 0.9; dyno.effPct *= 0.9;
+      for (let i = 0; i < 6; i++) { dyno.drumOmega[i] *= Math.pow(0.2, dt); dyno.drumRot[i] += dyno.drumOmega[i] * dt; }
+    }
+
+    // 9. True 2D Planar Rigid-Body Equations of Motion (vFwd, vLat, vyaw with Coriolis & Centrifugal Coupling!)
+    const F_slope = totalW * Math.sin(sim.pitch) * 0.55;
+    const F_slopeLat = -totalW * Math.sin(sim.roll) * 0.65; // Gravity pulls robot sideways down a side slope!
+    const F_belly = sim.bellyHit ? Math.sign(sim.vFwd || cmdThr || 1) * totalW * 0.65 : 0;
+    const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45);
+
+    if (dyno.locked) {
+      // Chassis softly centered & held by hydraulic dyno tie-downs while all 6 wheels spin the steel rollers!
+      sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0; sim.ax = 0; sim.ay = 0; sim.stalled = false;
+      sim.x += (DYNO_GEO.xCenter - sim.x) * Math.min(1, dt * 10);
+      sim.y += (DYNO_GEO.yCenter - sim.y) * Math.min(1, dt * 10);
+      sim.yaw += wrapAngle(0 - sim.yaw) * Math.min(1, dt * 10);
+    } else if (sim.tipped || wallStall || sim.bellyHit) {
+      sim.vFwd *= Math.pow(0.02, dt * 12);
+      sim.vLat *= Math.pow(0.02, dt * 12);
+      sim.ax = 0; sim.ay = 0;
+      sim.stalled = (wallStall || sim.bellyHit) && !sim.tipped;
+    } else {
+      sim.stalled = false;
+      // Coriolis coupling in rotating body frame: a_fwd = F_fwd/m + vLat * vyaw, a_lat = F_lat/m - vFwd * vyaw
+      sim.ax = (F_fwd - F_resist - F_slope - F_drag - F_belly) / mp.totalM + sim.vLat * sim.vyaw;
+      sim.vFwd += sim.ax * dt;
+      if (activeBrake && Math.abs(sim.vFwd) < 0.015) sim.vFwd = 0;
+      if (anyHardWall && Math.sign(sim.vFwd) === Math.sign(cmdThr || 1)) sim.vFwd = 0;
+      else if (anyWall && Math.abs(sim.vFwd) > 0.06 && Math.sign(sim.vFwd) === Math.sign(cmdThr || 1)) {
+        sim.vFwd = Math.sign(sim.vFwd) * 0.06;
+      }
+
+      // Semi-implicit lateral velocity update (real lateral drift on wet tile, zero drift on high-grip concrete!)
+      const fLatNet = F_lat + F_slopeLat - mp.totalM * sim.vFwd * sim.vyaw;
+      const dvLat = (fLatNet / (mp.totalM + kLatImplicit * dt)) * dt;
+      sim.ay = dvLat / dt;
+      sim.vLat = clamp(sim.vLat + dvLat, -1.2, 1.2);
+      if (activeBrake && Math.abs(sim.vLat) < 0.01) sim.vLat = 0;
+    }
+
+    if (!dyno.locked) {
+      // Semi-implicit Skid-Steer Yaw Dynamics driven PURELY by exact 6-wheel (x_i * Fy - y_i * Fx)!
+      if (sim.tipped) {
+        sim.vyaw *= Math.pow(0.05, dt * 10);
+      } else {
+        const mDamp = sim.vyaw * (activeBrake ? 4.5 : 0.75);
+        const dVyaw = ((M_yaw - mDamp) / (mp.Izz + kYawImplicit * 0.35 * dt)) * dt;
+        sim.vyaw = clamp(sim.vyaw + dVyaw, -2.5, 2.5);
+        if (activeBrake && Math.abs(sim.vyaw) < 0.02) sim.vyaw = 0;
+      }
+
+      sim.yaw = wrapAngle(sim.yaw + sim.vyaw * dt);
+      const cy2 = Math.cos(sim.yaw), sy2 = Math.sin(sim.yaw);
+      sim.vx = sim.vFwd * cy2 - sim.vLat * sy2;
+      sim.vy = sim.vFwd * sy2 + sim.vLat * cy2;
+      sim.x += sim.vx * dt;
+      sim.y += sim.vy * dt;
+    } else {
+      sim.vx = 0; sim.vy = 0;
+    }
+    const cy2 = Math.cos(sim.yaw), sy2 = Math.sin(sim.yaw);
+
+    // Holonomic arc pull + exact outward solid wall pushback
+    if (wallArcPullFwd !== 0 && !sim.bellyHit && !sim.tipped) {
+      sim.x += wallArcPullFwd * cy2;
+      sim.y += wallArcPullFwd * sy2;
+    }
+    if (Math.hypot(pushXSum, pushYSum) > 0.0004) {
+      sim.x += pushXSum * 0.85;
+      sim.y += pushYSum * 0.85;
+    }
+
+    // Keep inside clinic room & outside clinic furniture props
+    const margin = 0.36;
+    if (sim.x < ARENA_BOUNDS.xMin + margin) { sim.x = ARENA_BOUNDS.xMin + margin; if (sim.vx < 0) sim.vFwd = 0; }
+    if (sim.x > ARENA_BOUNDS.xMax - margin) { sim.x = ARENA_BOUNDS.xMax - margin; if (sim.vx > 0) sim.vFwd = 0; }
+    if (sim.y < ARENA_BOUNDS.yMin + margin) { sim.y = ARENA_BOUNDS.yMin + margin; if (sim.vy < 0) sim.vFwd = 0; }
+    if (sim.y > ARENA_BOUNDS.yMax - margin) { sim.y = ARENA_BOUNDS.yMax - margin; if (sim.vy > 0) sim.vFwd = 0; }
+
+    for (let p = 0; p < CLINIC_PROPS.length; p++) {
+      const pr = CLINIC_PROPS[p];
+      if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+      const cx = clamp(sim.x, pr.x0, pr.x1), cyP = clamp(sim.y, pr.y0, pr.y1);
+      const dx = sim.x - cx, dy = sim.y - cyP, d = Math.hypot(dx, dy);
+      const rRobot = 0.34;
+      if (d < rRobot) {
+        const nx = d > 1e-5 ? dx / d : 1, ny = d > 1e-5 ? dy / d : 0;
+        sim.x = cx + nx * rRobot;
+        sim.y = cyP + ny * rRobot;
+        sim.vFwd *= 0.2;
+      }
+    }
+
+    // Post-integration HARD Z-projection pass (guarantees 0.00 mm wheel penetration!)
+    for (let i = 0; i < 6; i++) {
+      const w = sim.wheels[i];
+      w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
+      const ly = CONST.WY_SIDE[w.side];
+      w.x = sim.x + w.localX * cy2 - ly * sy2;
+      w.y = sim.y + w.localX * sy2 + ly * cy2;
+      const pc = solveWheelContacts3D(w.x, w.y, w.z, blocks);
+      if (dyno.locked) {
+        w.z = DYNO_GEO.deckH + CONST.R_WHEEL - 0.004;
+      } else if (w.z < pc.zMin) {
+        w.z = pc.zMin;
+        w.localX = rigidWheelLocalX(w.wi, w.z, w.side);
+        w.x = sim.x + w.localX * cy2 - ly * sy2;
+        w.y = sim.y + w.localX * sy2 + ly * cy2;
+        const pc2 = solveWheelContacts3D(w.x, w.y, w.z, blocks);
+        if (w.z < pc2.zMin) w.z = pc2.zMin;
+      }
+    }
+
+    // 10. Rocker-Bogie Differential Averaging + Inertia-Coupled Heave / Pitch / Roll
+    const zSide = [0, 0];
+    for (let s = 0; s < 2; s++) {
+      const w1 = sim.wheels[s * 3], w2 = sim.wheels[s * 3 + 1], w3 = sim.wheels[s * 3 + 2];
+      sim.bogieAng[s] += (Math.atan2(w1.z - w2.z, Math.max(0.08, w1.localX - w2.localX)) - sim.bogieAng[s]) * Math.min(1, dt * 22);
+      sim.rockerAng[s] += (Math.atan2(0.5 * (w1.z + w2.z) - w3.z, Math.max(0.15, 0.5 * (w1.localX + w2.localX) - w3.localX)) - sim.rockerAng[s]) * Math.min(1, dt * 22);
+      zSide[s] = (w1.z + w2.z + w3.z) / 3.0;
+    }
+    // Centrifugal body lean during fast turns + Rocker-Bogie terrain roll!
+    const tPitch = sim.tipped ? (mp.alphaCritDeg * Math.PI / 180 + 0.16) : 0.5 * (sim.rockerAng[0] + sim.rockerAng[1]) * 0.62 - clamp(sim.ax * 0.015, -0.05, 0.05);
+    const tRoll = Math.atan2(zSide[0] - zSide[1], CONST.TRACK_B) + clamp((aCentLat * mp.comZ) / (CONST.G * CONST.TRACK_B) * 0.35, -0.10, 0.10);
+    const tZ = 0.5 * (zSide[0] + zSide[1]) + (CONST.Z_CHASSIS_NOM - CONST.R_WHEEL) - (sim.wheels[0].deflMm * 0.0006);
+    sim.vz += ((tZ - sim.z) * 90 * (15.4 / mp.totalM) - sim.vz * 17) * dt; sim.z += sim.vz * dt;
+    sim.vpitch += ((tPitch - sim.pitch) * (48 / mp.Iyy) - sim.vpitch * (11.5 / Math.sqrt(mp.Iyy))) * dt; sim.pitch += sim.vpitch * dt;
+    sim.vroll += ((tRoll - sim.roll) * (42 / mp.Ixx) - sim.vroll * (10.5 / Math.sqrt(mp.Ixx))) * dt; sim.roll += sim.vroll * dt;
+
+    // 11. RPi 5 Active Cooler PWM Fan Curve (+ Fan Failure Fault!) + 30A Fuse Auto-Trip
+    if (sim.aiSpikeTimer > 0) sim.aiSpikeTimer = Math.max(0, sim.aiSpikeTimer - dt);
+    const moving = Math.abs(sim.vFwd) > 0.04 || Math.abs(sim.vyaw) > 0.08 || !activeBrake;
+    sim.cpuPct += ((sim.aiSpikeTimer > 0 ? 94 : (moving ? 44 : 18)) - sim.cpuPct) * Math.min(1, dt * 6);
+    const rpiThrottle = sim.temp.rpi > 80 ? 0.62 : 1.0;
+    sim.rpiPowerW = (3.2 + (sim.cpuPct / 100) * 9.2) * rpiThrottle;
+    let rThRpi = 5.4;
+    if (faults.fanFault)         { sim.fanRpm = 0;    rThRpi = 6.8; } // Broken fan -> rapid rise to 80°C throttle!
+    else if (sim.temp.rpi < 50)  { sim.fanRpm = 0;    rThRpi = 5.4; }
+    else if (sim.temp.rpi < 60)  { sim.fanRpm = 3000; rThRpi = 3.2; }
+    else if (sim.temp.rpi < 67.5){ sim.fanRpm = 5000; rThRpi = 2.3; }
+    else                         { sim.fanRpm = 8000; rThRpi = 1.75; }
+    sim.temp.rpi += ((sim.rpiPowerW - (sim.temp.rpi - CONST.T_AMB) / rThRpi) / 4.2) * dt;
+
+    // Auto-blow 30A automotive blade fuse if sustained overload > 28.5 A!
+    if (!faults.fuseBlown && sim.current > 28.5) {
+      faults.fuseOverloadT += dt;
+      if (faults.fuseOverloadT > 1.5) {
+        faults.fuseBlown = true;
+        emitLog('[FAULT:30A] ПЕРЕГОРЕЛ ПРЕДОХРАНИТЕЛЬ 30A! Силовая шина моторов обесточена.');
+      }
+    } else {
+      faults.fuseOverloadT = Math.max(0, faults.fuseOverloadT - dt * 2);
+    }
+
+    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - CONST.T_AMB) / 5.5) / 8.5) * dt;
+    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - CONST.T_AMB) / 5.5) / 8.5) * dt;
+
+    const openMult = 1.0 + sim.lidOpen * 5.2;
+    const qLeak = Math.max(0, (CONST.T_AMB - sim.temp.boxCold) * 0.38 * openMult);
+    if (cfg.icePacksIn && sim.temp.pcmKJ > 0.1) {
+      sim.temp.pcmKJ = Math.max(0, sim.temp.pcmKJ - (qLeak * dt) / 1000.0);
+      const eqTemp = 3.6 + (1.0 - sim.temp.pcmKJ / 420.0) * 1.2 + sim.lidOpen * 3.8;
+      sim.temp.boxCold += (eqTemp - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.1 ? 0.45 : 1.2));
+    } else {
+      sim.temp.boxCold += (CONST.T_AMB - sim.temp.boxCold) * (0.015 * openMult) * dt;
+    }
+
+    sim.current = (sim.rpiPowerW / 0.88 + 3.6) / vEff + iL + iR;
+    sim.powerW = sim.voltage * sim.current;
+    sim.temp.battery += (((sim.current * sim.current * rBat) - (sim.temp.battery - CONST.T_AMB) / 1.8) / 28.0) * dt;
+    const iPeukert = sim.current > 2.0 ? sim.current * Math.pow(sim.current / 2.0, 0.04) : sim.current;
+    sim.soc = Math.max(0, sim.soc - (iPeukert * dt / 3600) / CONST.BAT_AH * 100);
+    sim.lidarRot += dt * 14.0;
+
+    // 11b. Live Instrumentation Sensors: INA226 (50A/75mV Shunt), DS18B20 (12-bit 1-Wire), MC-38 Magnetic Reed Switch!
+    if (sim.sensors) {
+      const ina = sim.sensors.ina226;
+      ina.busV = Math.round(sim.voltage / 0.00125) * 0.00125; // Real 1.25 mV/LSB 16-bit INA226 bus ADC
+      ina.currentA = sim.current;
+      ina.shuntMv = sim.current * 1.5; // 50A / 75mV manganin shunt = exact 1.50 mOhm -> 1.5 mV/A!
+      ina.powerW = ina.busV * ina.currentA;
+      ina.usedMah += sim.current * (dt / 3.6);
+      ina.usedWh += ina.powerW * (dt / 3600.0);
+      ina.overcurrentWarn = sim.current > 22.0;
+      if (ina.overcurrentWarn && !ina.overcurrentLogged) {
+        ina.overcurrentLogged = true;
+        emitLog(`[INA226:ALERT] Пиковый ток ${sim.current.toFixed(1)} А (${ina.shuntMv.toFixed(1)} мВ на шунте 50A/75mV) — близко к 30A!`);
+      } else if (sim.current < 16.0) {
+        ina.overcurrentLogged = false;
+      }
+
+      const ds = sim.sensors.ds18b20;
+      ds.tempC = Math.round(sim.temp.boxCold / 0.0625) * 0.0625; // Real 12-bit DS18B20 0.0625°C digital step
+      if (ds.tempC < ds.minC) ds.minC = ds.tempC;
+      if (ds.tempC > ds.maxC) ds.maxC = ds.tempC;
+      ds.coldChainOk = (ds.tempC >= 2.0 && ds.tempC <= 8.0);
+      if (!ds.coldChainOk && !ds.alarmLogged) {
+        ds.alarmLogged = true;
+        emitLog(`[DS18B20:ALARM] Холодовая цепь нарушена: +${ds.tempC.toFixed(2)}°C (норма 2.0–8.0°C)!`);
+      } else if (ds.coldChainOk) {
+        ds.alarmLogged = false;
+      }
+
+      const reed = sim.sensors.reedMc38;
+      reed.closed = (sim.lidOpen < 0.08);
+      if (!reed.closed) {
+        reed.openSec += dt;
+        reed.openAlarm = (reed.openSec > 8.0);
+        if (reed.openAlarm && !reed.alarmLogged) {
+          reed.alarmLogged = true;
+          emitLog('[MC-38:WARN] Геркон разомкнут > 8 с! Крышка термобокса открыта — утечка холода!');
+        }
+      } else {
+        reed.openSec = 0;
+        reed.openAlarm = false;
+        reed.alarmLogged = false;
+      }
+    }
+
+    // Status banner
+    const bp = getBaseAndPostPos();
+    const atPost = Math.hypot(sim.x - bp.post.x, sim.y - bp.post.y) < 0.35;
+    sim.cleared = atPost && !sim.tipped;
+    const maxM = Math.max(...sim.temp.motors);
+    const maxDutyPct = Math.round(Math.max(Math.abs(sim.dutyL), Math.abs(sim.dutyR)) * 100);
+
+    if (sim.tipped) emitStatus('ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
+    else if (faults.fuseBlown) emitStatus('АВАРИЯ: ПРЕДОХРАНИТЕЛЬ 30A!', '#ef4444');
+    else if (faults.lidarFault) emitStatus('АВАРИЯ: ПОТЕРЯ RPLIDAR C1', '#ef4444');
+    else if (sim.hri.yielding) emitStatus('HRI: УСТУПАЮ ПАЦИЕНТУ', '#facc15');
+    else if (sim.hri.faceScanPct > 0 && !sim.hri.faceVerified) emitStatus(`FACE ID: СКАН ${Math.round(sim.hri.faceScanPct)}%`, '#38bdf8');
+    else if (maxM > 92) emitStatus(`ПЕРЕГРЕВ ОБМОТОК (${maxM.toFixed(0)}°C)!`, '#ef4444');
+    else if (dyno.locked) emitStatus(dyno.sweepActive ? `ДИНО-ПРОГОН (${Math.round(cfg.dynoLoadPct)}% НАГР.)` : `ДИНОСТЕНД: ${dyno.torqueNm.toFixed(1)} Н·м • ${dyno.mechPowerW.toFixed(0)} Вт`, '#38bdf8');
+    else if (sim.bellyHit) emitStatus(`УДАР ДНИЩЕМ (КЛИРЕНС ${sim.liveClearanceMm} мм)`, '#ef4444');
+    else if (sim.stalled) emitStatus('БУКСОВКА / СРЫВ ЗАЦЕПА', '#f59e0b');
+    else if (input.brake) emitStatus('ЭКСТРЕННЫЙ ТОРМОЗ (BTS7960)', '#f43f5e');
+    else if (navTarget) emitStatus(`NAV2 → ${navTarget.label.toUpperCase()}`, '#a855f7');
+    else if (sim.aiSpikeTimer > 0) emitStatus('AI ИНФЕРЕНС (STT + NLU)', '#a855f7');
+    else if (anyWall) emitStatus(`ШТУРМ ПРЕПЯТСТВИЯ (ШИМ ${maxDutyPct}%)`, '#38bdf8');
+    else if (anySlip) emitStatus('ПРОБУКСОВКА (PACEJKA)', '#f59e0b');
+    else if (Math.abs(sim.vyaw) > 0.25 && Math.abs(sim.vFwd) < 0.15) emitStatus('БОРТОВОЙ РАЗВОРОТ 6×6', '#38bdf8');
+    else if (atPost) emitStatus('ДОСТАВКА НА ПОСТ 1!', '#22c55e');
+    else if (!activeBrake) emitStatus(`ДВИЖЕНИЕ 6×6 (${cfg.pidEnabled ? 'PID' : 'PWM'} ${maxDutyPct}%)`, '#38bdf8');
+    else emitStatus(sim.lidOpen > 0.5 ? 'БОКС ОТКРЫТ (УТЕЧКА ХОЛОДА)' : 'ГОТОВ К УПРАВЛЕНИЮ (WASD)', sim.lidOpen > 0.5 ? '#06b6d4' : '#e2e8f0');
+  }
+
+  function setNavTarget(x, y, label) {
+    if (faults.lidarFault) {
+      emitLog('[Nav2:ERR] Невозможно построить маршрут: RPLIDAR C1 отключён!');
+      return;
+    }
+    const waypoints = (MB.Slam && cfg.obsType !== 'dyno')
+      ? MB.Slam.planPath(sim.x, sim.y, x, y, MB.Physics)
+      : [{ x, y }];
+    navTarget = { x, y, label, waypoints, wpIdx: 0 };
+  }
+
+  function clearNavTarget() {
+    navTarget = null;
+    if (MB.Slam) MB.Slam.clearPath();
+  }
+
+  // ==================== ENGINEERING COMPONENT DATABASE ====================
+  const PART_INFO = {
+    lidar: {
+      title: 'Slamtec RPLIDAR C1 (360° DTOF LiDAR)',
+      specs: '55.6 × 55.6 × 41.3 мм • 110 г • ~4 500 грн (Украина)',
+      desc: 'Лазерный 2D-сканер (10 Гц, 5000 точек/с, дальность 0.05…12 м). Установлен на мачте выше крышки бокса (z=0.60 м) — круговой обзор 360° без слепых зон для SLAM Toolbox.',
+      live: () => `Скан: 10 Гц • Попаданий: ${lidarHits.filter(h => h.hitWall).length}/64 • T = ${(CONST.T_AMB + 14).toFixed(1)} °C`
+    },
+    camera: {
+      title: 'Logitech C270 HD 720p + LED подсветка',
+      specs: '69 × 32 × 28 мм • 75 г • ~1 250 грн (Rozetka)',
+      desc: 'USB-камера 1280×720 @ 30 к/с со встроенным микрофоном для Face ID (YuNet/SFace), YOLOv8-Pose и голосовых команд Faster-Whisper. Нажми V → «От 1-го лица», чтобы смотреть её глазами!',
+      live: () => `Поток: 720p 30fps • Face/Pose HRI • T = ${(CONST.T_AMB + 10).toFixed(1)} °C`
+    },
+    rpi5: {
+      title: 'Raspberry Pi 5 (8 ГБ) + Active Cooler',
+      specs: '85 × 56 × 17 мм • 85 г • ~12 200 грн + кулер 300 грн',
+      desc: 'Бортовой ПК (Ubuntu 24.04 + ROS 2 Jazzy). Выполняет SLAM, Nav2 MPPI и локальный NLU bge-micro-v2 под перфорированной накладкой. Кулер работает по реальной PWM-кривой.',
+      live: () => `CPU: ${Math.round(sim.cpuPct)}% • ${sim.rpiPowerW.toFixed(1)} Вт • T = ${sim.temp.rpi.toFixed(1)} °C • Кулер: ${sim.fanRpm} об/мин`
+    },
+    box: {
+      title: 'Термобокс 14 л + Пассивные PCM-хладопакеты',
+      specs: '350 × 250 × 245 мм • 0.90 кг (пуст.) + 1.5 кг PCM • ~450 грн',
+      desc: 'Пенопласт 40 мм + фольга + замороженные хладопакеты из морозилки (0 Вт от АКБ!). Внутри ложемент с 6 ампулами и датчик NTC. Нажми клавишу O чтобы открыть крышку!',
+      live: () => `Внутри: +${sim.temp.boxCold.toFixed(1)} °C • PCM: ${sim.temp.pcmKJ.toFixed(0)} кДж (~${(sim.temp.pcmKJ / (7.3 * 3.6)).toFixed(1)} ч) • ${sim.lidOpen > 0.1 ? 'ОТКРЫТ' : 'ЗАКРЫТ'}`
+    },
+    wheel: {
+      title: 'Узел привода: JGB37-520 + 626ZZ + HEX 12мм + Ø160мм',
+      specs: 'Мотор Ø37×74 мм (215 г) + колесо Ø160×65 мм (380 г) • ~750 грн/узел',
+      desc: 'Мотор-редуктор 12В (1:56, 110 об/мин) с энкодером Холла в PETG-хомуте. Подшипник 626ZZ разгружает вал, шина Ø160 мм моделируется по кривой сцепления Pacejka.',
+      live: () => `Обмотки: ${Math.max(...sim.temp.motors).toFixed(1)} °C (корп. ${Math.max(...sim.temp.motorCase).toFixed(1)} °C) • W1: N=${sim.wheels[0].normalN.toFixed(0)}Н Fy=${sim.wheels[0].fy.toFixed(0)}Н • Шина ${Math.max(...sim.temp.tires).toFixed(1)}°C`
+    },
+    suspension: {
+      title: 'Подвеска Rocker-Bogie (профиль 2020 + ПВХ дифференциал)',
+      specs: 'Профиль 20×20 мм V-Slot (1.08 кг) + ПВХ Ø28 мм + PETG/608ZZ • ~650 грн',
+      desc: 'Двойная V-образная рычажная схема с жёсткой длиной стоек и передней ПВХ-тягой дифференциала, усредняющей тангаж корпуса при преодолении ступенек до 185 мм.',
+      live: () => `Боги L/R: ${(sim.bogieAng[0]*180/Math.PI).toFixed(1)}°/${(sim.bogieAng[1]*180/Math.PI).toFixed(1)}° • Поворот: ${(sim.vyaw*180/Math.PI).toFixed(0)}°/с • Бок. трение: ${Math.round(sim.scrubPowerW)} Вт`
+    },
+    powerbay: {
+      title: 'Силовой отсек: АКБ 12V LiFePO4 + 2×BTS7960 + ESP32',
+      specs: '480 × 340 × 125 мм • АКБ 1.55 кг + 2×BTS7960 43А + DC-DC 5В/5А',
+      desc: 'Низкий центр тяжести, 2 поперечные шпильки M8, 2 независимых борта L/R для бортового разворота (Skid-Steer), порт XT60 и E-Stop. Нажми X для режима разреза!',
+      live: () => `АКБ LiFePO4: ${sim.voltage.toFixed(2)} В (-${(sim.vOcv - sim.voltage).toFixed(2)} В) • ${sim.current.toFixed(1)} А • BTS L/R: ${sim.temp.btsL.toFixed(0)}°/${sim.temp.btsR.toFixed(0)}°`
+    },
+    sonar: {
+      title: '3× Ультразвуковые сонары HC-SR04 (Бампер ближней зоны)',
+      specs: '45 × 20 × 15 мм • 40 кГц • Конус 15° • 4–120 см • ~180 грн (3×60 грн)',
+      desc: 'Установлены по передней кромке золотой деки (L +32°, C 0°, R −32°) на PETG-кронштейнах. Видят низкие ступеньки, пороги и стекло на высоте 26 см — там, где верхний 2D RPLIDAR C1 (z=60 см) бьёт поверх препятствия!',
+      live: () => {
+        const s = sim.sensors ? sim.sensors.sonar : null;
+        if (!s) return 'L: 120 см • C: 120 см • R: 120 см';
+        const minCm = Math.min(s[0].cm, s[1].cm, s[2].cm);
+        const st = minCm < 25 ? '⚠ ОЧЕНЬ БЛИЗКО' : (minCm < 55 ? '⚡ ОБЪЕКТ ВПЕРЕДИ' : '✓ ЧИСТО');
+        return `L: ${s[0].cm} см • C: ${s[1].cm} см • R: ${s[2].cm} см • ${st}`;
+      }
+    },
+    ina226: {
+      title: 'Датчик тока INA226 + Шунт 50A/75mV (I²C телеметрия АКБ)',
+      specs: 'INA226 20×19 мм (16-бит) + шунт FL-2 50A/75mV (1.5 мОм) • ~180 грн',
+      desc: 'Подключён по 4-проводной схеме Кельвина в разрыв общей шины GND между LiFePO4 и минусовой шиной. Измеряет точный ток, напряжение, расход мА·ч и предупреждает о перегрузке (>22 А) до срабатывания предохранителя 30A!',
+      live: () => {
+        const ina = sim.sensors ? sim.sensors.ina226 : null;
+        if (!ina) return '0.00 В • 0.0 А';
+        return `${ina.busV.toFixed(2)} В • ${ina.currentA.toFixed(2)} А (${ina.shuntMv.toFixed(1)} мВ) • ${ina.powerW.toFixed(0)} Вт • ${ina.usedMah.toFixed(1)} мА·ч`;
+      }
+    },
+    coldchain: {
+      title: 'Контроль холодовой цепи: DS18B20 + Геркон MC-38',
+      specs: 'Зонд DS18B20 Ø6×50 мм (±0.5°C, 1-Wire) + геркон MC-38 27×14 мм • ~110 грн',
+      desc: 'Водонепроницаемый зонд DS18B20 (шаг 0.0625°C) вводит реальную температуру 2–8°C в ROS 2 для аудита вакцин. Магнитный геркон MC-38 на кромке крышки фиксирует её открытие и подаёт тревогу, если бокс не закрыт > 8 с!',
+      live: () => {
+        const ds = sim.sensors ? sim.sensors.ds18b20 : null;
+        const r = sim.sensors ? sim.sensors.reedMc38 : null;
+        if (!ds || !r) return '+3.81°C • ЗАМКНУТ';
+        const cc = ds.coldChainOk ? '✓ 2–8°C OK' : '⚠ НАРУШЕНИЕ!';
+        const lid = r.closed ? 'MC-38: ЗАМКНУТ' : `MC-38: РАЗРЫВ (${r.openSec.toFixed(0)}с)`;
+        return `DS18B20: +${ds.tempC.toFixed(2)}°C (${cc}) • ${lid}`;
+      }
+    }
+  };
+
+  MB.Physics = {
+    CONST, DYNO_GEO, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
+    cfg, input, faults, people,
+    get sim() { return sim; },
+    get lidarHits() { return lidarHits; },
+    get navTarget() { return navTarget; },
+    setCallbacks, computeMassProps, getObstacleBlocks, getBaseAndPostPos,
+    terrainHeightAt, solveWheelContacts3D, updateLidarScan, updateSonarScan,
+    resetSim, resetThermals, resetWear, serviceRobot, startDynoSweep, unlatchDyno,
+    clearAllFaults, injectLowBattery,
+    stepPhysics, setNavTarget, clearNavTarget
+  };
+})(window.MedBot);

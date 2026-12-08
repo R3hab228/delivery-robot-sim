@@ -1,0 +1,1254 @@
+// DELIVERY ROBOT v1.2 — Fullscreen PBR Cook-Torrance GGX + 2048px PCF Shadow WebGL Renderer
+window.MedBot = window.MedBot || {};
+
+(function (MB) {
+  'use strict';
+
+  const M = MB.Math;
+
+  function tempToFlirRGB(tempC) {
+    if (tempC < 15) {
+      const t = M.clamp((tempC - 2) / 13, 0, 1);
+      return [0.05 + t * 0.10, 0.78 - t * 0.45, 0.96 - t * 0.10, 1];
+    }
+    const stops = [
+      { t: 22, c: [0.12, 0.14, 0.48] }, { t: 35, c: [0.46, 0.10, 0.65] },
+      { t: 50, c: [0.85, 0.14, 0.25] }, { t: 65, c: [0.98, 0.48, 0.08] },
+      { t: 82, c: [0.99, 0.88, 0.18] }, { t: 98, c: [1.00, 1.00, 0.92] }
+    ];
+    if (tempC <= stops[0].t) return [stops[0].c[0], stops[0].c[1], stops[0].c[2], 1];
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (tempC <= stops[i+1].t) {
+        const f = (tempC - stops[i].t) / (stops[i+1].t - stops[i].t);
+        const a = stops[i].c, b = stops[i+1].c;
+        return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f, 1];
+      }
+    }
+    return [1, 1, 0.95, 1];
+  }
+
+  function createRenderer(canvas) {
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('WebGL недоступен в этом браузере');
+
+    const shVs = `attribute vec3 aPos; uniform mat4 uLightVP, uModel; void main() { gl_Position = uLightVP * uModel * vec4(aPos, 1.0); }`;
+    const shFs = `precision highp float; vec4 packD(float v){ vec4 e=fract(vec4(1.0,255.0,65025.0,16581375.0)*v); return e-e.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0); } void main(){ gl_FragColor=packD(gl_FragCoord.z); }`;
+
+    const pbrVs = `
+      attribute vec3 aPos, aNorm; attribute vec2 aUv;
+      uniform mat4 uProj, uView, uModel, uLightVP; uniform mat3 uNormMat;
+      varying vec3 vNorm, vWorldPos; varying vec2 vUv; varying vec4 vShadowPos;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0); vWorldPos = wp.xyz;
+        vNorm = normalize(uNormMat * aNorm); vUv = aUv; vShadowPos = uLightVP * wp;
+        gl_Position = uProj * uView * wp;
+      }`;
+
+    const pbrFs = `
+      precision highp float;
+      varying vec3 vNorm, vWorldPos; varying vec2 vUv; varying vec4 vShadowPos;
+      uniform vec3 uCamPos, uLightDir; uniform vec4 uColor;
+      uniform float uMetal, uRough, uEmissive, uUseTex, uThermal, uHighlight;
+      uniform sampler2D uTex, uShadowMap;
+      const float PI = 3.14159265;
+      float unpackD(vec4 r){ return dot(r, vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0)); }
+      float calcShadow(vec4 sp, vec3 N, vec3 L) {
+        vec3 sc = sp.xyz / sp.w * 0.5 + 0.5;
+        if (sc.x < 0.01 || sc.x > 0.99 || sc.y < 0.01 || sc.y > 0.99 || sc.z > 0.995) return 1.0;
+        float bias = max(0.0014 * (1.0 - dot(N, L)), 0.0005), tx = 1.0 / 2048.0, lit = 0.0;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
+          lit += (sc.z - bias <= unpackD(texture2D(uShadowMap, sc.xy + vec2(float(x), float(y)) * tx * 1.45))) ? 1.0 : 0.25;
+        return lit / 9.0;
+      }
+      void main() {
+        vec3 base = uColor.rgb;
+        if (uUseTex > 0.5) base *= texture2D(uTex, vUv).rgb;
+        vec3 N = normalize(vNorm), V = normalize(uCamPos - vWorldPos);
+        if (uThermal > 0.5) {
+          float rim = 0.65 + 0.35 * max(dot(N, V), 0.0);
+          gl_FragColor = vec4(base * rim + base * uEmissive * 0.55, 1.0);
+          return;
+        }
+        vec3 L = normalize(uLightDir), H = normalize(V + L);
+        float NoL = max(dot(N, L), 0.0), NoV = max(dot(N, V), 0.001), NoH = max(dot(N, H), 0.0), VoH = max(dot(V, H), 0.0);
+        float rough = clamp(uRough, 0.05, 0.98), a = rough * rough, a2 = a * a;
+        float dDen = (NoH * NoH * (a2 - 1.0) + 1.0);
+        float D = a2 / (PI * dDen * dDen + 0.0001);
+        float k = ((rough + 1.0) * (rough + 1.0)) / 8.0;
+        float G = (NoV / (NoV * (1.0 - k) + k)) * (NoL / (NoL * (1.0 - k) + k));
+        vec3 F0 = mix(vec3(0.04), base, uMetal);
+        vec3 F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+        vec3 spec = (D * G * F) / (4.0 * NoV * NoL + 0.001);
+        vec3 kD = (1.0 - F) * (1.0 - uMetal);
+        float sh = calcShadow(vShadowPos, N, L);
+        vec3 direct = (kD * base / PI + spec) * vec3(2.38, 2.30, 2.18) * NoL * sh;
+        // Studio 3-point fill & cool rim light for realistic metallic gold, aluminum 2020 & crinkled foil depth!
+        vec3 L2 = normalize(vec3(-0.68, -0.55, 0.52));
+        float NoL2 = max(dot(N, L2), 0.0);
+        vec3 H2 = normalize(V + L2);
+        float spec2 = pow(max(dot(N, H2), 0.0), mix(12.0, 96.0, 1.0 - rough)) * (0.20 + 0.55 * uMetal);
+        vec3 fillLight = (kD * base * 0.42 + F * spec2) * vec3(0.74, 0.84, 0.98) * NoL2;
+        vec3 R = reflect(-V, N);
+        float envMix = smoothstep(-0.35, 0.65, R.z);
+        vec3 envRefl = mix(vec3(0.24, 0.27, 0.32), vec3(0.88, 0.92, 0.98), envMix);
+        envRefl += vec3(0.96, 0.94, 0.90) * pow(max(dot(R, normalize(vec3(-0.55, 0.48, 0.72))), 0.0), 14.0) * (1.0 - rough) * 0.62;
+        // Subtle floor contact AO so tires and lower hull feel grounded!
+        float ao = mix(0.76, 1.0, smoothstep(0.0, 0.12, vWorldPos.z));
+        vec3 hemi = mix(vec3(0.20, 0.22, 0.27), vec3(0.56, 0.60, 0.66), N.z * 0.5 + 0.5) * ao;
+        vec3 col = direct + fillLight + kD * base * hemi * 0.92 + envRefl * F * (1.0 - rough * 0.70) * (0.48 + 0.52 * sh) + base * uEmissive;
+        if (uHighlight > 0.5) {
+          float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+          col = mix(col, vec3(0.08, 0.86, 1.0), 0.25 + rim * 0.65);
+        }
+        col = col / (col + vec3(0.90));
+        col = pow(col, vec3(1.0 / 2.15));
+        gl_FragColor = vec4(col, 1.0);
+      }`;
+
+    function compile(t, s) {
+      const sh = gl.createShader(t);
+      gl.shaderSource(sh, s);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+    function link(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      return p;
+    }
+
+    const progShadow = link(shVs, shFs);
+    const progPBR = link(pbrVs, pbrFs);
+    const locS = {
+      aPos: gl.getAttribLocation(progShadow, 'aPos'),
+      uLightVP: gl.getUniformLocation(progShadow, 'uLightVP'),
+      uModel: gl.getUniformLocation(progShadow, 'uModel')
+    };
+    const locP = {
+      aPos: gl.getAttribLocation(progPBR, 'aPos'),
+      aNorm: gl.getAttribLocation(progPBR, 'aNorm'),
+      aUv: gl.getAttribLocation(progPBR, 'aUv'),
+      uProj: gl.getUniformLocation(progPBR, 'uProj'),
+      uView: gl.getUniformLocation(progPBR, 'uView'),
+      uModel: gl.getUniformLocation(progPBR, 'uModel'),
+      uNormMat: gl.getUniformLocation(progPBR, 'uNormMat'),
+      uLightVP: gl.getUniformLocation(progPBR, 'uLightVP'),
+      uCamPos: gl.getUniformLocation(progPBR, 'uCamPos'),
+      uLightDir: gl.getUniformLocation(progPBR, 'uLightDir'),
+      uColor: gl.getUniformLocation(progPBR, 'uColor'),
+      uMetal: gl.getUniformLocation(progPBR, 'uMetal'),
+      uRough: gl.getUniformLocation(progPBR, 'uRough'),
+      uEmissive: gl.getUniformLocation(progPBR, 'uEmissive'),
+      uUseTex: gl.getUniformLocation(progPBR, 'uUseTex'),
+      uThermal: gl.getUniformLocation(progPBR, 'uThermal'),
+      uHighlight: gl.getUniformLocation(progPBR, 'uHighlight'),
+      uTex: gl.getUniformLocation(progPBR, 'uTex'),
+      uShadowMap: gl.getUniformLocation(progPBR, 'uShadowMap')
+    };
+
+    // 2048x2048 PCF Shadow Map FBO
+    const SH_SIZE = 2048;
+    const shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SH_SIZE, SH_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const shadowFBO = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+    const shadowRB = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, shadowRB);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SH_SIZE, SH_SIZE);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRB);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    const assets = MB.Assets.initAssets(gl);
+    const meshes = assets.meshes;
+    const tex = assets.textures;
+
+    const viewState = {
+      camMode: 'chase',    // 'chase' | 'orbit' | 'fpv' | 'wheel' | 'bay' | 'box'
+      yaw: 0.0,
+      pitch: 0.38,
+      dist: 1.78,
+      smoothChaseYaw: 0,
+      showLidar: true,
+      showCom: false,
+      showForces: true,
+      thermalView: false,
+      cutawayView: false,
+      explode: 0.0,        // Smooth animated Exploded CAD View factor (0..1)
+      explodeTarget: 0.0,
+      lightTheme: false,
+      selectedPartId: null
+    };
+
+    let drawQueue = [];
+    let pickables = [];
+    let lastProjM = null;
+    let lastViewM = null;
+
+    function queuePart(mesh, modelMat, color, metal, rough, tempC, emissive, texture, castShadow, partId) {
+      drawQueue.push({
+        mesh,
+        modelMat,
+        color,
+        metal: metal === undefined ? 0.1 : metal,
+        rough: rough === undefined ? 0.5 : rough,
+        tempC: tempC === undefined ? null : tempC,
+        emissive: emissive || 0.0,
+        tex: texture || null,
+        castShadow: castShadow === undefined ? true : castShadow,
+        partId: partId || null
+      });
+    }
+
+    function addPickable(id, c, r, priority) {
+      pickables.push({ id, c, r, priority: priority || 0 });
+    }
+
+    function queueStrut2020(pA, pB, thick, withWire, partId) {
+      const T_AMB = MB.Physics.CONST.T_AMB;
+      let dx = pB[0]-pA[0], dy = pB[1]-pA[1], dz = pB[2]-pA[2];
+      const len = Math.hypot(dx, dy, dz) || 0.001;
+      dx /= len; dy /= len; dz /= len;
+      const mx = pA[0] + dx*len*0.5, my = pA[1] + dy*len*0.5, mz = pA[2] + dz*len*0.5;
+      let rx = 0, ry = 1, rz = 0;
+      if (Math.abs(dy) > 0.92) { rx = 1; ry = 0; rz = 0; }
+      let ux = dy*rz - dz*ry, uy = dz*rx - dx*rz, uz = dx*ry - dy*rx;
+      const ul = Math.hypot(ux, uy, uz) || 1;
+      ux /= ul; uy /= ul; uz /= ul;
+      const vx = uy*dz - uz*dy, vy = uz*dx - ux*dz, vz = ux*dy - uy*dx;
+      const m = new Float32Array([
+        dx*len, dy*len, dz*len, 0,
+        vx*thick, vy*thick, vz*thick, 0,
+        ux*thick, uy*thick, uz*thick, 0,
+        mx, my, mz, 1
+      ]);
+      queuePart(meshes.extr2020, m, [0.86,0.89,0.93,1], 0.88, 0.24, T_AMB+2, 0, null, true, partId);
+      if (withWire) {
+        const wOff = thick * 0.62;
+        const mw = new Float32Array([
+          dx*len, dy*len, dz*len, 0,
+          vx*0.005, vy*0.005, vz*0.005, 0,
+          ux*0.005, uy*0.005, uz*0.005, 0,
+          mx + ux*wOff, my + uy*wOff, mz + uz*wOff, 1
+        ]);
+        queuePart(meshes.flatBox, mw, [0.06,0.07,0.08,1], 0.08, 0.55, T_AMB+4, 0, null, false, partId);
+      }
+    }
+
+    function queueWheel(w, idx, sim) {
+      const T_AMB = MB.Physics.CONST.T_AMB;
+      let baseW = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
+      baseW = M.m4Mul(baseW, M.m4RotX(-Math.PI / 2));
+      baseW = M.m4Mul(baseW, M.m4RotZ(w.rot));
+      const tireT = sim.temp.tires[idx];
+      const tireCol = w.slipping ? [0.40,0.14,0.11,1] : [0.08,0.09,0.10,1];
+      const lugCol = w.slipping ? [0.34,0.11,0.09,1] : [0.055,0.06,0.07,1];
+
+      // Bulbous sculpted off-road tire carcass
+      queuePart(meshes.tire, M.m4Mul(baseW, M.m4Scale(0.150, 0.150, 0.068)), tireCol, 0.02, 0.86, tireT, 0, null, true, 'wheel');
+
+      // 3-Row Chunky Off-Road Tread Blocks (Heavy shoulder lugs + staggered center chevrons like real RC tires in photo!)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const aHalf = a + Math.PI / 16;
+        // Left & Right heavy outer shoulder lugs wrapping slightly down sidewall
+        const lugL = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(a)), M.m4Mul(M.m4Trans(0.0755, 0,  0.021), M.m4Mul(M.m4RotX( 0.24), M.m4Scale(0.013, 0.021, 0.024))));
+        const lugR = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(aHalf)), M.m4Mul(M.m4Trans(0.0755, 0, -0.021), M.m4Mul(M.m4RotX(-0.24), M.m4Scale(0.013, 0.021, 0.024))));
+        // Center staggered diamond/chevron block
+        const lugC = M.m4Mul(M.m4Mul(baseW, M.m4RotZ(a + (i%2 ? 0.08 : -0.08))), M.m4Mul(M.m4Trans(0.077, 0, 0), M.m4Mul(M.m4RotX(i%2 ? 0.35 : -0.35), M.m4Scale(0.011, 0.016, 0.022))));
+        queuePart(meshes.bevBox, lugL, lugCol, 0.02, 0.90, tireT, 0, null, true, 'wheel');
+        queuePart(meshes.bevBox, lugR, lugCol, 0.02, 0.90, tireT, 0, null, true, 'wheel');
+        queuePart(meshes.bevBox, lugC, lugCol, 0.02, 0.88, tireT, 0, null, false, 'wheel');
+      }
+
+      // Deep-Dish Gloss-Black 5-Spoke RC Rim (exact look of the glossy black concave rims in the photo!)
+      queuePart(meshes.rim, M.m4Mul(baseW, M.m4Scale(0.090, 0.090, 0.056)), [0.06,0.07,0.085,1], 0.42, 0.22, T_AMB+3, 0, null, true, 'wheel');
+      // 5 twin-ribbed gloss-black spokes recessed slightly inside rim dish
+      for (let s = 0; s < 5; s++) {
+        const ang = (s / 5) * Math.PI * 2;
+        queuePart(meshes.bevBox, M.m4Mul(M.m4Mul(baseW, M.m4RotZ(ang)), M.m4Mul(M.m4Trans(0.022, 0, 0), M.m4Scale(0.042, 0.011, 0.026))), [0.09,0.10,0.12,1], 0.48, 0.24, T_AMB+3, 0, null, true, 'wheel');
+      }
+      // Recessed metallic center hub cap + stainless M4 wheel locknut
+      queuePart(meshes.cyl, M.m4Mul(baseW, M.m4Scale(0.026, 0.026, 0.032)), [0.14,0.16,0.19,1], 0.65, 0.26, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
+      queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.82,0.86,0.90,1], 0.94, 0.16, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
+      addPickable('wheel', [w.x, w.y, w.z], 0.095);
+    }
+
+    function buildDrawQueue() {
+      const P = MB.Physics;
+      const sim = P.sim;
+      const cfg = P.cfg;
+      const C = P.CONST;
+      const T_AMB = C.T_AMB;
+      const thermal = viewState.thermalView;
+      const cut = viewState.cutawayView;
+      const I = M.m4Id();
+
+      drawQueue = [];
+      pickables = [];
+
+      // 1. Clinic Tiled Floor + Painted Base/Post1 Zones + Arena Walls + Clinic Props
+      queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : [0.96,0.96,0.97,1], 0.04, 0.62, null, 0, thermal ? null : tex.floor, false);
+      const bp = P.getBaseAndPostPos();
+      if (!thermal) {
+        queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
+        queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+      }
+
+      // Smooth SolidWorks-style Exploded CAD View interpolation
+      viewState.explode += (viewState.explodeTarget - viewState.explode) * 0.14;
+      if (Math.abs(viewState.explode - viewState.explodeTarget) < 0.002) viewState.explode = viewState.explodeTarget;
+      const exp = viewState.explode;
+      const showInt = cut || exp > 0.03;
+
+      // Active Nav2 A* Multi-Waypoint 3D Path Ribbon on Clinic Floor!
+      if (MB.Slam && MB.Slam.activePath.length > 0 && !thermal) {
+        const wps = MB.Slam.activePath;
+        let prev = { x: sim.x, y: sim.y };
+        for (let wi = 0; wi < wps.length; wi++) {
+          const cur = wps[wi];
+          const gx = (prev.x + cur.x) * 0.5, gy = (prev.y + cur.y) * 0.5;
+          const gz = Math.max(P.terrainHeightAt(prev.x, prev.y), P.terrainHeightAt(cur.x, cur.y)) + 0.008;
+          const segLen = Math.hypot(cur.x - prev.x, cur.y - prev.y);
+          const ang = Math.atan2(cur.y - prev.y, cur.x - prev.x);
+          if (segLen > 0.02) {
+            queuePart(meshes.flatBox, M.boxAt(I, gx, gy, gz, segLen, 0.032, 0.004, 0, 0, ang), [0.14, 0.90, 0.48, 1], 0.1, 0.3, null, 0.85, null, false);
+          }
+          queuePart(meshes.cyl, M.boxAt(I, cur.x, cur.y, P.terrainHeightAt(cur.x, cur.y) + 0.010, 0.06, 0.06, 0.008), [0.22, 0.96, 0.58, 1], 0.1, 0.3, null, 0.90, null, false);
+          prev = cur;
+        }
+        const lastWp = wps[wps.length - 1];
+        const lgz = P.terrainHeightAt(lastWp.x, lastWp.y) + 0.012;
+        queuePart(meshes.cyl, M.boxAt(I, lastWp.x, lastWp.y, lgz, 0.24, 0.24, 0.010), [0.66, 0.33, 0.97, 1], 0.1, 0.3, null, 0.90, null, false);
+      }
+
+      // Living 3D Clinic Characters (Nurse Anna at Post 1 + Walking Patient in Corridor!)
+      if (cfg.obsType === 'clinic' && P.people) {
+        for (const pe of P.people) {
+          if (!pe.active) continue;
+          const pm = M.m4Mul(M.m4Trans(pe.x, pe.y, pe.z), M.m4RotZ(pe.yaw));
+          const isNurse = pe.role === 'nurse';
+          const swing = isNurse ? 0 : Math.sin(pe.walkPhase) * 0.36;
+          const skinC = [0.92, 0.76, 0.66, 1];
+          const bodyT = 36.6;
+          // Legs (animated gait for walking patient!)
+          const legC = isNurse ? [0.16, 0.62, 0.68, 1] : [0.20, 0.28, 0.42, 1];
+          queuePart(meshes.cyl, M.boxAt(pm,  Math.sin(swing)*0.12,  0.09, 0.38, 0.11, 0.11, 0.74, 0,  swing, 0), legC, 0.05, 0.80, bodyT - 4, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(pm, -Math.sin(swing)*0.12, -0.09, 0.38, 0.11, 0.11, 0.74, 0, -swing, 0), legC, 0.05, 0.80, bodyT - 4, 0, null, true);
+          // Shoes
+          queuePart(meshes.bevBox, M.boxAt(pm,  Math.sin(swing)*0.22+0.03,  0.09, 0.04, 0.20, 0.10, 0.07), [0.92,0.94,0.97,1], 0.08, 0.70, T_AMB+4, 0, null, true);
+          queuePart(meshes.bevBox, M.boxAt(pm, -Math.sin(swing)*0.22+0.03, -0.09, 0.04, 0.20, 0.10, 0.07), [0.92,0.94,0.97,1], 0.08, 0.70, T_AMB+4, 0, null, true);
+          // Torso (White medical coat + teal scrubs for Nurse, casual navy jacket for Patient)
+          const coatC = isNurse ? [0.95, 0.97, 0.99, 1] : [0.36, 0.46, 0.58, 1];
+          queuePart(meshes.bevBox, M.boxAt(pm, 0, 0, 1.02, 0.24, 0.36, 0.56), coatC, 0.05, 0.78, bodyT - 2, 0, null, true);
+          if (isNurse) {
+            queuePart(meshes.flatBox, M.boxAt(pm, 0.122, 0, 1.04, 0.008, 0.14, 0.42), [0.14, 0.68, 0.72, 1], 0.05, 0.75, bodyT - 2, 0, null, false);
+            queuePart(meshes.flatBox, M.boxAt(pm, 0.126, 0.10, 1.15, 0.005, 0.055, 0.08), [0.16, 0.52, 0.96, 1], 0.1, 0.4, bodyT - 2, 0.2, null, false);
+          }
+          // Arms
+          queuePart(meshes.cyl, M.boxAt(pm, -Math.sin(swing)*0.10,  0.23, 1.02, 0.085, 0.085, 0.48, 0, -swing*0.7, 0), coatC, 0.05, 0.78, bodyT - 3, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(pm,  Math.sin(swing)*0.10, -0.23, 1.02, 0.085, 0.085, 0.48, 0,  swing*0.7, 0), coatC, 0.05, 0.78, bodyT - 3, 0, null, true);
+          // Neck + Head + Hair
+          queuePart(meshes.cyl, M.boxAt(pm, 0, 0, 1.35, 0.09, 0.09, 0.09), skinC, 0.05, 0.65, bodyT, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(pm, 0, 0, 1.48, 0.19, 0.19, 0.21), skinC, 0.05, 0.62, bodyT, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(pm, -0.02, 0, 1.54, 0.20, 0.20, 0.13), isNurse ? [0.28,0.18,0.12,1] : [0.18,0.16,0.14,1], 0.06, 0.80, bodyT - 3, 0, null, true);
+          // Glowing Face ID verification ring above Nurse when scanning/verified!
+          if (isNurse && (sim.hri.faceScanPct > 0 || sim.hri.faceVerified)) {
+            const fc = sim.hri.faceVerified ? [0.14, 0.96, 0.48, 1] : [0.22, 0.78, 1.0, 1];
+            queuePart(meshes.cyl, M.boxAt(pm, 0, 0, 1.72, 0.26, 0.26, 0.014), fc, 0.1, 0.2, null, 0.95, null, false);
+          }
+        }
+      }
+
+      // Clinic Room Perimeter Walls (clean 0.38m lab curb walls on camera sides + 0.95m far wall so camera NEVER gets blocked!)
+      for (const cw of P.CLINIC_WALLS) {
+        const cx = (cw.x0 + cw.x1) / 2, cy = (cw.y0 + cw.y1) / 2;
+        const sx = cw.x1 - cw.x0, sy = cw.y1 - cw.y0;
+        const wallH = (cw.x0 > 3.0) ? 0.95 : 0.34;
+        queuePart(meshes.flatBox, M.boxAt(I, cx, cy, wallH / 2, sx, sy, wallH), thermal ? [0.08,0.10,0.22,1] : [0.82,0.86,0.90,1], 0.04, 0.82, null, 0, null, false);
+        queuePart(meshes.flatBox, M.boxAt(I, cx, cy, 0.045, sx + 0.01, sy + 0.01, 0.09), thermal ? [0.06,0.08,0.18,1] : [0.32,0.36,0.44,1], 0.1, 0.65, null, 0, null, false);
+      }
+
+      // Clinic Props (Medical Cabinet, Desk, Post 1 Green Beacon)
+      for (const pr of P.CLINIC_PROPS) {
+        if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+        const cx = (pr.x0 + pr.x1) / 2, cy = (pr.y0 + pr.y1) / 2;
+        const sx = pr.x1 - pr.x0, sy = pr.y1 - pr.y0;
+        if (pr.tag === 'beacon') {
+          queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h / 2, sx * 0.6, sy * 0.6, pr.h), pr.color, 0.25, 0.40, T_AMB, 0.10, null, true);
+          queuePart(meshes.cyl, M.boxAt(I, cx, cy, pr.h + 0.02, sx * 0.72, sy * 0.72, 0.04), [0.22,0.95,0.48,1], 0.1, 0.2, T_AMB+4, 0.85, null, false);
+        } else {
+          queuePart(meshes.bevBox, M.boxAt(I, cx, cy, pr.h / 2, sx, sy, pr.h), thermal ? [0.10,0.12,0.26,1] : pr.color, 0.15, 0.60, T_AMB, 0, null, true);
+        }
+      }
+
+      // 2. Solid 3D Concrete Obstacles + 6-Wheel Chassis Roller Dynamometer (Spinning Drums, Straps & Live Display Tower!)
+      const blocks = P.getObstacleBlocks();
+      const defObsC = thermal ? [0.14,0.16,0.36,1] : (sim.bellyHit ? [0.74,0.34,0.34,1] : [0.58,0.61,0.66,1]);
+      const strC = [0.95,0.64,0.06,1];
+      for (const b of blocks) {
+        const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+        const sx = b.x1 - b.x0, sy = b.y1 - b.y0;
+        const col = thermal ? [0.14,0.16,0.36,1] : (b.color || defObsC);
+        queuePart(meshes.bevBox, M.boxAt(I, cx, cy, b.h / 2, sx, sy, b.h), col, b.dyno ? 0.45 : 0.05, b.dyno ? 0.50 : 0.82, T_AMB, 0, null, true);
+        if (b.stripe && !thermal) {
+          queuePart(meshes.flatBox, M.boxAt(I, b.x0 + 0.015, cy, b.h - 0.003, 0.024, sy - 0.01, 0.008), strC, 0.05, 0.45, null, 0, null, false);
+        }
+      }
+
+      if (cfg.obsType === 'dyno') {
+        const dg = P.DYNO_GEO;
+        const dyno = sim.dyno;
+        // Yellow industrial safety side rails along ramp & roller deck
+        for (const s of [1, -1]) {
+          queuePart(meshes.bevBox, M.boxAt(I, 0.87, s * (dg.halfW + 0.02), dg.deckH + 0.015, 1.28, 0.04, 0.04), [0.95, 0.68, 0.08, 1], 0.35, 0.38, T_AMB, 0, null, true);
+          // Hydraulic tie-down anchor bollards (glow green when locked, amber when open)
+          const lockCol = dyno.locked ? [0.14, 0.90, 0.44, 1] : [0.95, 0.62, 0.08, 1];
+          queuePart(meshes.cyl, M.boxAt(I, dg.xCenter + 0.54, s * 0.44, dg.deckH + 0.07, 0.042, 0.042, 0.14), [0.18,0.20,0.25,1], 0.5, 0.4, T_AMB, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(I, dg.xCenter + 0.54, s * 0.44, dg.deckH + 0.145, 0.036, 0.036, 0.016), lockCol, 0.1, 0.2, T_AMB, 0.9, null, false);
+          queuePart(meshes.cyl, M.boxAt(I, dg.xCenter - 0.52, s * 0.44, dg.deckH + 0.07, 0.042, 0.042, 0.14), [0.18,0.20,0.25,1], 0.5, 0.4, T_AMB, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(I, dg.xCenter - 0.52, s * 0.44, dg.deckH + 0.145, 0.036, 0.036, 0.016), lockCol, 0.1, 0.2, T_AMB, 0.9, null, false);
+        }
+
+        // 6 Pairs of Spinning Knurled Steel Dyno Rollers directly beneath all 6 wheels!
+        for (let i = 0; i < 6; i++) {
+          const side = i < 3 ? 0 : 1, wi = i % 3;
+          const rxCenter = dg.xCenter + C.WX[wi];
+          const ryCenter = dg.yCenter + C.WY_SIDE[side];
+          const drumRot = dyno.drumRot[i];
+          const drumTemp = T_AMB + (cfg.dynoLoadPct * 0.35) * Math.min(1, Math.abs(dyno.drumOmega[i]) / 8);
+          // Recessed dark steel roller pit
+          queuePart(meshes.flatBox, M.boxAt(I, rxCenter, ryCenter, dg.deckH + 0.001, 0.19, 0.14, 0.004), [0.05,0.06,0.08,1], 0.3, 0.7, T_AMB, 0, null, false);
+          for (const dOff of [-dg.drumPairHalfGap, dg.drumPairHalfGap]) {
+            const dM = M.m4Mul(M.m4Mul(M.m4Trans(rxCenter + dOff, ryCenter, dg.deckH - 0.016), M.m4RotX(Math.PI / 2)), M.m4RotZ(drumRot));
+            // Machined steel drum body
+            queuePart(meshes.cyl, M.m4Mul(dM, M.m4Scale(dg.drumR * 2, dg.drumR * 2, 0.125)), [0.76,0.80,0.86,1], 0.92, 0.22, drumTemp, 0, null, true);
+            // High-contrast knurled black/orange spin indicator bar so rotation is crystal clear!
+            queuePart(meshes.flatBox, M.m4Mul(dM, M.m4Mul(M.m4Trans(dg.drumR * 0.96, 0, 0), M.m4Scale(0.005, 0.014, 0.122))), [0.96,0.52,0.08,1], 0.2, 0.4, drumTemp, 0.35, null, false);
+            queuePart(meshes.flatBox, M.m4Mul(dM, M.m4Mul(M.m4Trans(-dg.drumR * 0.96, 0, 0), M.m4Scale(0.005, 0.014, 0.122))), [0.08,0.10,0.14,1], 0.2, 0.4, drumTemp, 0, null, false);
+          }
+          // Eddy-current electromagnetic brake coil housing next to roller pair
+          queuePart(meshes.cyl, M.boxAt(I, rxCenter, ryCenter + (side===0?0.105:-0.105), dg.deckH - 0.01, 0.064, 0.064, 0.036, Math.PI/2, 0, 0), [0.72,0.22,0.12,1], 0.65, 0.32, drumTemp + 8, cfg.dynoLoadPct > 40 ? 0.15 : 0, null, true);
+        }
+
+        // Taut orange ratchet tie-down straps when robot is LOCKED onto dyno!
+        if (dyno.locked) {
+          const chNow = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+          for (const s of [1, -1]) {
+            const pF1 = [dg.xCenter + 0.54, s * 0.44, dg.deckH + 0.12];
+            const pF2 = M.m4Pt(chNow, [0.22, s * 0.18, 0.01]);
+            const pR1 = [dg.xCenter - 0.52, s * 0.44, dg.deckH + 0.12];
+            const pR2 = M.m4Pt(chNow, [-0.24, s * 0.18, 0.01]);
+            for (const [a, b] of [[pF1, pF2], [pR1, pR2]]) {
+              let dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2], len = Math.hypot(dx,dy,dz)||0.01;
+              dx/=len; dy/=len; dz/=len;
+              let rx=0,ry=0,rz=1; if (Math.abs(dz)>0.9) { rx=1; ry=0; rz=0; }
+              let ux=dy*rz-dz*ry, uy=dz*rx-dx*rz, uz=dx*ry-dy*rx, ul=Math.hypot(ux,uy,uz)||1; ux/=ul;uy/=ul;uz/=ul;
+              const vx=uy*dz-uz*dy, vy=uz*dx-ux*dz, vz=ux*dy-uy*dx;
+              const sm = new Float32Array([dx*len,dy*len,dz*len,0, vx*0.014,vy*0.014,vz*0.014,0, ux*0.005,uy*0.005,uz*0.005,0, (a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,1]);
+              queuePart(meshes.flatBox, sm, [0.96,0.42,0.08,1], 0.05, 0.6, T_AMB, 0.12, null, false);
+            }
+          }
+        }
+
+        // Standing 3D Dyno Diagnostic Monitor Tower right beside the roller stand!
+        const monX = 1.28, monY = -0.92;
+        queuePart(meshes.bevBox, M.boxAt(I, monX, monY, 0.025, 0.30, 0.24, 0.05), [0.16,0.19,0.24,1], 0.4, 0.45, T_AMB, 0, null, true);
+        queuePart(meshes.cyl, M.boxAt(I, monX, monY, 0.38, 0.048, 0.048, 0.72), [0.22,0.26,0.32,1], 0.65, 0.35, T_AMB, 0, null, true);
+        const scrM = M.m4Mul(M.m4Trans(monX, monY, 0.80), M.m4RotZ(0.42));
+        queuePart(meshes.bevBox, M.boxAt(scrM, 0, 0, 0, 0.05, 0.56, 0.36), [0.12,0.14,0.18,1], 0.35, 0.40, T_AMB+6, 0, null, true);
+        queuePart(meshes.flatBox, M.boxAt(scrM, -0.028, 0, 0, 0.004, 0.52, 0.32), [1,1,1,1], 0.05, 0.20, null, 0.88, tex.dynoScreen, false);
+      }
+
+      // 3. Robot 6-DOF Chassis World Matrix + Smooth SolidWorks Exploded Assembly Layer Matrices!
+      const chM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+      const mHull   = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0, -0.13 * exp)) : chM;
+      const mDeck   = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.13 * exp)) : chM;
+      const mRpi    = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.17 * exp)) : chM;
+      const mPlates = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.27 * exp)) : chM;
+      const mMast   = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.21 * exp)) : chM;
+      const mLidar  = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.29 * exp)) : chM;
+      const mBox    = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.26 * exp)) : chM;
+      const mVials  = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.39 * exp)) : chM;
+      const mLidExp = exp > 0.001 ? M.m4Mul(chM, M.m4Trans(0, 0,  0.52 * exp)) : chM;
+      const C_BLK=[0.09,0.10,0.12,1], C_GLD=[0.84,0.64,0.26,1], C_GLD2=[0.74,0.54,0.20,1],
+            C_ALU=[0.84,0.87,0.91,1], C_GRY=[0.46,0.50,0.56,1], C_BLU=[0.12,0.38,0.88,1],
+            C_RED=[0.85,0.14,0.14,1], C_WHT=[0.96,0.97,0.99,1], C_BRS=[0.88,0.70,0.26,1], C_STL=[0.80,0.84,0.88,1];
+
+      // Subtle cyan vertical CAD assembly axis lines during Exploded View!
+      if (exp > 0.08 && !thermal) {
+        for (const [ax, ay] of [[-0.085, 0], [0.168, -0.055], [0.145, 0.075]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, ax, ay, 0.22 * exp + 0.14, 0.0025, 0.0025, 0.65 * exp), [0.22, 0.78, 1.0, 1], 0.1, 0.2, null, 0.85, null, false);
+        }
+      }
+
+      // Lower Black Laser-Cut Power Bay + Finger-Joint Edges + Workshop Micro-Details
+      addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17);
+      if (!showInt) {
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.20, 0.42, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+        for (const side of [1, -1]) {
+          for (let vi = 0; vi < 5; vi++) {
+            queuePart(meshes.flatBox, M.boxAt(mHull, -0.06+vi*0.026, side*0.171, 0.028, 0.012, 0.004, 0.036), [0.02,0.03,0.04,1], 0.1, 0.9, (side>0?sim.temp.btsL:sim.temp.btsR)*0.85, 0, null, false, 'powerbay');
+          }
+          for (const gx of [0.060, -0.135]) {
+            queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.173, -0.018, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), [0.18,0.20,0.24,1], 0.1, 0.7, T_AMB+3, 0, null, false, 'powerbay');
+          }
+        }
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.25, 0.55, T_AMB+8, 0, null, true, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.266, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+      } else {
+        // In exploded mode, drop the lower hull shell cleanly below the floating 1:1 electronics!
+        if (exp > 0.12) {
+          queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.045, 0.48, 0.34, 0.036), [1,1,1,1], 0.20, 0.45, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+        }
+        // ========== 1:1 MILLIMETER-EXACT PROFESSIONAL POWER BAY INTERIOR (480 × 340 × 125 mm) ==========
+        // Base Structural Floor Plate (480×340×6 mm) + subtle 4 corner aluminum mounting L-posts
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.02, 0, -0.063, 0.48, 0.34, 0.008), [0.13,0.14,0.17,1], 0.28, 0.52, T_AMB+3, 0, null, true, 'powerbay');
+        for (const [px, py] of [[-0.245,0.155],[-0.245,-0.155],[0.205,0.155],[0.205,-0.155]]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, px, py, -0.004, 0.014, 0.014, 0.114), [0.22,0.24,0.28,1], 0.65, 0.36, T_AMB+2, 0, null, false, 'powerbay');
+        }
+
+        // 1. REAL 1:1 12.8V 12Ah LiFePO4 4S BATTERY PACK (151 × 98 × 84 mm) — sits cleanly BETWEEN the two M8 rods!
+        const batX = -0.038;
+        // Rubber anti-vibration tray pad under battery
+        queuePart(meshes.flatBox, M.boxAt(chM, batX, 0, -0.056, 0.160, 0.108, 0.005), [0.05,0.06,0.07,1], 0.05, 0.90, T_AMB+2, 0, null, false, 'powerbay');
+        // Main blue LiFePO4 cell block (151×98×78 mm) + crisp printed spec label
+        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0, -0.014, 0.151, 0.098, 0.078), [1,1,1,1], 0.14, 0.36, sim.temp.battery, 0, tex.lifepo4, true, 'powerbay');
+        // Top black protective BMS cover plate (151×98×7 mm)
+        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0,  0.028, 0.152, 0.099, 0.007), [0.08,0.09,0.11,1], 0.18, 0.45, sim.temp.battery, 0, null, true, 'powerbay');
+        // Dual M5 brass battery terminals with Red (+12V) & Black (GND) silicone boots
+        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042,  0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042,  0.032, 0.041, 0.018, 0.018, 0.008), C_RED, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042, -0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042, -0.032, 0.041, 0.018, 0.018, 0.008), C_BLK, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
+        // Dual heavy-duty black nylon retention straps + aluminum tension buckles
+        for (const sx of [batX - 0.042, batX + 0.012]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0, -0.012, 0.018, 0.104, 0.090), [0.06,0.07,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0,  0.035, 0.022, 0.024, 0.006), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
+        }
+
+        // 2. POWER DISTRIBUTION ZONE (x = +0.078): +12V & GND Brass Busbars + 30A Green Automotive Blade Fuse!
+        for (const [by, bCol] of [[0.105, C_RED], [-0.105, C_BLK]]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.078, by, -0.052, 0.018, 0.054, 0.012), bCol, 0.15, 0.45, T_AMB+5, 0, null, true, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, 0.078, by, -0.045, 0.010, 0.046, 0.003), C_BRS, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
+          for (let si = 0; si < 4; si++) {
+            queuePart(meshes.hexNut, M.boxAt(chM, 0.078, by - 0.018 + si * 0.012, -0.041, 0.007, 0.007, 0.007), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'powerbay');
+          }
+        }
+        // 30A Blade Fuse Holder + Translucent Green 30A Fuse (turns charred dark if BLOWN!)
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.047, 0.018, 0.036, 0.022), [0.10,0.11,0.13,1], 0.12, 0.48, T_AMB+7, 0, null, true, 'powerbay');
+        const fuseCol = P.faults.fuseBlown ? [0.22,0.18,0.18,1] : [0.14,0.82,0.36,1];
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.032, 0.014, 0.022, 0.014), fuseCol, 0.10, 0.25, T_AMB+8, P.faults.fuseBlown ? 0 : 0.22, null, false, 'powerbay');
+
+        // 2b. REAL 1:1 50A/75mV HIGH-CURRENT BRASS SHUNT (FL-2, 58×20×16 mm) + INA226 16-BIT I2C MONITOR (20×19 mm)!
+        const shT = T_AMB + 4 + sim.current * 0.48;
+        const inaWarn = sim.sensors && sim.sensors.ina226 && sim.sensors.ina226.overcurrentWarn;
+        addPickable('ina226', M.m4Pt(chM, [0.076, -0.040, -0.044]), 0.044, 2);
+        addPickable('ina226', M.m4Pt(chM, [0.042, -0.088, -0.046]), 0.034, 2);
+        // Black phenolic insulated shunt base + 2 mounting screws
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, -0.040, -0.056, 0.020, 0.058, 0.005), [0.07,0.08,0.09,1], 0.12, 0.55, shT*0.8, 0, null, true, 'ina226');
+        // Twin heavy machined brass terminal blocks (y = -0.020 battery side, y = -0.060 GND busbar side)
+        for (const syB of [-0.020, -0.060]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.076, syB, -0.048, 0.018, 0.014, 0.011), C_BRS, 0.94, 0.20, shT, 0, null, true, 'ina226');
+          // M6 stainless power terminal hex bolt + washer
+          queuePart(meshes.cyl, M.boxAt(chM, 0.076, syB, -0.041, 0.012, 0.012, 0.0025), C_STL, 0.94, 0.18, shT, 0, null, false, 'ina226');
+          queuePart(meshes.hexNut, M.boxAt(chM, 0.076, syB, -0.037, 0.010, 0.010, 0.006), C_STL, 0.95, 0.16, shT, 0, null, true, 'ina226');
+        }
+        // 2x M3 brass Kelvin voltage-sense screws on inner shoulders of shunt
+        for (const syK of [-0.027, -0.053]) {
+          queuePart(meshes.cyl, M.boxAt(chM, 0.068, syK, -0.043, 0.005, 0.005, 0.005), C_BRS, 0.95, 0.18, shT, 0, null, false, 'ina226');
+        }
+        // 3x Precision copper-manganin 1.5 mOhm calibrated resistor blades spanning center of shunt!
+        for (const sxM of [-0.005, 0.0, 0.005]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, 0.076 + sxM, -0.040, -0.046, 0.0024, 0.027, 0.007), [0.80,0.44,0.22,1], 0.92, 0.24, shT + 4, 0, null, true, 'ina226');
+        }
+        // Purple INA226 16-bit I2C Current/Power Monitor Breakout PCB (20 × 19 mm exact 1:1!)
+        const ix = 0.042, iy = -0.088;
+        for (const [ox, oy] of [[-0.008,-0.007],[0.008,-0.007],[-0.008,0.007],[0.008,0.007]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, ix+ox, iy+oy, -0.054, 0.003, 0.003, 0.009), C_BRS, 0.92, 0.22, T_AMB+6, 0, null, false, 'ina226');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, ix, iy, -0.048, 0.020, 0.019, 0.0028), [1,1,1,1], 0.20, 0.40, T_AMB+8, 0, tex.ina226, true, 'ina226');
+        // Green 2-pin Kelvin terminal block + MSOP-10 INA226 chip + status LED (cyan OK / red >22A alert!)
+        queuePart(meshes.bevBox, M.boxAt(chM, ix + 0.003, iy + 0.007, -0.043, 0.011, 0.006, 0.007), [0.10,0.65,0.30,1], 0.12, 0.44, T_AMB+8, 0, null, true, 'ina226');
+        queuePart(meshes.bevBox, M.boxAt(chM, ix, iy - 0.001, -0.0455, 0.005, 0.004, 0.002), C_BLK, 0.15, 0.45, T_AMB+10, 0, null, false, 'ina226');
+        queuePart(meshes.flatBox, M.boxAt(chM, ix - 0.006, iy - 0.005, -0.0455, 0.003, 0.003, 0.002), inaWarn ? [1.0,0.16,0.16,1] : [0.16,0.94,0.88,1], 0.1, 0.2, T_AMB+8, 0.95, null, false, 'ina226');
+
+        // 3. FRONT HIGH-CURRENT DRIVE BAY (x = +0.155): 2× BTS7960 43A (50×50×40 mm exact 1:1!) + Waterproof DC-DC 12->5V 5A (64×56×22 mm)!
+        const btsT = [sim.temp.btsL, sim.temp.btsR];
+        [0.108, -0.108].forEach((yB, bi) => {
+          const bx = 0.155, bt = btsT[bi];
+          // 4x M3 brass PCB standoffs
+          for (const [ox, oy] of [[-0.021,-0.021],[0.021,-0.021],[-0.021,0.021],[0.021,0.021]]) {
+            queuePart(meshes.cyl, M.boxAt(chM, bx+ox, yB+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, bt*0.6, 0, null, false, 'powerbay');
+          }
+          // Extruded 9-fin aluminum heatsink base (50×50×24 mm) underneath PCB
+          queuePart(meshes.bevBox, M.boxAt(chM, bx, yB, -0.047, 0.050, 0.050, 0.005), C_ALU, 0.92, 0.24, bt, 0, null, true, 'powerbay');
+          for (let fi = -4; fi <= 4; fi++) {
+            queuePart(meshes.flatBox, M.boxAt(chM, bx + fi * 0.0056, yB, -0.034, 0.0020, 0.048, 0.022), C_ALU, 0.92, 0.22, bt, 0, null, true, 'powerbay');
+          }
+          // Royal-blue IBT-2 BTS7960 43A PCB (50×50×2.5 mm) mounted cleanly on top of heatsink
+          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.021, 0.050, 0.050, 0.003), [1,1,1,1], 0.18, 0.42, bt, 0, tex.bts7960, true, 'powerbay');
+          // Green 4-way high-current screw terminal block (B+, B-, M+, M-) with 4 silver screws
+          queuePart(meshes.bevBox, M.boxAt(chM, bx - 0.019, yB, -0.014, 0.011, 0.040, 0.012), [0.10,0.62,0.28,1], 0.10, 0.45, bt*0.9, 0, null, true, 'powerbay');
+          for (let ti = 0; ti < 4; ti++) {
+            queuePart(meshes.cyl, M.boxAt(chM, bx - 0.019, yB - 0.015 + ti * 0.010, -0.007, 0.005, 0.005, 0.003), C_STL, 0.94, 0.18, bt*0.85, 0, null, false, 'powerbay');
+          }
+          // 2x Tall black 470uF electrolytic capacitors with shiny aluminum tops
+          for (const cyC of [-0.012, 0.012]) {
+            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.011, 0.010, 0.010, 0.016), [0.07,0.08,0.10,1], 0.22, 0.35, bt*0.85, 0, null, true, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.002, 0.009, 0.009, 0.002), C_ALU, 0.94, 0.18, bt*0.85, 0, null, false, 'powerbay');
+          }
+          // Glowing red power LED on BTS7960 PCB
+          queuePart(meshes.flatBox, M.boxAt(chM, bx + 0.002, yB + 0.018, -0.019, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, bt, 0.95, null, false, 'powerbay');
+        });
+
+        // Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter (64 × 56 × 22 mm exact 1:1!)
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.155, 0, -0.047, 0.064, 0.056, 0.022), [0.78,0.82,0.87,1], 0.88, 0.26, T_AMB+16, 0, null, true, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.0355, 0.056, 0.048, 0.002), [1,1,1,1], 0.18, 0.36, T_AMB+16, 0, tex.dcdc, false, 'powerbay');
+        for (const ey of [-0.034, 0.034]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.155, ey, -0.056, 0.014, 0.014, 0.005), C_ALU, 0.88, 0.28, T_AMB+14, 0, null, false, 'powerbay');
+          queuePart(meshes.hexNut, M.boxAt(chM, 0.155, ey, -0.052, 0.007, 0.007, 0.004), C_STL, 0.94, 0.18, T_AMB+14, 0, null, false, 'powerbay');
+        }
+
+        // 4. REAR CLEAN LOGIC & IMU ZONE (x = -0.195, EMI-isolated behind rear M8 cross-rod!)
+        // ESP32-WROOM-32 DevKitC on Green Screw-Terminal Breakout Shield (78 × 54 × 18 mm exact 1:1!)
+        const espX = -0.195, espY = 0.088;
+        for (const [ox, oy] of [[-0.034,-0.022],[0.034,-0.022],[-0.034,0.022],[0.034,0.022]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, espX+ox, espY+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, T_AMB+8, 0, null, false, 'powerbay');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, espX, espY, -0.048, 0.078, 0.054, 0.003), [1,1,1,1], 0.18, 0.42, T_AMB+12, 0, tex.esp32, true, 'powerbay');
+        // Twin green screw-terminal rows along edges of ESP32 breakout shield
+        for (const ty of [-0.023, 0.023]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, espX, espY + ty, -0.042, 0.068, 0.008, 0.009), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+10, 0, null, true, 'powerbay');
+        }
+        // Raised ESP32-WROOM-32 RF metal shield can + USB-C port + glowing blue/red LEDs
+        queuePart(meshes.bevBox, M.boxAt(chM, espX - 0.014, espY, -0.042, 0.018, 0.016, 0.005), C_STL, 0.94, 0.18, T_AMB+14, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, espX + 0.028, espY, -0.042, 0.008, 0.010, 0.005), C_STL, 0.94, 0.18, T_AMB+12, 0, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY + 0.008, -0.044, 0.004, 0.004, 0.003), [0.18,0.65,1.0,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY - 0.008, -0.044, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
+
+        // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm exact 1:1!) mounted on centerline
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.053, 0.021, 0.016, 0.003), [0.10,0.34,0.84,1], 0.20, 0.42, T_AMB+6, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.050, 0.005, 0.005, 0.002), C_BLK, 0.15, 0.45, T_AMB+7, 0, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.184, -0.012, -0.050, 0.003, 0.003, 0.002), [0.22,1.0,0.42,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'powerbay');
+
+        // Rear 40×40×10 mm 12V Exhaust Brushless Fan + E-Stop Contact Block + XT60 Charge Port
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.245, 0.060, 0.005, 0.016, 0.016, 0.011, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.20, 0.42, T_AMB+8, 0, null, false, 'powerbay');
+        for (let fb = 0; fb < 5; fb++) {
+          const ba = sim.lidarRot * 1.4 + (fb / 5) * Math.PI * 2;
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.245, 0.060 + Math.cos(ba)*0.011, 0.005 + Math.sin(ba)*0.011, 0.004, 0.012, 0.005, ba, 0, 0), [0.18,0.20,0.24,1], 0.15, 0.50, T_AMB+8, 0, null, false, 'powerbay');
+        }
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.080, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.266, -0.080, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
+
+        // 5. 2× STRUCTURAL M8 STEEL CROSS-RODS + MACHINED ALUMINUM PILLOW BLOCKS + M8 HEX NUTS!
+        for (const rx of [0.060, -0.135]) {
+          queuePart(meshes.cyl, M.boxAt(chM, rx, 0, 0.016, 0.008, 0.008, 0.36, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+2, 0, null, true, 'powerbay');
+          for (const s of [1, -1]) {
+            queuePart(meshes.bevBox, M.boxAt(chM, rx, s * 0.154, 0.016, 0.026, 0.018, 0.028), C_ALU, 0.90, 0.24, T_AMB+2, 0, null, true, 'powerbay');
+            queuePart(meshes.hexNut, M.boxAt(chM, rx, s * 0.138, 0.016, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'powerbay');
+          }
+        }
+
+        // 6. REAL 3D CURVED SILICONE INTERNAL WIRING HARNESSES (12AWG Power + Shunt Kelvin + I2C + 5V Rail + PWM + USB-C!)
+        queuePart(meshes.wireBatPos,   chM, C_RED, 0.08, 0.42, sim.temp.battery, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBatNeg,   chM, C_BLK, 0.08, 0.45, sim.temp.battery, 0, null, false, 'ina226');
+        queuePart(meshes.wireShuntGnd, chM, C_BLK, 0.08, 0.45, sim.temp.battery, 0, null, false, 'ina226');
+        queuePart(meshes.wireInaSensA, chM, [0.96,0.62,0.12,1], 0.08, 0.45, T_AMB+6, 0, null, false, 'ina226');
+        queuePart(meshes.wireInaSensB, chM, [0.96,0.88,0.20,1], 0.08, 0.45, T_AMB+6, 0, null, false, 'ina226');
+        queuePart(meshes.wireInaI2c,   chM, [0.68,0.32,0.96,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'ina226');
+        queuePart(meshes.wireBusBtsL,  chM, C_RED, 0.08, 0.42, sim.temp.btsL*0.8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusBtsR,  chM, C_BLK, 0.08, 0.45, sim.temp.btsR*0.8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusDcdcR, chM, C_RED, 0.08, 0.42, T_AMB+10, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBusDcdcB, chM, C_BLK, 0.08, 0.45, T_AMB+10, 0, null, false, 'powerbay');
+        queuePart(meshes.wireDcdcRpi,  chM, [0.96,0.78,0.12,1], 0.08, 0.42, T_AMB+12, 0, null, false, 'powerbay');
+        queuePart(meshes.wireEspPwm,   chM, [0.18,0.58,0.96,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireEspPwmR,  chM, [0.18,0.74,0.44,1], 0.08, 0.48, T_AMB+8, 0, null, false, 'powerbay');
+        queuePart(meshes.wireEspUsb,   chM, [0.12,0.13,0.16,1], 0.08, 0.50, T_AMB+8, 0, null, false, 'powerbay');
+      }
+
+      // Satin Metallic Gold Upper Deck & Octagonal Tray Walls (lifts cleanly on mDeck during Exploded View!)
+      if (!showInt) queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, 0, 0.062, 0.62, 0.44, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
+      else {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015,  0.205, 0.062, 0.62, 0.030, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.015, -0.205, 0.062, 0.62, 0.030, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.265, 0, 0.062, 0.12, 0.44, 0.014), [1,1,1,1], 0.56, 0.32, T_AMB+2, 0, tex.goldGrain);
+      }
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035,  0.190, 0.108, 0.46, 0.013, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.035, -0.190, 0.108, 0.46, 0.013, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035,  0.1975, 0.108, 0.43, 0.002, 0.072), [1,1,1,1], 0.08, 0.58, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.035, -0.1975, 0.108, 0.43, 0.002, 0.072), [1,1,1,1], 0.08, 0.58, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.265, 0, 0.108, 0.013, 0.38, 0.080), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.013, 0.25, 0.068), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      for (const ny of [0.042, -0.042]) {
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.236, ny, 0.098, 0.022, 0.022, 0.004, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+2);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, 0.241, ny, 0.098, 0.018, 0.018, 0.010, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+2);
+      }
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202,  0.158, 0.100, 0.088, 0.013, 0.068, 0, 0, -0.78), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.202, -0.158, 0.100, 0.088, 0.013, 0.068, 0, 0,  0.78), [1,1,1,1], 0.54, 0.34, T_AMB+2, 0, tex.goldGrain);
+      for (const s of [1, -1]) {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.178, s*0.196, 0.102, 0.036, 0.018, 0.062), C_ALU, 0.90, 0.22, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.194, s*0.182, 0.102, 0.018, 0.030, 0.062, 0, 0, s*-0.78), C_ALU, 0.90, 0.22, T_AMB+2);
+        for (const bz of [0.120, 0.086]) {
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.172, s*0.207, bz, 0.008, 0.008, 0.006, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2);
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.188, s*0.207, bz, 0.008, 0.008, 0.006, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+2);
+        }
+      }
+
+      // 3× REAL 1:1 HC-SR04 ULTRASONIC SONARS (45 × 20 × 15 mm) on Front Golden Deck Edge (L +32°, C 0°, R -32°)!
+      const sonarMounts = [
+        { x: 0.278, y:  0.168, z: 0.080, rz:  0.56 },
+        { x: 0.296, y:  0.000, z: 0.080, rz:  0.00 },
+        { x: 0.278, y: -0.168, z: 0.080, rz: -0.56 }
+      ];
+      sonarMounts.forEach((sm, si) => {
+        const sM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(sm.x, sm.y, sm.z)), M.m4RotZ(sm.rz));
+        const sDist = (sim.sensors && sim.sensors.sonar[si]) ? sim.sensors.sonar[si].dist : 1.20;
+        addPickable('sonar', M.m4Pt(sM, [0.006, 0, 0]), 0.044, 2);
+        // Dark-grey 3D-printed PETG L-bracket bolted to golden deck
+        queuePart(meshes.bevBox, M.boxAt(sM, -0.006, 0, -0.009, 0.016, 0.048, 0.004), [0.22,0.25,0.30,1], 0.18, 0.52, T_AMB+2, 0, null, true, 'sonar');
+        queuePart(meshes.bevBox, M.boxAt(sM, -0.003, 0,  0.000, 0.004, 0.048, 0.022), [0.22,0.25,0.30,1], 0.18, 0.52, T_AMB+2, 0, null, true, 'sonar');
+        for (const by of [-0.016, 0.016]) {
+          queuePart(meshes.hexNut, M.boxAt(sM, -0.010, by, -0.006, 0.005, 0.005, 0.003), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false, 'sonar');
+        }
+        // Royal-blue HC-SR04 PCB (45 × 20 × 2.5 mm) with crisp silkscreen texture
+        queuePart(meshes.flatBox, M.boxAt(sM, 0.0005, 0, 0.001, 0.0028, 0.045, 0.020), [1,1,1,1], 0.22, 0.38, T_AMB+5, 0, tex.hcsr04, true, 'sonar');
+        // Twin machined aluminum ultrasonic transducer barrels (Ø16 × 12 mm) + recessed dark acoustic steel mesh
+        for (const ty of [-0.0125, 0.0125]) {
+          queuePart(meshes.cyl, M.boxAt(sM, 0.0075, ty, 0.001, 0.016, 0.016, 0.012, 0, Math.PI/2, 0), C_ALU, 0.92, 0.18, T_AMB+5, 0, null, true, 'sonar');
+          queuePart(meshes.cyl, M.boxAt(sM, 0.0080, ty, 0.001, 0.0126, 0.0126, 0.0124, 0, Math.PI/2, 0), [0.08,0.10,0.13,1], 0.48, 0.52, T_AMB+5, 0, null, false, 'sonar');
+          queuePart(meshes.cyl, M.boxAt(sM, 0.0083, ty, 0.001, 0.0046, 0.0046, 0.0126, 0, Math.PI/2, 0), C_STL, 0.90, 0.22, T_AMB+5, 0, null, false, 'sonar');
+        }
+        // 4.000 MHz silver oval quartz crystal oscillator between transducer barrels
+        queuePart(meshes.cyl, M.boxAt(sM, 0.0035, 0, 0.0072, 0.004, 0.0095, 0.004, 0, Math.PI/2, 0), C_STL, 0.94, 0.16, T_AMB+5, 0, null, false, 'sonar');
+        // 4 gold header pins + black Dupont 4-pin connector behind PCB
+        queuePart(meshes.bevBox, M.boxAt(sM, -0.004, 0, -0.006, 0.006, 0.012, 0.006), C_BLK, 0.14, 0.48, T_AMB+4, 0, null, false, 'sonar');
+        // Subtle front status LED dot (cyan clear / amber <55cm / red <25cm)
+        const sLedC = sDist < 0.25 ? [1.0,0.18,0.18,1] : (sDist < 0.55 ? [0.98,0.72,0.12,1] : [0.14,0.88,1.0,1]);
+        queuePart(meshes.flatBox, M.boxAt(sM, 0.0022, 0, -0.005, 0.0016, 0.0032, 0.0032), sLedC, 0.1, 0.2, T_AMB+5, 0.92, null, false, 'sonar');
+      });
+      queuePart(meshes.wireSonarL, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
+      queuePart(meshes.wireSonarC, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
+      queuePart(meshes.wireSonarR, mDeck, [0.36,0.40,0.46,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'sonar');
+
+      // Raspberry Pi 5 (85×56×17 mm exact 1:1!) + Official Finned Active Cooler (lifts on mRpi!)
+      addPickable('rpi5', M.m4Pt(mRpi, [0.150, 0.078, 0.105]), 0.085, 1);
+      queuePart(meshes.flatBox, M.boxAt(mRpi, 0.145, 0.075, 0.075, 0.085, 0.056, 0.003), [1,1,1,1], 0.18, 0.42, sim.temp.rpi, 0, tex.rpi5, true, 'rpi5');
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.138, 0.075, 0.083, 0.064, 0.043, 0.006), C_ALU, 0.92, 0.22, sim.temp.rpi*0.92, 0, null, true, 'rpi5');
+      for (let rf = -4; rf <= 4; rf++) {
+        queuePart(meshes.flatBox, M.boxAt(mRpi, 0.148, 0.075 + rf*0.0046, 0.090, 0.036, 0.0016, 0.009), C_ALU, 0.92, 0.22, sim.temp.rpi*0.90, 0, null, false, 'rpi5');
+      }
+      queuePart(meshes.cyl, M.boxAt(mRpi, 0.124, 0.075, 0.091, 0.030, 0.030, 0.008), P.faults.fanFault?[0.45,0.12,0.12,1]:C_BLK, 0.16, 0.44, sim.temp.rpi*0.85, 0, null, true, 'rpi5');
+      queuePart(meshes.cyl, M.boxAt(mRpi, 0.124, 0.075, 0.096, 0.012, 0.012, 0.003), [0.22,0.24,0.28,1], 0.35, 0.35, sim.temp.rpi*0.85, 0, null, false, 'rpi5');
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.180, 0.056, 0.085, 0.017, 0.014, 0.015), C_STL, 0.95, 0.16, sim.temp.rpi*0.80, 0, null, true, 'rpi5');
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.180, 0.075, 0.085, 0.017, 0.014, 0.015), C_STL, 0.95, 0.16, sim.temp.rpi*0.80, 0, null, true, 'rpi5');
+      queuePart(meshes.flatBox, M.boxAt(mRpi, 0.189, 0.075, 0.085, 0.001, 0.010, 0.011), [0.10,0.46,0.96,1], 0.2, 0.3, sim.temp.rpi*0.80, 0, null, false, 'rpi5');
+      queuePart(meshes.bevBox, M.boxAt(mRpi, 0.180, 0.094, 0.085, 0.019, 0.016, 0.014), C_STL, 0.95, 0.16, sim.temp.rpi*0.80, 0, null, true, 'rpi5');
+      queuePart(meshes.flatBox, M.boxAt(mRpi, 0.132, 0.050, 0.082, 0.006, 0.006, 0.004), sim.aiSpikeTimer>0?[0.7,0.3,1,1]:[0.22,1.0,0.42,1], 0.1, 0.2, sim.temp.rpi, 0.95, null, false, 'rpi5');
+      queuePart(meshes.cableRedLoop, mDeck, C_RED, 0.06, 0.42, sim.temp.battery);
+      queuePart(meshes.cableRedLoop2, mDeck, [0.76,0.12,0.12,1], 0.06, 0.42, sim.temp.battery);
+      queuePart(meshes.cableBlueLoop, mDeck, C_BLU, 0.06, 0.42, sim.temp.battery);
+      queuePart(meshes.cableLidar, mMast, C_BLK, 0.08, 0.52, T_AMB+3);
+      queuePart(meshes.cableCam, mMast, C_BLK, 0.08, 0.52, T_AMB+3);
+
+      if (!cut || exp > 0.05) {
+        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160,  0.086, 0.137, 0.126, 0.184, 0.008), [1,1,1,1], 0.56, 0.32, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
+        queuePart(meshes.bevBox, M.boxAt(mPlates, 0.160, -0.125, 0.137, 0.126, 0.114, 0.008), [1,1,1,1], 0.56, 0.32, T_AMB+3, 0, tex.goldGrain);
+        for (let gi = 0; gi < 6; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.118+gi*0.014, 0.075, 0.1415, 0.007, 0.068, 0.002), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.78, 0, null, false, 'rpi5');
+        for (let gi = 0; gi < 4; gi++) queuePart(meshes.flatBox, M.boxAt(mPlates, 0.128+gi*0.016, -0.125, 0.1415, 0.008, 0.052, 0.002), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+8, 0, null, false);
+        for (const [sx, sy] of [[0.108,0.165],[0.212,0.165],[0.108,-0.165],[0.212,-0.165]]) {
+          queuePart(meshes.hexNut, M.boxAt(mPlates, sx, sy, 0.142, 0.008, 0.008, 0.004), C_STL, 0.94, 0.16, T_AMB+2);
+        }
+      }
+      queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, 0.192, 0.115, 0.018, 0.018, 0.018), C_BRS, 0.92, 0.18, T_AMB+2);
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.276, 0.192, 0.135, 0.016, 0.016, 0.028), C_BLK, 0.14, 0.42, T_AMB+2);
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.284, 0.192, 0.245, 0.011, 0.011, 0.21, 0, -0.07, 0), C_BLK, 0.12, 0.46, T_AMB+2);
+
+      // Front PVC Differential Crossbar (with realistic frosted PVC pipes, grey 3D-printed collars & M6 pivot bolts!)
+      const diffTwist = (sim.rockerAng[0] - sim.rockerAng[1]) * 0.45;
+      const diffM = M.m4Mul(M.m4Mul(chM, M.m4Trans(0.240, 0, 0.010)), M.m4RotX(diffTwist));
+      addPickable('suspension', M.m4Pt(diffM, [0, 0, 0]), 0.10);
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0, 0, 0.028, 0.028, 0.36, Math.PI/2, 0, 0), [0.70,0.74,0.79,1], 0.14, 0.34, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.01, 0, 0.044, 0.044, 0.068, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0.024, -0.01, 0, 0.036, 0.036, 0.036, 0, Math.PI/2, 0), [0.42,0.46,0.52,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.hexNut, M.boxAt(diffM, 0.044, -0.01, 0, 0.016, 0.016, 0.008, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.024, 0.036, 0.036, 0.064), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0,  0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.hexNut, M.boxAt(diffM, 0,  0.203, 0, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, false, 'suspension');
+      queuePart(meshes.hexNut, M.boxAt(diffM, 0, -0.203, 0, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, false, 'suspension');
+      const pDiffCorner = [M.m4Pt(diffM, [0, 0.178, 0]), M.m4Pt(diffM, [0, -0.178, 0])];
+
+      // Satin Gold Sensor Mast + Logitech C270 + Chamfered RPLIDAR C1 (separated cleanly on mMast / mLidar!)
+      const my = -0.055;
+      addPickable('camera', M.m4Pt(mMast, [0.195, my, 0.348]), 0.055, 2);
+      addPickable('lidar',  M.m4Pt(mLidar, [0.172, my, 0.418]), 0.060, 2);
+      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.088, 0.060, 0.060, 0.042), C_GRY, 0.22, 0.46, T_AMB+2);
+      queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, 0.215, 0.032, 0.032, 0.23), [1,1,1,1], 0.62, 0.28, T_AMB+2, 0, tex.goldGrain);
+      for (const zt of [0.165, 0.250]) {
+        queuePart(meshes.cyl, M.boxAt(mMast, 0.168, my, zt, 0.038, 0.038, 0.007), C_BLK, 0.10, 0.55, T_AMB+2);
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.148, my, zt, 0.010, 0.010, 0.010), C_BLK, 0.10, 0.55, T_AMB+2);
+      }
+      if (viewState.camMode !== 'fpv') {
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.312, 0.048, 0.062, 0.022), [1,1,1,1], 0.58, 0.30, T_AMB+3, 0, tex.goldGrain, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my, 0.352, 0.062, 0.084, 0.068), [1,1,1,1], 0.58, 0.30, T_AMB+3, 0, tex.goldGrain, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.205, my, 0.350, 0.024, 0.068, 0.031), [0.09,0.10,0.12,1], 0.18, 0.38, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.217, my, 0.350, 0.004, 0.046, 0.024), [0.84,0.87,0.90,1], 0.45, 0.26, T_AMB+10, 0, null, false, 'camera');
+        queuePart(meshes.cyl, M.boxAt(mMast, 0.220, my, 0.350, 0.022, 0.022, 0.007, 0, Math.PI/2, 0), [0.07,0.08,0.10,1], 0.30, 0.24, T_AMB+10, 0, null, true, 'camera');
+        queuePart(meshes.cyl, M.boxAt(mMast, 0.224, my, 0.350, 0.013, 0.013, 0.004, 0, Math.PI/2, 0), [0.04,0.14,0.28,1], 0.12, 0.04, T_AMB+10, 0.15, null, false, 'camera');
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.220, my+0.022, 0.350, 0.003, 0.004, 0.004), [0.2,1.0,0.4,1], 0.1, 0.2, T_AMB+10, 0.95, null, false, 'camera');
+        queuePart(meshes.flatBox, M.boxAt(mMast, 0.205, my, 0.324, 0.006, 0.044, 0.006), [1.0,0.96,0.85,1], 0.1, 0.2, T_AMB+12, 0.85, null, false, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mMast, 0.172, my+0.048, 0.344, 0.018, 0.024, 0.026), C_BLK, 0.12, 0.50, T_AMB+5, 0, null, true, 'camera');
+        queuePart(meshes.bevBox, M.boxAt(mLidar, 0.172, my, 0.391, 0.098, 0.098, 0.012), [1,1,1,1], 0.58, 0.30, T_AMB+4, 0, tex.goldGrain, true, 'lidar');
+        queuePart(meshes.cyl, M.boxAt(mLidar, 0.172, my, 0.405, 0.080, 0.080, 0.016), [0.09,0.10,0.12,1], 0.22, 0.38, T_AMB+14, 0, null, true, 'lidar');
+        queuePart(meshes.cyl, M.boxAt(mLidar, 0.172, my, 0.417, 0.074, 0.074, 0.015, 0, 0, P.faults.lidarFault?0:sim.lidarRot), [0.03,0.04,0.07,1], 0.15, 0.06, T_AMB+14, 0, null, true, 'lidar');
+        queuePart(meshes.lidarCap, M.boxAt(mLidar, 0.172, my, 0.433, 0.082, 0.082, 0.019), [0.10,0.11,0.13,1], 0.24, 0.34, T_AMB+14, 0, null, true, 'lidar');
+        queuePart(meshes.cyl, M.boxAt(mLidar, 0.172, my, 0.411, 0.081, 0.081, 0.004), P.faults.lidarFault?[0.9,0.15,0.15,1]:[0.10,0.44,0.96,1], 0.55, 0.22, T_AMB+14, 0.35, null, false, 'lidar');
+      }
+
+      // 14L Hollow Insulated Medical Box + PCM Packs & 6 Vials + Hinged Foil-Topped Lid (all explode smoothly!)
+      addPickable('box', M.m4Pt(mBox, [-0.085, 0, 0.21]), 0.17);
+      const bx = -0.085, bz = 0.175;
+      if (sim.lidOpen < 0.02 && !showInt) {
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx, 0, bz, 0.35, 0.25, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+      } else {
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx, 0, bz - 0.078, 0.35, 0.25, 0.030), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx + 0.157, 0, bz, 0.036, 0.25, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx - 0.157, 0, bz, 0.036, 0.25, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx,  0.107, bz, 0.35, 0.036, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx, -0.107, bz, 0.35, 0.036, 0.185), [1,1,1,1], 0.86, 0.20, sim.temp.boxCold, 0, tex.foil, true, 'box');
+        queuePart(meshes.flatBox, M.boxAt(mBox, bx, 0, bz - 0.060, 0.275, 0.175, 0.008), C_WHT, 0.02, 0.80, sim.temp.boxCold, 0, tex.foam, false, 'box');
+        if (cfg.icePacksIn) {
+          const C_ICE = [0.10, 0.68, 0.96, 1];
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx,  0.074, bz - 0.005, 0.24, 0.022, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx, -0.074, bz - 0.005, 0.24, 0.022, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx - 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
+          queuePart(meshes.bevBox, M.boxAt(mVials, bx + 0.122, 0, bz - 0.005, 0.022, 0.125, 0.115), C_ICE, 0.10, 0.28, sim.temp.boxCold - 1.5, 0.05, null, true, 'box');
+        }
+        queuePart(meshes.bevBox, M.boxAt(mVials, bx, 0, bz - 0.042, 0.165, 0.105, 0.032), [0.90,0.93,0.96,1], 0.04, 0.78, sim.temp.boxCold, 0, null, true, 'box');
+        for (let r = 0; r < 2; r++) {
+          for (let col = 0; col < 3; col++) {
+            const vx = bx - 0.048 + col * 0.048, vy = -0.026 + r * 0.052;
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz - 0.002, 0.022, 0.022, 0.052), [0.82,0.92,0.98,1], 0.15, 0.08, sim.temp.boxCold, 0, null, false, 'box');
+            queuePart(meshes.cyl, M.boxAt(mVials, vx, vy, bz + 0.028, 0.017, 0.017, 0.012), (col%2===0)?[0.14,0.52,0.92,1]:[0.14,0.72,0.45,1], 0.75, 0.25, sim.temp.boxCold, 0, null, false, 'box');
+          }
+        }
+        // REAL 1:1 Waterproof Stainless DS18B20 Cold-Chain Probe (Ø6×50 mm) + Black Polyolefin Strain-Relief Sleeve inside box!
+        addPickable('coldchain', M.m4Pt(mVials, [bx + 0.095, -0.044, bz + 0.012]), 0.042, 2);
+        queuePart(meshes.cyl, M.boxAt(mVials, bx + 0.095, -0.044, bz + 0.008, 0.0065, 0.0065, 0.050), C_STL, 0.96, 0.14, sim.temp.boxCold, 0, null, true, 'coldchain');
+        queuePart(meshes.cyl, M.boxAt(mVials, bx + 0.095, -0.044, bz + 0.036, 0.0082, 0.0082, 0.015), C_BLK, 0.12, 0.52, sim.temp.boxCold, 0, null, false, 'coldchain');
+      }
+      queuePart(meshes.flatBox, M.boxAt(mBox, bx,  0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
+      queuePart(meshes.flatBox, M.boxAt(mBox, bx, -0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
+      for (const hy of [-0.08, 0.08]) queuePart(meshes.cyl, M.boxAt(mBox, bx - 0.178, hy, 0.266, 0.012, 0.012, 0.036, Math.PI/2, 0, 0), C_STL, 0.92, 0.20, T_AMB);
+
+      const hingeM = M.m4Mul(M.m4Mul(mLidExp, M.m4Trans(bx - 0.178, 0, 0.266)), M.m4RotY(-sim.lidOpen * 1.66));
+      queuePart(meshes.lidBox, M.boxAt(hingeM, 0.178, 0, 0.029, 0.365, 0.265, 0.064), [1,1,1,1], 0.02, 0.80, sim.temp.boxCold+5, 0, tex.foam, true, 'box');
+      queuePart(meshes.flatBox, M.boxAt(hingeM, 0.178, 0, 0.062, 0.318, 0.218, 0.002), [1,1,1,1], 0.88, 0.18, sim.temp.boxCold+5, 0, tex.foil, false, 'box');
+      for (const s of [1, -1]) {
+        queuePart(meshes.bevBox, M.boxAt(hingeM, 0.178, s*0.133, 0.020, 0.028, 0.008, 0.024), C_STL, 0.96, 0.14, T_AMB, 0, null, true, 'box');
+        queuePart(meshes.bevBox, M.boxAt(hingeM, 0.178, s*0.135, -0.010, 0.022, 0.012, 0.042), C_STL, 0.96, 0.14, T_AMB, 0, null, true, 'box');
+        queuePart(meshes.cyl, M.boxAt(hingeM, 0.178, s*0.142, 0.012, 0.007, 0.007, 0.026, 0, Math.PI/2, 0), C_STL, 0.96, 0.12, T_AMB, 0, null, true, 'box');
+        queuePart(meshes.cyl, M.boxAt(hingeM, 0.178, s*0.142, -0.022, 0.006, 0.006, 0.020, 0, Math.PI/2, 0), C_STL, 0.96, 0.12, T_AMB, 0, null, false, 'box');
+      }
+
+      // REAL 1:1 COLD-CHAIN SENSORS (DS18B20 PG7 Cable Gland + MC-38 Magnetic Reed Switch Pair on Box Rim & Moving Lid!)
+      const reedClosed = !sim.sensors || sim.sensors.reedMc38.closed;
+      const ccOk = !sim.sensors || sim.sensors.ds18b20.coldChainOk;
+      // 1) MC-38 Wired Switch Half on fixed insulated box front-left rim (27 × 8 × 13 mm crisp white ABS block)
+      addPickable('coldchain', M.m4Pt(mBox, [bx + 0.135, 0.129, 0.262]), 0.048, 2);
+      queuePart(meshes.bevBox, M.boxAt(mBox, bx + 0.135, 0.129, 0.256, 0.027, 0.008, 0.013), C_WHT, 0.08, 0.34, T_AMB+2, 0, null, true, 'coldchain');
+      for (const fx of [-0.015, 0.015]) {
+        queuePart(meshes.bevBox, M.boxAt(mBox, bx + 0.135 + fx, 0.129, 0.256, 0.005, 0.004, 0.011), C_WHT, 0.08, 0.38, T_AMB+2, 0, null, false, 'coldchain');
+        queuePart(meshes.cyl, M.boxAt(mBox, bx + 0.135 + fx, 0.133, 0.256, 0.0032, 0.0032, 0.002, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false, 'coldchain');
+      }
+      // Reed contact live LED indicator (Green = Closed/OK, Bright Red = Lid Open!)
+      queuePart(meshes.flatBox, M.boxAt(mBox, bx + 0.135, 0.134, 0.256, 0.0045, 0.0015, 0.0045), reedClosed ? [0.14,0.96,0.48,1] : [1.0,0.18,0.18,1], 0.1, 0.2, T_AMB+2, 0.95, null, false, 'coldchain');
+      queuePart(meshes.wireReedMc38, mBox, [0.92,0.94,0.96,1], 0.06, 0.45, T_AMB+2, 0, null, false, 'coldchain');
+      // 2) MC-38 Matching Magnet Half bolted to moving foam lid (physically separates when lid opens!)
+      queuePart(meshes.bevBox, M.boxAt(hingeM, 0.178 + 0.135, 0.133, 0.009, 0.027, 0.008, 0.013), C_WHT, 0.08, 0.34, T_AMB+2, 0, null, true, 'coldchain');
+      for (const fx of [-0.015, 0.015]) {
+        queuePart(meshes.bevBox, M.boxAt(hingeM, 0.178 + 0.135 + fx, 0.133, 0.009, 0.005, 0.004, 0.011), C_WHT, 0.08, 0.38, T_AMB+2, 0, null, false, 'coldchain');
+        queuePart(meshes.cyl, M.boxAt(hingeM, 0.178 + 0.135 + fx, 0.137, 0.009, 0.0032, 0.0032, 0.002, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false, 'coldchain');
+      }
+      // 3) External Waterproof PG7 Cable Gland & 1-Wire Probe Cable for DS18B20 on front-right of box!
+      addPickable('coldchain', M.m4Pt(mBox, [0.094, -0.052, 0.232]), 0.044, 2);
+      queuePart(meshes.hexNut, M.boxAt(mBox, 0.092, -0.052, 0.232, 0.016, 0.016, 0.007, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+2, 0, null, true, 'coldchain');
+      queuePart(meshes.cyl, M.boxAt(mBox, 0.099, -0.052, 0.232, 0.012, 0.012, 0.014, 0, Math.PI/2, 0), C_BLK, 0.14, 0.46, T_AMB+2, 0, null, true, 'coldchain');
+      queuePart(meshes.flatBox, M.boxAt(mBox, 0.094, -0.036, 0.232, 0.004, 0.005, 0.005), ccOk ? [0.14,0.88,1.0,1] : [1.0,0.18,0.18,1], 0.1, 0.2, T_AMB+2, 0.95, null, false, 'coldchain');
+      queuePart(meshes.wireDs18b20, mBox, C_BLK, 0.08, 0.50, T_AMB+2, 0, null, false, 'coldchain');
+
+      queuePart(meshes.bevBox, M.boxAt(mBox, 0.098, 0.042, 0.232, 0.020, 0.074, 0.040), C_WHT, 0.08, 0.30, T_AMB+2, 0, null, true, 'box');
+      queuePart(meshes.flatBox, M.boxAt(mBox, 0.109, 0.042, 0.232, 0.002, 0.068, 0.034), [1,1,1,1], 0.05, 0.18, null, 0.82, tex.w3230, false, 'box');
+      queuePart(meshes.cyl, M.boxAt(mBox, 0.095, 0.042, 0.258, 0.004, 0.004, 0.036), C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
+
+      // 4. Exact 6-DOF Rigid 2020 Suspension + Routed Wires + 6x Bolted Motor Clamps + 6x Wheels
+      const cy = Math.cos(sim.yaw), sy = Math.sin(sim.yaw);
+      function sidePoint(w, dLat, dz) {
+        return [w.x - dLat * sy, w.y + dLat * cy, w.z + dz];
+      }
+
+      for (let s = 0; s < 2; s++) {
+        const sign = s === 0 ? 1 : -1;
+        const yPivot = sign * 0.185;
+        const w1 = sim.wheels[s*3], w2 = sim.wheels[s*3+1], w3 = sim.wheels[s*3+2];
+        const pApex1 = M.m4Pt(chM, [ 0.060, yPivot, 0.016]);
+        const pApex2 = M.m4Pt(chM, [-0.135, yPivot, 0.016]);
+        const pDiffC = pDiffCorner[s];
+        addPickable('suspension', pApex1, 0.07);
+        addPickable('suspension', pApex2, 0.07);
+
+        queuePart(meshes.bevBox, M.boxAt(chM,  0.060, yPivot, 0.016, 0.046, 0.036, 0.044), C_GRY, 0.20, 0.48, T_AMB+2, 0, null, true, 'suspension');
+        queuePart(meshes.cyl, M.boxAt(chM,  0.060, yPivot+sign*0.020, 0.016, 0.018, 0.018, 0.008, Math.PI/2, 0, 0), C_STL, 0.92, 0.18, T_AMB+2, 0, null, true, 'suspension');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.135, yPivot, 0.016, 0.046, 0.036, 0.044), C_GRY, 0.20, 0.48, T_AMB+2, 0, null, true, 'suspension');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.135, yPivot+sign*0.020, 0.016, 0.018, 0.018, 0.008, Math.PI/2, 0, 0), C_STL, 0.92, 0.18, T_AMB+2, 0, null, true, 'suspension');
+
+        // Wheel mount sits 40 mm inboard from wheel center (yMount = sign*0.240 vs yWheel = sign*0.280)
+        const dIn = -sign * 0.040;
+        const m1 = sidePoint(w1, dIn, 0.016);
+        const m2 = sidePoint(w2, dIn, 0.016);
+        const m3 = sidePoint(w3, dIn, 0.016);
+
+        queueStrut2020(pApex1, m1, 0.021, true, 'suspension');
+        queueStrut2020(pApex1, m2, 0.021, true, 'suspension');
+        queueStrut2020(pApex2, sidePoint(w2, dIn - sign * 0.014, 0.016), 0.021, false, 'suspension');
+        queueStrut2020(pApex2, m3, 0.021, true, 'suspension');
+        queueStrut2020(pDiffC, sidePoint(w1, dIn - sign * 0.012, 0.016), 0.019, false, 'suspension');
+
+        [w1, w2, w3].forEach((w, wi) => {
+          const idx = s * 3 + wi;
+          const mT = sim.temp.motors[idx];
+          const isDead = P.faults.motorDead[idx];
+          const expLat = sign * 0.14 * exp;
+          const wx = w.x - expLat * sy, wy = w.y + expLat * cy;
+          const wYawM = M.m4Mul(M.m4Trans(wx, wy, w.z), M.m4RotZ(sim.yaw));
+          queuePart(meshes.bevBox, M.boxAt(wYawM, 0, dIn, 0.018, 0.034, 0.028, 0.026), C_GRY, 0.18, 0.50, mT*0.65, 0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn, 0, 0.044, 0.044, 0.030, Math.PI/2, 0, 0), [0.36,0.40,0.46,1], 0.22, 0.48, mT*0.80, 0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.016, 0, 0.022, 0.022, 0.008, Math.PI/2, 0, 0), C_STL, 0.94, 0.16, mT*0.75, 0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.028, 0, 0.037, 0.037, 0.058, Math.PI/2, 0, 0), isDead?[0.78,0.18,0.18,1]:[0.76,0.80,0.84,1], 0.90, 0.24, mT, isDead?0.35:0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn-sign*0.062, 0, 0.034, 0.034, 0.014, Math.PI/2, 0, 0), C_BLK, 0.10, 0.55, mT*0.90, 0, null, true, 'wheel');
+          queuePart(meshes.cyl, M.boxAt(wYawM, 0, dIn+sign*0.028, 0, 0.016, 0.016, 0.022, Math.PI/2, 0, 0), C_BRS, 0.94, 0.20, mT*0.70, 0, null, true, 'wheel');
+          queueWheel({ x: wx, y: wy, z: w.z, rot: w.rot, slipping: w.slipping }, idx, sim);
+        });
+      }
+
+      // 5. Real 64-Ray Raycast RPLIDAR C1 Scan + 3× HC-SR04 Near-Field Ultrasonic Bumper Scan!
+      const hits = P.updateLidarScan(chM);
+      const sonars = P.updateSonarScan(mDeck);
+      if (viewState.showLidar) {
+        for (let i = 0; i < hits.length; i++) {
+          const h = hits[i];
+          if (i % 4 === 0) {
+            const bm = M.m4Mul(M.m4Mul(M.m4Trans((h.ox+h.hx)*0.5, (h.oy+h.hy)*0.5, h.oz), M.m4RotZ(h.worldA)), M.m4Scale(h.dist, 0.0018, 0.0018));
+            queuePart(meshes.flatBox, bm, [1,0.18,0.18,1], 0, 1, null, 0.45, null, false);
+          }
+          if (h.hitWall) {
+            queuePart(meshes.flatBox, M.boxAt(I, h.hx, h.hy, h.hz, 0.018, 0.018, 0.018), [1.0, 0.18, 0.18, 1], 0, 1, null, 1.0, null, false);
+          }
+        }
+        // Render 3x HC-SR04 ultrasonic near-field acoustic rays & echo markers (cyan clear / amber <55cm / red <25cm!)
+        for (let si = 0; si < sonars.length; si++) {
+          const sn = sonars[si];
+          const sCol = sn.dist < 0.25 ? [1.0, 0.20, 0.20, 1] : (sn.dist < 0.55 ? [0.98, 0.72, 0.12, 1] : [0.12, 0.86, 1.0, 1]);
+          const bm = M.m4Mul(M.m4Mul(M.m4Trans((sn.ox+sn.hx)*0.5, (sn.oy+sn.hy)*0.5, sn.oz), M.m4RotZ(sn.worldA)), M.m4Scale(sn.dist, 0.0032, 0.0032));
+          queuePart(meshes.flatBox, bm, sCol, 0, 1, null, 0.72, null, false);
+          if (sn.hit) {
+            queuePart(meshes.cyl, M.boxAt(I, sn.hx, sn.hy, sn.hz, 0.026, 0.026, 0.026), sCol, 0.1, 0.2, null, 0.95, null, false);
+          }
+        }
+      }
+
+      // Center of Mass Marker
+      if (viewState.showCom) {
+        const mp = P.computeMassProps();
+        const cw = M.m4Pt(chM, [mp.comX, 0, mp.comZ - C.Z_CHASSIS_NOM]);
+        const gh = P.terrainHeightAt(cw[0], cw[1]);
+        const cC = sim.stabilityPct < 30 ? [1,0.2,0.2,1] : [1,0.85,0.1,1];
+        queuePart(meshes.cyl, M.boxAt(I, cw[0], cw[1], (cw[2]+gh)/2, 0.006, 0.006, Math.max(0.01, cw[2]-gh)), cC, 0.1, 0.4, null, 0.85, null, false);
+        queuePart(meshes.bevBox, M.boxAt(I, cw[0], cw[1], cw[2], 0.028, 0.028, 0.028), cC, 0.1, 0.4, null, 0.90, null, false);
+      }
+
+      // 6. Real-Time 3D Contact Force Vectors (Normal N = Green Up, True 2D Kamm Combined Fx+Fy = Amber/Red, Climb = Cyan!)
+      if (viewState.showForces) {
+        for (let i = 0; i < 6; i++) {
+          const w = sim.wheels[i];
+          if (w.inAir) continue;
+          const gz = w.z - C.R_WHEEL + 0.004;
+          const nLen = Math.min(0.22, w.normalN * 0.0032);
+          if (nLen > 0.012) {
+            queuePart(meshes.cyl, M.boxAt(I, w.x, w.y, gz + nLen*0.5, 0.007, 0.007, nLen), [0.14,0.88,0.45,1], 0.1, 0.3, null, 0.78, null, false);
+            queuePart(meshes.bevBox, M.boxAt(I, w.x, w.y, gz + nLen, 0.016, 0.016, 0.016), [0.14,0.96,0.52,1], 0.1, 0.3, null, 0.88, null, false);
+          }
+          // Combined 2D horizontal force vector (Fx forward + Fy lateral scrub!)
+          const fHoriz = Math.hypot(w.fx, w.fy || 0);
+          const tLen = Math.min(0.22, fHoriz * 0.0052);
+          if (tLen > 0.012) {
+            const angWorld = sim.yaw + Math.atan2(w.fy || 0, w.fx);
+            const isLatHeavy = Math.abs(w.fy || 0) > Math.abs(w.fx) * 0.65;
+            const tCol = w.slipping ? [0.96,0.22,0.22,1] : (isLatHeavy ? [0.96,0.38,0.82,1] : [0.98,0.68,0.12,1]);
+            const fM = M.m4Mul(M.m4Trans(w.x, w.y, gz + 0.012), M.m4RotZ(angWorld));
+            queuePart(meshes.cyl, M.boxAt(fM, tLen*0.5, 0, 0, 0.007, 0.007, tLen, 0, Math.PI/2, 0), tCol, 0.1, 0.3, null, 0.84, null, false);
+            queuePart(meshes.bevBox, M.boxAt(fM, tLen, 0, 0, 0.016, 0.016, 0.016), tCol, 0.1, 0.3, null, 0.92, null, false);
+          }
+          const cLen = Math.min(0.22, w.fzClimb * 0.0048);
+          if (cLen > 0.012) {
+            const wYawM = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
+            queuePart(meshes.cyl, M.boxAt(wYawM, C.R_WHEEL*0.85, 0, cLen*0.5, 0.008, 0.008, cLen), [0.22,0.75,0.98,1], 0.1, 0.3, null, 0.85, null, false);
+          }
+        }
+      }
+    }
+
+    function computeCamera() {
+      const sim = MB.Physics.sim;
+      const chM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+
+      if (viewState.camMode === 'fpv') {
+        // First-person view directly from Logitech C270 webcam on the mast!
+        const eye = M.m4Pt(chM, [0.235, -0.055, 0.348]);
+        const target = M.m4Pt(chM, [1.45, -0.055, 0.18]);
+        return { eye, target, fov: 0.92 };
+      }
+      if (viewState.camMode === 'wheel') {
+        const w = sim.wheels[0];
+        const target = [w.x, w.y, w.z + 0.02];
+        const ang = sim.yaw + viewState.yaw;
+        const eye = [
+          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          target[2] + viewState.dist * Math.sin(viewState.pitch)
+        ];
+        return { eye, target, fov: 0.62 };
+      }
+      if (viewState.camMode === 'bay') {
+        const target = M.m4Pt(chM, [0.02, 0.0, -0.01]);
+        const ang = sim.yaw + viewState.yaw;
+        const eye = [
+          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          Math.max(0.08, target[2] + viewState.dist * Math.sin(viewState.pitch))
+        ];
+        return { eye, target, fov: 0.60 };
+      }
+      if (viewState.camMode === 'box') {
+        const target = M.m4Pt(chM, [-0.085, 0, 0.22]);
+        const ang = sim.yaw + viewState.yaw;
+        const eye = [
+          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          target[2] + viewState.dist * Math.sin(viewState.pitch)
+        ];
+        return { eye, target, fov: 0.62 };
+      }
+      if (viewState.camMode === 'chase') {
+        // True driving game 3rd-person follow cam directly BEHIND robot looking forward toward obstacles!
+        const diff = M.wrapAngle(sim.yaw - viewState.smoothChaseYaw);
+        viewState.smoothChaseYaw = M.wrapAngle(viewState.smoothChaseYaw + diff * 0.09);
+        const fwdX = Math.cos(viewState.smoothChaseYaw), fwdY = Math.sin(viewState.smoothChaseYaw);
+        const target = [sim.x + fwdX * 0.32, sim.y + fwdY * 0.32, sim.z + 0.16];
+        const ang = viewState.smoothChaseYaw + Math.PI + viewState.yaw;
+        const eye = [
+          sim.x + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          sim.y + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          Math.max(0.24, sim.z + 0.16 + viewState.dist * Math.sin(viewState.pitch))
+        ];
+        return { eye, target, fov: 0.70 };
+      }
+      // Studio Orbit centered on robot
+      const target = [sim.x, sim.y, sim.z + 0.12];
+      const eye = [
+        target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(viewState.yaw),
+        target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(viewState.yaw),
+        Math.max(0.12, target[2] + viewState.dist * Math.sin(viewState.pitch))
+      ];
+      return { eye, target, fov: 0.64 };
+    }
+
+    function renderFrame() {
+      const sim = MB.Physics.sim;
+      assets.updateThermometerTex(sim.temp.boxCold);
+      if (MB.Physics.cfg.obsType === 'dyno') assets.updateDynoScreenTex(sim.dyno, MB.Physics.cfg.dynoLoadPct);
+      buildDrawQueue();
+
+      const lightDir = [0.52, 0.42, 0.88];
+      const lightCenter = [sim.x + 0.15, sim.y, 0.15];
+      const lightEye = [lightCenter[0] + lightDir[0]*3.4, lightCenter[1] + lightDir[1]*3.4, lightCenter[2] + lightDir[2]*3.4];
+      const lightVP = M.m4Mul(M.m4Ortho(-2.2, 2.2, -2.0, 2.0, 0.4, 8.5), M.m4LookAt(lightEye, lightCenter, [0, 0, 1]));
+
+      // PASS 1: 2048x2048 Shadow Map
+      if (!viewState.thermalView) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+        gl.viewport(0, 0, SH_SIZE, SH_SIZE);
+        gl.clearColor(1, 1, 1, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.useProgram(progShadow);
+        gl.uniformMatrix4fv(locS.uLightVP, false, lightVP);
+        for (let i = 0; i < drawQueue.length; i++) {
+          const it = drawQueue[i];
+          if (!it.castShadow) continue;
+          gl.bindBuffer(gl.ARRAY_BUFFER, it.mesh.vb);
+          gl.enableVertexAttribArray(locS.aPos);
+          gl.vertexAttribPointer(locS.aPos, 3, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, it.mesh.ib);
+          gl.uniformMatrix4fv(locS.uModel, false, it.modelMat);
+          gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_SHORT, 0);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      // PASS 2: Main Fullscreen PBR Scene
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+
+      if (viewState.thermalView) gl.clearColor(0.03, 0.04, 0.11, 1);
+      else if (viewState.lightTheme) gl.clearColor(0.86, 0.89, 0.93, 1);
+      else gl.clearColor(0.08, 0.10, 0.14, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(progPBR);
+
+      const cam = computeCamera();
+      lastProjM = M.m4Persp(cam.fov, w / Math.max(1, h), 0.04, 36.0);
+      lastViewM = M.m4LookAt(cam.eye, cam.target, [0, 0, 1]);
+
+      gl.uniformMatrix4fv(locP.uProj, false, lastProjM);
+      gl.uniformMatrix4fv(locP.uView, false, lastViewM);
+      gl.uniformMatrix4fv(locP.uLightVP, false, lightVP);
+      gl.uniform3fv(locP.uCamPos, cam.eye);
+      gl.uniform3fv(locP.uLightDir, lightDir);
+      gl.uniform1f(locP.uThermal, viewState.thermalView ? 1.0 : 0.0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.uniform1i(locP.uShadowMap, 1);
+
+      for (let i = 0; i < drawQueue.length; i++) {
+        const it = drawQueue[i];
+        let col = it.color, em = it.emissive, texture = it.tex;
+        if (viewState.thermalView && it.tempC !== null) {
+          col = tempToFlirRGB(it.tempC);
+          em = M.clamp((it.tempC - 20) / 85, 0.25, 0.85);
+          texture = null;
+        } else if (!viewState.thermalView && it.tempC !== null && it.tempC > 62) {
+          const g = Math.min(0.45, (it.tempC - 62) / 70);
+          col = [Math.min(1, col[0] + g), col[1]*(1 - g*0.4), col[2]*(1 - g*0.6), 1];
+          em = Math.max(em, g * 0.45);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, it.mesh.vb); gl.enableVertexAttribArray(locP.aPos); gl.vertexAttribPointer(locP.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, it.mesh.nb); gl.enableVertexAttribArray(locP.aNorm); gl.vertexAttribPointer(locP.aNorm, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, it.mesh.ub); gl.enableVertexAttribArray(locP.aUv); gl.vertexAttribPointer(locP.aUv, 2, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, it.mesh.ib);
+        gl.uniformMatrix4fv(locP.uModel, false, it.modelMat);
+        gl.uniformMatrix3fv(locP.uNormMat, false, M.m4NormalMat3(it.modelMat));
+        gl.uniform4fv(locP.uColor, col);
+        gl.uniform1f(locP.uMetal, it.metal);
+        gl.uniform1f(locP.uRough, it.rough);
+        gl.uniform1f(locP.uEmissive, em);
+        gl.uniform1f(locP.uHighlight, (viewState.selectedPartId && it.partId === viewState.selectedPartId) ? 1.0 : 0.0);
+        if (texture) {
+          gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.uniform1i(locP.uTex, 0); gl.uniform1f(locP.uUseTex, 1.0);
+        } else {
+          gl.uniform1f(locP.uUseTex, 0.0);
+        }
+        gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_SHORT, 0);
+      }
+    }
+
+    function pickPartAt(clientX, clientY) {
+      if (!lastProjM || !lastViewM) return null;
+      const rect = canvas.getBoundingClientRect();
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
+      const invVP = M.m4Inv(M.m4Mul(lastProjM, lastViewM));
+      function unproj(zNdc) {
+        const x = invVP[0]*ndcX + invVP[4]*ndcY + invVP[8]*zNdc + invVP[12];
+        const y = invVP[1]*ndcX + invVP[5]*ndcY + invVP[9]*zNdc + invVP[13];
+        const z = invVP[2]*ndcX + invVP[6]*ndcY + invVP[10]*zNdc + invVP[14];
+        const w = invVP[3]*ndcX + invVP[7]*ndcY + invVP[11]*zNdc + invVP[15] || 1;
+        return [x/w, y/w, z/w];
+      }
+      const p0 = unproj(-1), p1 = unproj(1);
+      let dx = p1[0]-p0[0], dy = p1[1]-p0[1], dz = p1[2]-p0[2];
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      dx /= dl; dy /= dl; dz /= dl;
+
+      let bestId = null, bestPri = -1, bestT = 1e9;
+      for (let i = 0; i < pickables.length; i++) {
+        const pk = pickables[i];
+        const ocx = p0[0]-pk.c[0], ocy = p0[1]-pk.c[1], ocz = p0[2]-pk.c[2];
+        const b = ocx*dx + ocy*dy + ocz*dz;
+        const c = ocx*ocx + ocy*ocy + ocz*ocz - pk.r*pk.r;
+        const disc = b*b - c;
+        if (disc >= 0) {
+          const t = -b - Math.sqrt(disc);
+          if (t > 0 && (pk.priority > bestPri || (pk.priority === bestPri && t < bestT))) {
+            bestPri = pk.priority;
+            bestT = t;
+            bestId = pk.id;
+          }
+        }
+      }
+      viewState.selectedPartId = bestId;
+      return bestId;
+    }
+
+    function pickFloorAt(clientX, clientY) {
+      if (!lastProjM || !lastViewM) return null;
+      const rect = canvas.getBoundingClientRect();
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2;
+      const invVP = M.m4Inv(M.m4Mul(lastProjM, lastViewM));
+      function unproj(zNdc) {
+        const x = invVP[0]*ndcX + invVP[4]*ndcY + invVP[8]*zNdc + invVP[12];
+        const y = invVP[1]*ndcX + invVP[5]*ndcY + invVP[9]*zNdc + invVP[13];
+        const z = invVP[2]*ndcX + invVP[6]*ndcY + invVP[10]*zNdc + invVP[14];
+        const w = invVP[3]*ndcX + invVP[7]*ndcY + invVP[11]*zNdc + invVP[15] || 1;
+        return [x/w, y/w, z/w];
+      }
+      const p0 = unproj(-1), p1 = unproj(1);
+      const dz = p1[2] - p0[2];
+      if (Math.abs(dz) < 1e-5) return null;
+      const t = (0.0 - p0[2]) / dz;
+      if (t <= 0) return null;
+      return { x: p0[0] + (p1[0] - p0[0]) * t, y: p0[1] + (p1[1] - p0[1]) * t };
+    }
+
+    function projectWorldToScreen(pt) {
+      if (!lastProjM || !lastViewM) return null;
+      const vp = M.m4Mul(lastProjM, lastViewM);
+      const x = vp[0]*pt[0] + vp[4]*pt[1] + vp[8]*pt[2] + vp[12];
+      const y = vp[1]*pt[0] + vp[5]*pt[1] + vp[9]*pt[2] + vp[13];
+      const z = vp[2]*pt[0] + vp[6]*pt[1] + vp[10]*pt[2] + vp[14];
+      const w = vp[3]*pt[0] + vp[7]*pt[1] + vp[11]*pt[2] + vp[15];
+      if (w <= 0.05) return null;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((x / w) * 0.5 + 0.5) * rect.width,
+        y: (0.5 - (y / w) * 0.5) * rect.height,
+        ndcZ: z / w
+      };
+    }
+
+    return { viewState, renderFrame, pickPartAt, pickFloorAt, projectWorldToScreen };
+  }
+
+  MB.Renderer = { createRenderer };
+})(window.MedBot);

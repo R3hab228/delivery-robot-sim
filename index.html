@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DELIVERY ROBOT v1.2 — Fullscreen 3D Physics &amp; Robotics Simulator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Fullscreen 100vw x 100vh PBR WebGL Viewport -->
+  <canvas id="glCanvas"></canvas>
+
+  <!-- FPV Logitech C270 Crosshair Overlay + Live YOLOv8 / Face ID Bounding Boxes -->
+  <div id="fpvHud" class="hidden"><div class="fpv-reticle"></div></div>
+  <div id="aiOverlay"></div>
+
+  <!-- Restore HUD Pill (Cinema Fullscreen Mode) -->
+  <button id="hudRestorePill" class="glass btn">👁 Показать HUD (H)</button>
+
+  <!-- Slim Single-Row Top Bar (NEVER wraps, ZERO overlap) -->
+  <header id="topBar" class="glass hud-chrome">
+    <div class="bar-section">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">DELIVERY ROBOT v1.2</span>
+      </div>
+      <span id="statusBadge" class="mono">ГОТОВ (WASD)</span>
+    </div>
+
+    <div class="bar-section">
+      <button data-cam="chase" class="btn cam-btn active" title="Камера за роботом (V)">🎥 Слежение</button>
+      <button data-cam="orbit" class="btn cam-btn" title="Свободная орбита (V)">🌐 Орбита</button>
+      <button data-cam="fpv" class="btn cam-btn" title="Вид с камеры Logitech C270 (V)">📷 1-е лицо</button>
+      <button data-cam="wheel" class="btn cam-btn" title="Узел колеса">⚙ Колесо</button>
+      <button data-cam="bay" class="btn cam-btn" title="Внутрянка силового отсека 1:1 (включает разрез)">🔌 Отсек</button>
+      <button data-cam="box" class="btn cam-btn" title="Заглянуть в бокс PCM">📦 Бокс</button>
+    </div>
+
+    <div class="bar-section">
+      <button id="btnLid" class="btn" title="Открыть / закрыть бокс (O)">📦 Закрыт</button>
+      <button id="btnCutaway" class="btn" title="Разрез корпуса (X)">🔍 Разрез</button>
+      <button id="btnExplode" class="btn" title="Взрыв-схема CAD 0-100% (E)">💥 Разборка</button>
+      <button id="btnThermal" class="btn" title="Тепловизор FLIR (T)">🔥 FLIR</button>
+      <button id="btnLidar" class="btn active-cyan" title="RPLIDAR C1 (L)">📡 LiDAR</button>
+      <button id="btnForces" class="btn active-green" title="Векторы сил (G)">⚡ Силы</button>
+      <button id="btnCom" class="btn" title="Центр масс (C)">⊕ ЦМ</button>
+      <button id="btnAudio" class="btn" title="Звук моторов и кулера (M)">🔇</button>
+      <div class="bar-sep"></div>
+      <button id="btnTheme" class="btn icon" title="Светлая / тёмная тема">🌓</button>
+      <button id="btnDrawer" class="btn icon" title="Свернуть правую панель">◫</button>
+      <button id="btnFullscreen" class="btn icon" title="Полный экран (F / F11)">⛶</button>
+      <button id="btnHelp" class="btn icon" title="Горячие клавиши (?)">?</button>
+    </div>
+  </header>
+
+  <!-- Clean Single-Line Live Telemetry Bar (Safely below top bar) -->
+  <section id="teleBar" class="glass mono hud-chrome">
+    <div class="tele-metric"><span class="k">Скорость</span><span id="tSpeed" class="v">0.00 м/с</span></div>
+    <div class="tele-div"></div>
+    <div class="tele-metric"><span class="k">Клиренс</span><span id="tClear" class="v" style="color:#22c55e">118 мм</span></div>
+    <div class="tele-div"></div>
+    <div class="tele-metric"><span class="k">Тангаж/Крен</span><span id="tTilt" class="v">0.0° / 0.0°</span></div>
+    <div class="tele-div"></div>
+    <div class="tele-metric"><span class="k">АКБ</span><span id="tBat" class="v">13.2В · 0.7А</span></div>
+    <div class="tele-div"></div>
+    <div class="tele-metric"><span class="k">RPi 5</span><span id="tRpi" class="v">42.5°C</span></div>
+    <div class="tele-div"></div>
+    <div class="tele-metric"><span class="k">Бокс PCM</span><span id="tBox" class="v" style="color:#38bdf8">+3.8°C</span></div>
+  </section>
+
+  <!-- FLIR Thermal Legend -->
+  <div id="flirLegend" class="glass mono hidden hud-chrome">
+    <span>+4°C</span><span class="flir-bar"></span><span>95°C+</span>
+  </div>
+
+  <!-- Click-to-Inspect Engineering Card -->
+  <aside id="inspectCard" class="glass hidden hud-chrome">
+    <div class="sec-head">
+      <div id="insTitle">Компонент</div>
+      <button id="btnCloseIns" class="btn sm">✕</button>
+    </div>
+    <div id="insSpecs" class="mono"></div>
+    <div id="insLive" class="mono"></div>
+    <div id="insDesc"></div>
+  </aside>
+
+  <!-- Clean 4-Tab Right Studio Panel -->
+  <aside id="rightDrawer" class="glass hud-chrome">
+    <div class="tab-bar">
+      <button data-tab="drive" class="tab-btn active">🎮 Пульт</button>
+      <button data-tab="physics" class="tab-btn">⚙ Физика</button>
+      <button data-tab="sensors" class="tab-btn">🔥 Датчики</button>
+      <button data-tab="dyno" class="tab-btn">🔬 Дино</button>
+    </div>
+
+    <!-- TAB 1: DRIVE, MAPS & VOICE AUTOPILOT -->
+    <div id="tab-drive" class="tab-pane">
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Полигон / Сценарий</span>
+          <button id="btnReset" class="btn sm" title="Сброс на БАЗУ (R)">↺ Сброс</button>
+        </div>
+        <div class="grid-2">
+          <button data-obs="clinic" class="btn obs-btn active">🏥 Клиника 360°</button>
+          <button data-obs="dyno" class="btn obs-btn">🔬 Диностенд 6×6</button>
+          <button data-obs="step" class="btn obs-btn">Ступенька</button>
+          <button data-obs="stairs" class="btn obs-btn">Лестница ×2</button>
+          <button data-obs="asym" class="btn obs-btn">Бордюр (1 борт)</button>
+          <button data-obs="bump" class="btn obs-btn">Порог / Валун</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Ручное вождение 6×6</span>
+          <span class="mono" style="font-size:10px;color:var(--muted);">WASD / ↑↓←→</span>
+        </div>
+        <div class="wasd-wrap">
+          <div class="wasd-grid">
+            <div></div>
+            <button id="keyW" class="key-cap" title="Вперёд (W)">W</button>
+            <div></div>
+            <button id="keyA" class="key-cap" title="Влево (A)">A</button>
+            <button id="keyS" class="key-cap" title="Назад (S)">S</button>
+            <button id="keyD" class="key-cap" title="Вправо (D)">D</button>
+          </div>
+          <button id="keySpace" class="key-cap key-space" title="Экстренный тормоз (Space)">SPACE • СТОП</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Голос и Nav2 автопилот</span>
+          <span id="cpuBadge" class="mono" style="font-size:10px;color:var(--accent);">CPU 18%</span>
+        </div>
+        <div class="grid-2">
+          <button data-cmd="достав вакцину на пост 1" class="btn sm cmd-chip">→ На Пост 1</button>
+          <button data-cmd="повернись на базу" class="btn sm cmd-chip">← На Базу</button>
+          <button data-cmd="відкрий бокс" class="btn sm cmd-chip">📦 Відкрий бокс</button>
+          <button data-cmd="штурм перешкоди" class="btn sm cmd-chip">⚡ Штурм 95%</button>
+        </div>
+        <div class="voice-row">
+          <input id="voiceInput" type="text" placeholder="Команда (напр. «на пост 1», «відкрий бокс»)..." />
+          <button id="btnSendVoice" class="btn active sm">OK</button>
+          <button id="btnMic" class="btn sm" title="Микрофон">🎤</button>
+        </div>
+        <pre id="rosLog" class="mono">[ROS2] Готов. Выбери команду или управляй WASD.</pre>
+      </div>
+    </div>
+
+    <!-- TAB 2: PHYSICS PARAMETERS & OSCILLOSCOPE -->
+    <div id="tab-physics" class="tab-pane hidden">
+      <div class="sec">
+        <span class="sec-title">Параметры среды и робота (480 Гц)</span>
+        <div class="slider-row">
+          <div class="slider-label"><span>Высота препятствия H</span><strong id="valStep">125 мм</strong></div>
+          <input id="slStep" type="range" min="0" max="230" step="5" value="125" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Хладопакеты + груз (+12.9 кг)</span><strong id="valPayload">2.5 кг</strong></div>
+          <input id="slPayload" type="range" min="0" max="10" step="0.5" value="2.5" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Трение резина/пол μ</span><strong id="valMu">0.85 (Бетон)</strong></div>
+          <input id="slMu" type="range" min="0.25" max="1.15" step="0.05" value="0.85" />
+          <div class="grid-3" style="margin-top:3px;">
+            <button data-mu="0.30" class="btn sm mu-preset">Плитка</button>
+            <button data-mu="0.60" class="btn sm mu-preset">Линолеум</button>
+            <button data-mu="0.85" class="btn sm mu-preset">Бетон</button>
+          </div>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Лимит газа (Shift = 100%)</span><strong id="valPwm">80%</strong></div>
+          <input id="slPwm" type="range" min="25" max="100" step="5" value="80" />
+        </div>
+        <label class="toggle-row">
+          <span>ESP32 PID-круиз (энкодеры Холла)</span>
+          <input id="chkPid" type="checkbox" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Хладопакеты из морозилки (PCM)</span>
+          <input id="chkIcePacks" type="checkbox" checked />
+        </label>
+        <div class="slider-row" style="margin-top:4px;padding-top:5px;border-top:1px solid var(--border);">
+          <div class="slider-label"><span>💥 Взрыв-схема CAD (E)</span><strong id="valExplode">0%</strong></div>
+          <input id="slExplode" type="range" min="0" max="100" step="2" value="0" />
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">⚠ Симулятор отказов (Аварии)</span>
+          <button id="btnFixFaults" class="btn sm">✅ Починить</button>
+        </div>
+        <div class="grid-6">
+          <button data-mf="0" class="btn sm mf-btn" title="Отключить мотор W1">W1</button>
+          <button data-mf="1" class="btn sm mf-btn" title="Отключить мотор W2">W2</button>
+          <button data-mf="2" class="btn sm mf-btn" title="Отключить мотор W3">W3</button>
+          <button data-mf="3" class="btn sm mf-btn" title="Отключить мотор W4">W4</button>
+          <button data-mf="4" class="btn sm mf-btn" title="Отключить мотор W5">W5</button>
+          <button data-mf="5" class="btn sm mf-btn" title="Отключить мотор W6">W6</button>
+        </div>
+        <div class="grid-2">
+          <button id="btnFaultFuse" class="btn sm">🔥 Предохр. 30A</button>
+          <button id="btnFaultFan" class="btn sm">🌀 Кулер RPi 5</button>
+          <button id="btnFaultLidar" class="btn sm">📡 Сбой LiDAR</button>
+          <button id="btnFaultBat" class="btn sm">🪫 АКБ 6.5%</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Осциллограф (480 Гц)</span>
+          <span class="mono" style="font-size:10px;">
+            <span style="color:#f59e0b">■ Ток</span>
+            <span style="color:#38bdf8">■ V</span>
+            <span style="color:#22c55e">■ Клир</span>
+          </span>
+        </div>
+        <canvas id="scopeCanvas" width="280" height="76"></canvas>
+      </div>
+    </div>
+
+    <!-- TAB 3: SENSORS, THERMALS & 6-WHEEL MATRIX -->
+    <div id="tab-sensors" class="tab-pane hidden">
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Датчики безопасности (клик = осмотр 3D)</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div class="dyno-kpi sensor-pick" data-inspect="sonar" style="cursor:pointer;" title="Клик — подсветить 3× HC-SR04 в 3D">
+            <span>📡 3× HC-SR04 (Бампер L / C / R)</span>
+            <strong id="sSonarVal" style="color:#38bdf8">L 120 · C 120 · R 120 см</strong>
+          </div>
+          <div class="dyno-kpi sensor-pick" data-inspect="ina226" style="cursor:pointer;" title="Клик — показать INA226 + шунт 50A/75mV в отсеке">
+            <span>⚡ INA226 + Шунт 50A/75mV (I²C)</span>
+            <strong id="sInaVal" style="color:#f59e0b">13.22В · 0.7А (1.1мВ) · 0мА·ч</strong>
+          </div>
+          <div class="dyno-kpi sensor-pick" data-inspect="coldchain" style="cursor:pointer;" title="Клик — подсветить DS18B20 + геркон MC-38">
+            <span>🌡 DS18B20 + Геркон MC-38</span>
+            <strong id="sColdVal" style="color:#22c55e">+3.81°C (OK) · ЗАМКНУТ</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Реальный нагрев (T_среды 23°C)</span>
+          <button id="btnCoolAll" class="btn sm">Остудить</button>
+        </div>
+        <div id="thermalGrid" class="mono" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+
+      <div class="sec">
+        <span class="sec-title">6 колёс (Нагрузка / T обм. / Зацеп)</span>
+        <div id="wheelGrid" class="grid-2 mono"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: ROLLER CHASSIS DYNAMOMETER & REAL COMPONENT WEAR -->
+    <div id="tab-dyno" class="tab-pane hidden">
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Роликовый диностенд 6×6</span>
+          <span id="dynoStatePill" class="mono" style="font-size:10px;font-weight:700;color:#f59e0b;">НЕ НА СТЕНДЕ</span>
+        </div>
+        <div class="grid-2">
+          <button id="btnDynoSweep" class="btn active sm">▶ Авто-прогон</button>
+          <button id="btnDynoUnlatch" class="btn sm">🔓 Съехать</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Тормоз стенда (вихр. токи)</span><strong id="valDynoLoad">35%</strong></div>
+          <input id="slDynoLoad" type="range" min="0" max="100" step="2" value="35" />
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Момент (6 колёс)</span><strong id="dTorque" style="color:#f59e0b">0.0 Н·м</strong></div>
+          <div class="dyno-kpi"><span>Мощность мех.</span><strong id="dPower" style="color:#38bdf8">0 Вт</strong></div>
+          <div class="dyno-kpi"><span>Обороты / КПД</span><strong id="dRpmEff" style="color:#22c55e">0 об/м · 0%</strong></div>
+          <div class="dyno-kpi"><span>Пик (М / P)</span><strong id="dPeak">0.0 Н·м / 0 Вт</strong></div>
+        </div>
+        <div class="sec-head" style="margin-top:2px;">
+          <span class="sec-title">График ВСХ (Момент и Мощность vs RPM)</span>
+          <span class="mono" style="font-size:9.5px;"><span style="color:#f59e0b">■ Н·м</span> <span style="color:#38bdf8">■ Вт</span></span>
+        </div>
+        <canvas id="dynoCanvas" width="280" height="112"></canvas>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title">Реальный износ узлов</span>
+          <button id="btnService" class="btn sm">🔧 ТО / Замена</button>
+        </div>
+        <div class="grid-3">
+          <button data-wmult="1" class="btn sm wmult-btn">×1 Реал</button>
+          <button data-wmult="25" class="btn sm wmult-btn active">×25 Тест</button>
+          <button data-wmult="100" class="btn sm wmult-btn">×100 Ресурс</button>
+        </div>
+        <div id="wearGrid" class="mono" style="display:flex;flex-direction:column;gap:5px;"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Minimal Translucent Bottom-Left Control Hint -->
+  <div id="bottomHint" class="glass hud-chrome">
+    <b>WASD</b> ехать • <b>ПКМ по полу</b> маршрут A* • <b>E</b> взрыв-схема • <b>Клик по детали</b> инспектор • <b>H</b> HUD
+  </div>
+
+  <!-- Compact 2D RPLIDAR C1 Polar Radar / Live SLAM Occupancy Map -->
+  <div id="radarBox" class="glass hud-chrome">
+    <div class="radar-head">
+      <span id="radarTitle" class="radar-label mono">SLAM MAP</span>
+      <button id="btnRadarMode" class="btn sm" title="Переключить SLAM карта / Радар /scan">/scan</button>
+    </div>
+    <canvas id="radarCanvas" width="136" height="114"></canvas>
+  </div>
+
+  <!-- Keyboard Shortcuts Help Modal -->
+  <div id="helpModal" class="hidden">
+    <div class="glass modal-card">
+      <div class="sec-head">
+        <strong style="font-size:14px;">Управление DELIVERY ROBOT v1.2</strong>
+        <button id="btnCloseHelp" class="btn sm">✕</button>
+      </div>
+      <div class="hotkey-grid">
+        <div class="hk-item"><span>Вперёд / Назад</span><span><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></span></div>
+        <div class="hk-item"><span>Бортовой разворот 6×6</span><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></div>
+        <div class="hk-item"><span>Турбо 100% ШИМ</span><kbd>Shift</kbd></div>
+        <div class="hk-item"><span>Экстренный тормоз</span><kbd>Space</kbd></div>
+        <div class="hk-item"><span>Смена камеры</span><kbd>V</kbd></div>
+        <div class="hk-item"><span>Открыть / закрыть бокс</span><kbd>O</kbd></div>
+        <div class="hk-item"><span>Режим разреза</span><kbd>X</kbd></div>
+        <div class="hk-item"><span>Тепловизор FLIR</span><kbd>T</kbd></div>
+        <div class="hk-item"><span>Лучи и радар LiDAR</span><kbd>L</kbd></div>
+        <div class="hk-item"><span>3D векторы сил</span><kbd>G</kbd></div>
+        <div class="hk-item"><span>Сброс на БАЗУ</span><kbd>R</kbd></div>
+        <div class="hk-item"><span>Звук моторов и кулера</span><kbd>M</kbd></div>
+        <div class="hk-item"><span>Полный экран</span><span><kbd>F</kbd> / <kbd>F11</kbd></span></div>
+        <div class="hk-item"><span>Скрыть/показать HUD</span><span><kbd>H</kbd> / <kbd>Tab</kbd></span></div>
+      </div>
+      <div style="color:var(--muted);font-size:11px;line-height:1.45;">
+        • <b>Мышь:</b> ЛКМ + движение — вращать камеру; Колесо — зум; Клик по детали робота — карточка с характеристиками.<br />
+        • <b>Геймпад:</b> Автоматическая поддержка Xbox / PlayStation контроллеров.
+      </div>
+    </div>
+  </div>
+
+  <script src="js/math.js"></script>
+  <script src="js/slam.js"></script>
+  <script src="js/meshes.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
