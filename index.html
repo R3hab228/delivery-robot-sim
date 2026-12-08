@@ -181,6 +181,7 @@
   <aside id="rightDrawer" class="desktop-dock hud-chrome">
     <div class="tab-bar">
       <button data-tab="drive" class="tab-btn active"><svg class="ico"><use href="#i-gamepad"/></svg><span>Пульт</span></button>
+      <button data-tab="tests" class="tab-btn"><svg class="ico"><use href="#i-check"/></svg><span>Тесты</span></button>
       <button data-tab="physics" class="tab-btn"><svg class="ico"><use href="#i-sliders"/></svg><span>Физика</span></button>
       <button data-tab="sensors" class="tab-btn"><svg class="ico"><use href="#i-activity"/></svg><span>Датчики</span></button>
       <button data-tab="dyno" class="tab-btn"><svg class="ico"><use href="#i-gauge"/></svg><span>Дино</span></button>
@@ -197,6 +198,10 @@
           <button data-obs="field" class="btn obs-btn" style="grid-column:span 2;">Полигон (Горы · Ручей · Трава)</button>
           <button data-obs="clinic" class="btn obs-btn active">Клиника 360°</button>
           <button data-obs="dyno" class="btn obs-btn">Диностенд 6×6</button>
+          <button data-obs="tilt" class="btn obs-btn">Стенд крена 45°</button>
+          <button data-obs="cliff" class="btn obs-btn">Обрыв (TCRT5000)</button>
+          <button data-obs="corridor" class="btn obs-btn">Коридор + Лифт</button>
+          <button data-obs="cobble" class="btn obs-btn">Брусчатка / Вибро</button>
           <button data-obs="step" class="btn obs-btn">Ступенька</button>
           <button data-obs="stairs" class="btn obs-btn">Лестница ×2</button>
           <button data-obs="asym" class="btn obs-btn">Бордюр (1 борт)</button>
@@ -254,6 +259,140 @@
           <button id="btnMic" class="btn icon sm-ico" title="Голосовой ввод"><svg class="ico"><use href="#i-mic"/></svg></button>
         </div>
         <pre id="rosLog" class="mono">[ROS2] Готов. Выбери команду или управляй WASD.</pre>
+      </div>
+    </div>
+
+    <!-- TAB 1B: ENGINEERING TEST LAB (ALL 6 REAL-LIFE VALIDATION TESTS!) -->
+    <div id="tab-tests" class="tab-pane hidden">
+      <!-- TEST 1: ISO HYDRAULIC TILT TABLE 0°–45° -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-compass"/></svg> 1. Стенд крена 0°–45°</span>
+          <span id="labTiltRes" class="mono micro-accent">ГОТОВ</span>
+        </div>
+        <div class="grid-2">
+          <button id="btnTiltRoll" class="btn sm active">Боковой (Roll)</button>
+          <button id="btnTiltPitch" class="btn sm">Продольный (Pitch)</button>
+        </div>
+        <div class="grid-2">
+          <button id="btnTiltAuto" class="btn active sm"><svg class="ico"><use href="#i-play"/></svg><span>Авто 0°→45°</span></button>
+          <button id="btnTiltZero" class="btn sm">Сброс 0°</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Угол платформы (гидравлика)</span><strong id="valTiltDeg">0.0°</strong></div>
+          <input id="slTiltDeg" type="range" min="0" max="45" step="0.5" value="0" />
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Нагрузка верх. колёс</span><strong id="kpiTiltLoad" style="color:var(--accent)">75 Н · 100%</strong></div>
+          <div class="dyno-kpi"><span>Отрыв / Опрокид.</span><strong id="kpiTiltCrit" style="color:var(--amber)">— / —</strong></div>
+        </div>
+      </div>
+
+      <!-- TEST 2: CLIFF EDGE & TCRT5000 BRAKING -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-warn"/></svg> 2. Обрыв (TCRT5000)</span>
+          <span id="labCliffRes" class="mono micro-accent">ГОТОВ</span>
+        </div>
+        <div class="grid-3">
+          <button data-cspeed="0.35" class="btn sm cspeed-btn">0.35 м/с</button>
+          <button data-cspeed="0.55" class="btn sm cspeed-btn active">0.55 м/с</button>
+          <button data-cspeed="0.80" class="btn sm cspeed-btn">0.80 м/с</button>
+        </div>
+        <div class="grid-2">
+          <button id="btnCliffGo" class="btn active sm"><svg class="ico"><use href="#i-play"/></svg><span>Разгон к краю</span></button>
+          <button id="btnCliffBrakeTog" class="btn sm">Авто-тормоз: ВКЛ</button>
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Тормозной путь</span><strong id="kpiCliffStop" style="color:var(--green)">0.0 см</strong></div>
+          <div class="dyno-kpi"><span>Свес бампера</span><strong id="kpiCliffOver" style="color:var(--amber)">0 мм</strong></div>
+        </div>
+      </div>
+
+      <!-- TEST 3: NARROW HOSPITAL CORRIDOR (114 cm) + 76 cm ELEVATOR -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-radar"/></svg> 3. Коридор + Лифт 76 см</span>
+          <span id="labCorrRes" class="mono micro-accent">ГОТОВ</span>
+        </div>
+        <div class="grid-2">
+          <button id="btnCorrAuto" class="btn active sm"><svg class="ico"><use href="#i-play"/></svg><span>Авто-стыковка ToF</span></button>
+          <button id="btnElevDoor" class="btn sm">Двери лифта</button>
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Боковые VL53L0X</span><strong id="kpiCorrTof" style="color:#c084fc">L — · R —</strong></div>
+          <div class="dyno-kpi"><span>Мин. зазор / Касания</span><strong id="kpiCorrMin" style="color:var(--green)">— / 0</strong></div>
+        </div>
+      </div>
+
+      <!-- TEST 4: COBBLESTONE & WASHBOARD VIBRATION SHAKER -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-activity"/></svg> 4. Брусчатка / Вибростенд</span>
+          <span id="labCobRes" class="mono micro-accent">ГОТОВ</span>
+        </div>
+        <div class="grid-2">
+          <button id="btnCobAuto" class="btn active sm"><svg class="ico"><use href="#i-play"/></svg><span>Авто-прогон 3 зоны</span></button>
+          <button id="btnCobOpen" class="btn sm">На полигон</button>
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Шасси / Ампулы G</span><strong id="kpiCobG" style="color:var(--accent)">1.00 / 1.00 G</strong></div>
+          <div class="dyno-kpi"><span>Виброизол. / HX711</span><strong id="kpiCobIso" style="color:var(--green)">×2.6 · ±0.0 г</strong></div>
+        </div>
+      </div>
+
+      <!-- TEST 5: ACCELERATED 6-HOUR COLD-CHAIN ENDURANCE -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-therm"/></svg> 5. Холодовая цепь 6 ч</span>
+          <span id="labColdRes" class="mono micro-accent">ГОТОВ</span>
+        </div>
+        <div class="grid-3">
+          <button data-cmult="1" class="btn sm cmult-btn">×1 Реал</button>
+          <button data-cmult="60" class="btn sm cmult-btn active">×60 (6 мин)</button>
+          <button data-cmult="300" class="btn sm cmult-btn">×300 (72 с)</button>
+        </div>
+        <div class="grid-2">
+          <button id="btnColdStart" class="btn active sm"><svg class="ico"><use href="#i-play"/></svg><span>Старт 6ч</span></button>
+          <button id="btnColdReset" class="btn sm">Сброс PCM</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Жара в коридоре T_среды</span><strong id="valColdAmb">+32°C</strong></div>
+          <input id="slColdAmb" type="range" min="20" max="40" step="1" value="32" />
+        </div>
+        <label class="toggle-row">
+          <span class="toggle-label">Фольгированный экран от RPi 5</span>
+          <input id="chkHeatShield" type="checkbox" class="switch" checked />
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-label">Авто-выдачи (крышка 1.5 / 3 / 4.5ч)</span>
+          <input id="chkColdLids" type="checkbox" class="switch" checked />
+        </label>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Время / DS18B20</span><strong id="kpiColdVal" style="color:var(--accent)">0.00ч · +3.8°C</strong></div>
+          <div class="dyno-kpi"><span>PCM / Автономность</span><strong id="kpiColdPcm" style="color:var(--green)">100% · ~8.4ч</strong></div>
+        </div>
+        <canvas id="coldCanvas" width="288" height="100"></canvas>
+      </div>
+
+      <!-- TEST 6: DUST-FILTER CLOGGING & THERMAL OVERHEAT -->
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-title"><svg class="ico"><use href="#i-fan"/></svg> 6. Забивка сеток / Перегрев</span>
+          <span id="labDustRes" class="mono micro-accent">НОРМА</span>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Забивка пылевых сеток</span><strong id="valDustClog">0%</strong></div>
+          <input id="slDustClog" type="range" min="0" max="100" step="2" value="0" />
+        </div>
+        <div class="grid-2">
+          <button id="btnDustStress" class="btn sm"><svg class="ico"><use href="#i-zap"/></svg><span>Термостресс: ВЫКЛ</span></button>
+          <button id="btnDustClean" class="btn sm">Продуть сетки 0%</button>
+        </div>
+        <div class="grid-2">
+          <div class="dyno-kpi"><span>Поток CFD / ΔP</span><strong id="kpiDustFlow" style="color:var(--accent)">100% · -4.2 Па</strong></div>
+          <div class="dyno-kpi"><span>RPi 5 / BTS7960</span><strong id="kpiDustTemp" style="color:var(--green)">42°C / 25°C</strong></div>
+        </div>
       </div>
     </div>
 

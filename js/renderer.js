@@ -512,8 +512,10 @@ window.MedBot = window.MedBot || {};
         if (!underGround) {
           queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : (isSnow ? [0.88,0.92,0.97,1] : [0.96,0.96,0.97,1]), isRain ? 0.20 : 0.04, isRain ? 0.28 : 0.62, null, 0, thermal ? null : tex.floor, false);
           if (!thermal) {
-            queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
-            queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+            if (cfg.obsType !== 'tilt') {
+              queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, bp.base.z + 0.002, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
+              queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+            }
             // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
             if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
               const wp = P.WET_PATCH;
@@ -609,7 +611,7 @@ window.MedBot = window.MedBot || {};
 
         // Clinic Props (Detailed Medical Supply Cabinet with Red Cross, Nurse Reception Desk with Monitor, Post 1 Beacon)
         for (const pr of P.CLINIC_PROPS) {
-          if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+          if (cfg.obsType !== 'clinic' && !(pr.tag === 'beacon' && cfg.obsType !== 'corridor' && cfg.obsType !== 'tilt' && cfg.obsType !== 'cliff' && cfg.obsType !== 'cobble')) continue;
           const cx = (pr.x0 + pr.x1) / 2, cy = (pr.y0 + pr.y1) / 2;
           const sx = pr.x1 - pr.x0, sy = pr.y1 - pr.y0;
           if (pr.tag === 'beacon') {
@@ -717,6 +719,150 @@ window.MedBot = window.MedBot || {};
         const scrM = M.m4Mul(M.m4Trans(monX, monY, 0.80), M.m4RotZ(0.42));
         queuePart(meshes.bevBox, M.boxAt(scrM, 0, 0, 0, 0.05, 0.56, 0.36), [0.12,0.14,0.18,1], 0.35, 0.40, T_AMB+6, 0, null, true);
         queuePart(meshes.flatBox, M.boxAt(scrM, -0.028, 0, 0, 0.004, 0.52, 0.32), [1,1,1,1], 0.05, 0.20, null, 0.88, tex.dynoScreen, false);
+      }
+
+      // ==================== 3D TEST RIG 1: ISO HYDRAULIC TILT TABLE (0°–45° ROLL / PITCH) ====================
+      if (cfg.obsType === 'tilt' && P.TILT_GEO && P.lab) {
+        const tg = P.TILT_GEO, tl = P.lab.tilt;
+        const rad = (tl.angleDeg * Math.PI) / 180;
+        const isRoll = tl.mode === 'roll';
+        // Heavy welded dark-steel ground base frame & twin structural A-frame pivot pedestals
+        queuePart(meshes.bevBox, M.boxAt(I, 0, 0, 0.022, 1.48, 1.26, 0.044), [0.16,0.18,0.22,1], 0.55, 0.44, T_AMB, 0, null, true);
+        if (isRoll) {
+          for (const px of [-0.66, 0.66]) {
+            queuePart(meshes.bevBox, M.boxAt(I, px, 0, tg.zPivot * 0.5, 0.075, 0.16, tg.zPivot - 0.02), [0.20,0.23,0.28,1], 0.60, 0.40, T_AMB, 0, null, true);
+            queuePart(meshes.cyl,    M.boxAt(I, px, 0, tg.zPivot - 0.02, 0.09, 0.09, 0.085, 0, Math.PI/2, 0), [0.95,0.68,0.08,1], 0.45, 0.36, T_AMB, 0, null, true);
+          }
+          queuePart(meshes.cyl, M.boxAt(I, 0, 0, tg.zPivot - 0.02, 0.048, 0.048, 1.42, 0, Math.PI/2, 0), C_STL, 0.94, 0.16, T_AMB, 0, null, true);
+        } else {
+          for (const py of [-0.58, 0.58]) {
+            queuePart(meshes.bevBox, M.boxAt(I, 0, py, tg.zPivot * 0.5, 0.16, 0.075, tg.zPivot - 0.02), [0.20,0.23,0.28,1], 0.60, 0.40, T_AMB, 0, null, true);
+            queuePart(meshes.cyl,    M.boxAt(I, 0, py, tg.zPivot - 0.02, 0.09, 0.09, 0.085, Math.PI/2, 0, 0), [0.95,0.68,0.08,1], 0.45, 0.36, T_AMB, 0, null, true);
+          }
+          queuePart(meshes.cyl, M.boxAt(I, 0, 0, tg.zPivot - 0.02, 0.048, 0.048, 1.24, Math.PI/2, 0, 0), C_STL, 0.94, 0.16, T_AMB, 0, null, true);
+        }
+        // Rotating Steel Tilt Platform (exact geometric lockstep with tiltHeightAt & robot roll/pitch!)
+        const mTilt = M.m4Mul(M.m4Trans(0, 0, tg.zPivot), isRoll ? M.m4RotX(rad) : M.m4RotY(-rad));
+        queuePart(meshes.bevBox,  M.boxAt(mTilt, 0, 0, -0.024, tg.halfX * 2, tg.halfY * 2, 0.046), [0.22,0.25,0.30,1], 0.65, 0.38, T_AMB, 0, null, true);
+        queuePart(meshes.flatBox, M.boxAt(mTilt, 0, 0,  0.000, tg.halfX * 1.94, tg.halfY * 1.94, 0.004), [1,1,1,1], 0.08, 0.72, T_AMB, 0, thermal ? null : tex.tiltDeck, false);
+        // Perimeter hazard trim + low downhill rubber wheel-chock bar + padded safety catch rail!
+        if (!thermal) {
+          queuePart(meshes.flatBox, M.boxAt(mTilt,  tg.halfX + 0.002, 0, -0.024, 0.006, tg.halfY * 2, 0.042), [1,1,1,1], 0.10, 0.50, null, 0, tex.hazardStripe, false);
+          queuePart(meshes.flatBox, M.boxAt(mTilt, -tg.halfX - 0.002, 0, -0.024, 0.006, tg.halfY * 2, 0.042), [1,1,1,1], 0.10, 0.50, null, 0, tex.hazardStripe, false);
+          queuePart(meshes.flatBox, M.boxAt(mTilt, 0,  tg.halfY + 0.002, -0.024, tg.halfX * 2, 0.006, 0.042), [1,1,1,1], 0.10, 0.50, null, 0, tex.hazardStripe, false);
+          queuePart(meshes.flatBox, M.boxAt(mTilt, 0, -tg.halfY - 0.002, -0.024, tg.halfX * 2, 0.006, 0.042), [1,1,1,1], 0.10, 0.50, null, 0, tex.hazardStripe, false);
+        }
+        if (isRoll) {
+          // Low 18 mm rubber tire chock along downhill right tire line + padded downhill safety catch bar
+          queuePart(meshes.bevBox, M.boxAt(mTilt, 0, -0.34, 0.012, 0.78, 0.026, 0.020), [0.08,0.09,0.11,1], 0.06, 0.85, T_AMB, 0, null, true);
+          queuePart(meshes.cyl,    M.boxAt(mTilt, 0, -0.58, 0.20, 0.032, 0.032, 1.32, 0, Math.PI/2, 0), [0.95,0.68,0.08,1], 0.35, 0.40, T_AMB, 0, null, true);
+          for (const px of [-0.58, 0.58]) queuePart(meshes.cyl, M.boxAt(mTilt, px, -0.58, 0.10, 0.028, 0.028, 0.22), [0.20,0.22,0.26,1], 0.65, 0.35, T_AMB, 0, null, true);
+        } else {
+          queuePart(meshes.bevBox, M.boxAt(mTilt, -0.36, 0, 0.012, 0.026, 0.72, 0.020), [0.08,0.09,0.11,1], 0.06, 0.85, T_AMB, 0, null, true);
+          queuePart(meshes.cyl,    M.boxAt(mTilt, -0.66, 0, 0.20, 0.032, 0.032, 1.12, Math.PI/2, 0, 0), [0.95,0.68,0.08,1], 0.35, 0.40, T_AMB, 0, null, true);
+          for (const py of [-0.48, 0.48]) queuePart(meshes.cyl, M.boxAt(mTilt, -0.66, py, 0.10, 0.028, 0.028, 0.22), [0.20,0.22,0.26,1], 0.65, 0.35, T_AMB, 0, null, true);
+        }
+        // Twin Telescoping Hydraulic Lift Cylinders dynamically connecting base frame to underside of lifting side!
+        const ramPairs = isRoll
+          ? [[[-0.36, 0.44, 0.05], M.m4Pt(mTilt, [-0.36, 0.44, -0.04])], [[0.36, 0.44, 0.05], M.m4Pt(mTilt, [0.36, 0.44, -0.04])]]
+          : [[[0.48, -0.34, 0.05], M.m4Pt(mTilt, [0.48, -0.34, -0.04])], [[0.48, 0.34, 0.05], M.m4Pt(mTilt, [0.48, 0.34, -0.04])]];
+        for (const [p0, p1] of ramPairs) {
+          const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+          const len = Math.hypot(dx, dy, dz) || 0.1;
+          const rotY = Math.acos(M.clamp(dz / len, -1, 1)), rotZ = Math.atan2(dy, dx);
+          // Lower hydraulic yellow cylinder barrel
+          const bLen = Math.min(0.46, len * 0.62);
+          queuePart(meshes.cyl, M.boxAt(I, p0[0] + dx * (bLen / (2 * len)), p0[1] + dy * (bLen / (2 * len)), p0[2] + dz * (bLen / (2 * len)), 0.068, 0.068, bLen, 0, rotY, rotZ), [0.92,0.62,0.06,1], 0.48, 0.34, T_AMB + tl.hydraulicFlow * 8, 0, null, true);
+          // Upper chrome telescoping piston rod
+          queuePart(meshes.cyl, M.boxAt(I, (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5, 0.036, 0.036, len, 0, rotY, rotZ), C_STL, 0.96, 0.12, T_AMB, 0, null, true);
+        }
+      }
+
+      // ==================== 3D TEST RIG 2: CLIFF EDGE & STAIRWELL LANDING ====================
+      if (cfg.obsType === 'cliff' && P.CLIFF_GEO) {
+        const cg = P.CLIFF_GEO;
+        // High-contrast ISO yellow-black cliff edge warning strip right at x = 1.05 m!
+        if (!thermal) {
+          queuePart(meshes.flatBox, M.boxAt(I, cg.edgeX - 0.045, 0, cg.deckH + 0.002, 0.09, cg.halfY * 1.98, 0.003), [1,1,1,1], 0.08, 0.52, null, 0, tex.hazardStripe, false);
+          // Glowing red laser cliff-edge indicator line
+          const clAl = sim.sensors && sim.sensors.cliff && sim.sensors.cliff.alarm;
+          queuePart(meshes.flatBox, M.boxAt(I, cg.edgeX + 0.002, 0, cg.deckH + 0.004, 0.010, cg.halfY * 1.98, 0.004), clAl ? [1.0,0.16,0.14,1] : [0.98,0.68,0.08,1], 0.1, 0.2, null, clAl ? 0.98 : 0.45, null, false);
+        }
+        // Stainless-steel hospital stairwell guardrails along both sides of elevated landing!
+        for (const s of [1, -1]) {
+          const ry = s * (cg.halfY - 0.025);
+          queuePart(meshes.cyl, M.boxAt(I, -0.25, ry, cg.deckH + 0.42, 0.026, 0.026, 2.55, 0, Math.PI/2, 0), C_STL, 0.92, 0.18, T_AMB, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(I, -0.25, ry, cg.deckH + 0.22, 0.016, 0.016, 2.55, 0, Math.PI/2, 0), C_STL, 0.90, 0.22, T_AMB, 0, null, false);
+          for (const px of [-1.45, -0.60, 0.22, 1.00]) {
+            queuePart(meshes.cyl, M.boxAt(I, px, ry, cg.deckH + 0.21, 0.028, 0.028, 0.44), C_STL, 0.92, 0.18, T_AMB, 0, null, true);
+          }
+        }
+      }
+
+      // ==================== 3D TEST RIG 3: NARROW HOSPITAL CORRIDOR (114 cm) + AUTOMATED 76 cm ELEVATOR ====================
+      if (cfg.obsType === 'corridor' && P.CORRIDOR_GEO && P.lab) {
+        const g = P.CORRIDOR_GEO, cr = P.lab.corridor;
+        const cws = P.getCorridorWalls();
+        for (let i = 0; i < cws.length; i++) {
+          const w = cws[i];
+          const cx = (w.x0 + w.x1) * 0.5, cy = (w.y0 + w.y1) * 0.5;
+          const sx = w.x1 - w.x0, sy = w.y1 - w.y0;
+          if (w.tag === 'elevDoor') {
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, w.h * 0.5, sx, sy, w.h), thermal ? [0.16,0.20,0.34,1] : [1,1,1,1], 0.85, 0.24, T_AMB, 0, thermal ? null : tex.elevDoor, true);
+          } else if (w.tag === 'portal') {
+            queuePart(meshes.bevBox, M.boxAt(I, cx, cy, w.h * 0.5, sx, sy, w.h), thermal ? [0.14,0.18,0.32,1] : [0.74,0.79,0.86,1], 0.88, 0.22, T_AMB, 0, null, true);
+          } else if (w.tag === 'cabinWall') {
+            queuePart(meshes.flatBox, M.boxAt(I, cx, cy, w.h * 0.5, sx, sy, w.h), thermal ? [0.10,0.14,0.28,1] : [0.68,0.73,0.80,1], 0.72, 0.30, T_AMB, 0, null, true);
+          } else {
+            queuePart(meshes.flatBox, M.boxAt(I, cx, cy, w.h * 0.5, sx, sy, w.h), thermal ? [0.09,0.11,0.24,1] : [0.88,0.91,0.94,1], 0.06, 0.76, T_AMB, 0, null, true);
+            if (!thermal) {
+              // Teal hospital accent band + dark rubber crash rail along corridor walls
+              const inY = cy > 0 ? w.y0 - 0.006 : w.y1 + 0.006;
+              queuePart(meshes.flatBox, M.boxAt(I, cx, inY, 0.82, sx - 0.02, 0.010, 0.065), [0.08,0.62,0.68,1], 0.1, 0.42, null, 0.05, null, false);
+              queuePart(meshes.bevBox,  M.boxAt(I, cx, inY, 0.28, sx - 0.02, 0.024, 0.045), [0.16,0.18,0.22,1], 0.12, 0.62, null, 0, null, false);
+            }
+          }
+        }
+        // Stainless Elevator Portal Header Beam + Live Illuminated Door Status Indicator + Wall Call Panel + Cabin Handrail!
+        const dCol = cr.doorOpen > 0.88 ? [0.14,0.96,0.48,1] : (cr.doorMoving ? [0.98,0.72,0.12,1] : [0.98,0.22,0.20,1]);
+        queuePart(meshes.bevBox,  M.boxAt(I, (g.xPortal + g.xPortalEnd) * 0.5, 0, g.wallH + 0.09, 0.19, 1.68, 0.18), [0.74,0.79,0.86,1], 0.88, 0.22, T_AMB, 0, null, true);
+        queuePart(meshes.flatBox, M.boxAt(I, g.xPortal - 0.008, 0, g.wallH + 0.09, 0.014, 0.44, 0.055), dCol, 0.1, 0.2, null, 0.95, null, false);
+        // Illuminated elevator call button plate on left portal jamb
+        queuePart(meshes.bevBox,  M.boxAt(I, g.xPortal - 0.008, 0.48, 0.68, 0.016, 0.08, 0.16), [0.16,0.18,0.22,1], 0.55, 0.35, T_AMB, 0, null, false);
+        queuePart(meshes.cyl,     M.boxAt(I, g.xPortal - 0.018, 0.48, 0.70, 0.026, 0.026, 0.008, 0, Math.PI/2, 0), dCol, 0.1, 0.2, null, 0.92, null, false);
+        // Interior elevator stainless handrail + bright green floor docking target
+        queuePart(meshes.cyl, M.boxAt(I, g.xCabinEnd - 0.05, 0, 0.62, 0.026, 0.026, 1.08, Math.PI/2, 0, 0), C_STL, 0.95, 0.14, T_AMB, 0, null, false);
+        if (!thermal) {
+          queuePart(meshes.flatBox, M.boxAt(I, 1.92, 0, 0.003, 0.64, 0.58, 0.002), [0.12,0.78,0.44,1], 0.08, 0.55, null, 0.22, null, false);
+          queuePart(meshes.flatBox, M.boxAt(I, (g.xPortal + g.xPortalEnd) * 0.5, 0, 0.003, 0.14, 0.76, 0.003), C_ALU, 0.90, 0.25, null, 0, null, false);
+        }
+      }
+
+      // ==================== 3D TEST RIG 4: COBBLESTONE & WASHBOARD VIBRATION SHAKER ====================
+      if (cfg.obsType === 'cobble') {
+        // Side containment curbs with hazard striping along 3.6 m vibration lane (x in [-0.95, 2.55])
+        for (const s of [1, -1]) {
+          queuePart(meshes.bevBox, M.boxAt(I, 0.80, s * 0.67, 0.028, 3.60, 0.06, 0.056), thermal ? [0.12,0.15,0.28,1] : [0.22,0.25,0.30,1], 0.35, 0.55, T_AMB, 0, null, true);
+          if (!thermal) {
+            queuePart(meshes.flatBox, M.boxAt(I, 0.80, s * 0.67, 0.058, 3.58, 0.052, 0.003), [1,1,1,1], 0.08, 0.50, null, 0, tex.hazardStripe, false);
+          }
+        }
+        // Zone 1: Hospital Expansion-Joint Tile Ridges (x in [-0.85, +0.25])
+        for (let rx = -0.82; rx <= 0.24; rx += 0.36) {
+          queuePart(meshes.bevBox, M.boxAt(I, rx, 0, 0.006, 0.055, 1.24, 0.012), [0.52,0.56,0.62,1], 0.55, 0.42, T_AMB, 0, null, false);
+        }
+        // Zone 2: Asymmetric Staggered Belgian Granite Cobblestones (x in [+0.25, +1.45])
+        queuePart(meshes.flatBox, M.boxAt(I, 0.85, 0, 0.006, 1.20, 1.24, 0.012), thermal ? [0.14,0.16,0.32,1] : [1,1,1,1], 0.08, 0.84, T_AMB, 0, thermal ? null : tex.cobbleStone, false);
+        for (let ix = 0; ix < 6; ix++) {
+          const bxC = 0.33 + ix * 0.20;
+          for (const [syC, offC] of [[0.30, 0.0], [-0.30, 0.10], [0.0, 0.05]]) {
+            queuePart(meshes.bevBox, M.boxAt(I, bxC + offC, syC, 0.012, 0.13, 0.24, 0.022), thermal ? [0.15,0.18,0.34,1] : [0.54,0.53,0.51,1], 0.08, 0.86, T_AMB, 0, null, false);
+          }
+        }
+        // Zone 3: Sinusoidal Concrete Washboard Ribs (x in [+1.45, +2.45])
+        for (let wx = 1.61; wx <= 2.40; wx += 0.32) {
+          queuePart(meshes.cyl, M.boxAt(I, wx, 0, 0.008, 0.048, 0.048, 1.24, Math.PI/2, 0, 0), thermal ? [0.14,0.16,0.34,1] : [0.58,0.60,0.64,1], 0.12, 0.78, T_AMB, 0, null, false);
+        }
       }
 
       // 3. Robot 6-DOF Chassis World Matrix + Smooth SolidWorks Exploded Assembly Layer Matrices!
@@ -932,8 +1078,14 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(parentM, 0.148, yWall + s * 0.0020, -0.0120, 0.084, 0.0028, 0.006), [0.10,0.12,0.15,1], 0.68, 0.34, heatT, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(parentM, 0.109, yWall + s * 0.0020,  0.0080, 0.006, 0.0028, 0.036), [0.10,0.12,0.15,1], 0.68, 0.34, heatT, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(parentM, 0.187, yWall + s * 0.0020,  0.0080, 0.006, 0.0028, 0.036), [0.10,0.12,0.15,1], 0.68, 0.34, heatT, 0, null, false, 'powerbay');
-        // Fine black PVC dust-filter mesh seated flush inside the open bezel (72×34 mm)
-        queuePart(meshes.flatBox, M.boxAt(parentM, 0.148, yWall + s * 0.0012, 0.008, 0.072, 0.0012, 0.034), [1,1,1,1], 0.14, 0.70, heatT, 0, tex.ventMesh, false, 'powerbay');
+        // Fine black PVC dust-filter mesh seated flush inside the open bezel (72×34 mm) — visually cakes with dust as lab.dust.clogPct rises!
+        const dClog = (P.lab && P.lab.dust) ? (P.lab.dust.clogPct / 100.0) : 0;
+        const mTint = [1.0 + dClog * 0.35, 1.0 + dClog * 0.22, 1.0 + dClog * 0.06, 1];
+        queuePart(meshes.flatBox, M.boxAt(parentM, 0.148, yWall + s * 0.0012, 0.008, 0.072, 0.0012, 0.034), mTint, 0.14, 0.70 + dClog * 0.24, heatT, 0, tex.ventMesh, false, 'powerbay');
+        if (dClog > 0.25 && !thermal) {
+          // Visible dusty lint buildup mat clogging the side filter pores!
+          queuePart(meshes.flatBox, M.boxAt(parentM, 0.148, yWall + s * 0.0016, 0.008, 0.068 * dClog, 0.0008, 0.031 * dClog), [0.48,0.44,0.38,1], 0.04, 0.94, heatT, 0, null, false, 'powerbay');
+        }
         // Angled IP54 top rain-deflector drip hood (blocks water dripping off golden deck from entering side mesh!)
         queuePart(meshes.bevBox, M.boxAt(parentM, 0.148, yWall + s * 0.0052, 0.0320, 0.086, 0.0090, 0.0028, s * 0.32, 0, 0), [0.13,0.15,0.18,1], 0.74, 0.30, T_AMB+2, 0, null, true, 'powerbay');
         // 4× Real Stainless M3 Socket-Head Cap Screws + Washers + Dark Hex Sockets bolting bezel onto 2.0 mm steel side wall!
@@ -1797,12 +1949,14 @@ window.MedBot = window.MedBot || {};
       for (let vi = 0; vi < 5; vi++) {
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0958, 0.042 + vi * 0.015, 0.104, 0.0014, 0.007, 0.036), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.6, 0, null, false);
       }
-      // Radiant Crinkled-Foil Aluminum Thermal Heat Shield with 3.5 mm Air Gap on 4× White Nylon M3 Spacers (blocks RPi 5 heat from reaching +4°C Vaccine Box!)
-      addPickable('heatShield', M.m4Pt(mDeck, [0.099, 0.086, 0.102]), 0.036, 2);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0990, 0.086, 0.102, 0.0016, 0.124, 0.052), [1,1,1,1], 0.94, 0.16, sim.temp.rpi*0.55, 0, tex.foil, false, 'heatShield');
-      for (const [hyS, hzS] of [[0.030,0.081],[0.142,0.081],[0.030,0.123],[0.142,0.123]]) {
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.0968, hyS, hzS, 0.005, 0.005, 0.0035, 0, Math.PI/2, 0), C_WHT, 0.06, 0.50, T_AMB+4, 0, null, false, 'heatShield');
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.1004, hyS, hzS, 0.004, 0.004, 0.0014, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+4, 0, null, false, 'heatShield');
+      // Radiant Crinkled-Foil Aluminum Thermal Heat Shield with 3.5 mm Air Gap on 4× White Nylon M3 Spacers (toggleable in Cold-Chain 6h Test!)
+      if (!P.lab || P.lab.cold.shieldOn) {
+        addPickable('heatShield', M.m4Pt(mDeck, [0.099, 0.086, 0.102]), 0.036, 2);
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0990, 0.086, 0.102, 0.0016, 0.124, 0.052), [1,1,1,1], 0.94, 0.16, sim.temp.rpi*0.55, 0, tex.foil, false, 'heatShield');
+        for (const [hyS, hzS] of [[0.030,0.081],[0.142,0.081],[0.030,0.123],[0.142,0.123]]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, 0.0968, hyS, hzS, 0.005, 0.005, 0.0035, 0, Math.PI/2, 0), C_WHT, 0.06, 0.50, T_AMB+4, 0, null, false, 'heatShield');
+          queuePart(meshes.cyl, M.boxAt(mDeck, 0.1004, hyS, hzS, 0.004, 0.004, 0.0014, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+4, 0, null, false, 'heatShield');
+        }
       }
       // 7-hole laser-cut circular speaker grille pattern flush on front-right 45° gold chamfer wall (sound exit for Ø40mm 3W speaker!)
       for (const [dx, dz] of [[0,0],[0.012,0],[-0.012,0],[0.006,0.010],[-0.006,0.010],[0.006,-0.010],[-0.006,-0.010]]) {
@@ -1864,9 +2018,14 @@ window.MedBot = window.MedBot || {};
           }
         }
       }
-      // Helper: Thin matte-black PETG dust-filter retainer frame + fine woven PVC/stainless dust-filter mesh seated under CNC vent slots!
+      // Helper: Thin matte-black PETG dust-filter retainer frame + fine woven PVC/stainless dust-filter mesh (visibly clogs with dust in Dust Test!)
+      const dClogTop = (P.lab && P.lab.dust) ? (P.lab.dust.clogPct / 100.0) : 0;
       const drawVentMesh = (cxM, cyM, wM, hM, tag) => {
-        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM, 0.1345, wM, hM, 0.0005), [1,1,1,1], 0.35, 0.55, T_AMB+2, 0, tex.ventMesh, false, tag);
+        const mTint = [1.0 + dClogTop * 0.35, 1.0 + dClogTop * 0.22, 1.0 + dClogTop * 0.06, 1];
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM, 0.1345, wM, hM, 0.0005), mTint, 0.35 * (1 - dClogTop * 0.7), 0.55 + dClogTop * 0.38, T_AMB+2, 0, tex.ventMesh, false, tag);
+        if (dClogTop > 0.25 && !thermal) {
+          queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM, 0.1342, wM * (0.45 + 0.50 * dClogTop), hM * (0.45 + 0.50 * dClogTop), 0.0004), [0.46,0.42,0.36,1], 0.04, 0.95, T_AMB+3, 0, null, false, tag);
+        }
         const bw = 0.0024, fz = 0.1341;
         queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM + (hM - bw)*0.5, fz, wM, bw, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);
         queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM - (hM - bw)*0.5, fz, wM, bw, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);

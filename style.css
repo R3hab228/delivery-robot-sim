@@ -479,29 +479,38 @@ body.drawer-closed #teleBar { max-width: calc(100vw - 20px); }
 /* Desktop Underline Tab Strip */
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 .tab-btn {
-  padding: 9px 4px 8px;
+  padding: 9px 2px 8px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   transition: background 0.1s, color 0.1s, border-color 0.1s;
   white-space: nowrap;
 }
-.tab-btn .ico { width: 13px; height: 13px; }
+.tab-btn .ico { width: 12px; height: 12px; }
+#coldCanvas {
+  width: 100%;
+  height: 100px;
+  border-radius: 4px;
+  background: #0b0e14;
+  border: 1px solid var(--border);
+  display: block;
+}
+body.theme-light #coldCanvas { background: #ffffff; }
 .tab-btn:hover { background: var(--surface-hover); color: var(--text); }
 .tab-btn.active {
   color: var(--accent);

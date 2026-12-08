@@ -18,6 +18,8 @@ window.MedBot = window.MedBot || {};
   let streamFilter = null, streamGain = null;                   // Mountain stream babble + tire water wading splash
   let grassFilter = null, grassGain = null;                     // Tall alpine grass rustle under 6x6 wheels
   let weatherFilter = null, weatherGain = null;                 // Rainfall patter / alpine mountain wind ambience
+  let hydOsc = null, hydSub = null, hydGain = null;             // Hydraulic Tilt-Table pump hum
+  let doorFilter = null, doorGain = null;                       // Pneumatic sliding hospital elevator doors
 
   function initAudio() {
     if (ctx) return;
@@ -183,6 +185,28 @@ window.MedBot = window.MedBot || {};
     weatherFilter.connect(weatherGain);
     weatherGain.connect(ctx.destination);
     wthNoise.start();
+
+    // 10. Hydraulic Tilt-Table Industrial Pump Hum (116 Hz + 232 Hz filtered saw/triangle)
+    hydOsc = ctx.createOscillator();
+    hydSub = ctx.createOscillator();
+    const hydFilter = ctx.createBiquadFilter();
+    hydGain = ctx.createGain();
+    hydOsc.type = 'sawtooth'; hydOsc.frequency.value = 116;
+    hydSub.type = 'triangle'; hydSub.frequency.value = 232;
+    hydFilter.type = 'lowpass'; hydFilter.frequency.value = 340;
+    hydGain.gain.value = 0.0;
+    hydOsc.connect(hydFilter); hydSub.connect(hydFilter);
+    hydFilter.connect(hydGain); hydGain.connect(ctx.destination);
+    hydOsc.start(); hydSub.start();
+
+    // 11. Pneumatic Sliding Hospital Elevator Door Rumble
+    const doorNoise = ctx.createBufferSource();
+    doorNoise.buffer = buf; doorNoise.loop = true;
+    doorFilter = ctx.createBiquadFilter();
+    doorFilter.type = 'bandpass'; doorFilter.frequency.value = 380; doorFilter.Q.value = 1.9;
+    doorGain = ctx.createGain(); doorGain.gain.value = 0.0;
+    doorNoise.connect(doorFilter); doorFilter.connect(doorGain); doorGain.connect(ctx.destination);
+    doorNoise.start();
   }
 
   function ensureCtx() {
@@ -197,7 +221,7 @@ window.MedBot = window.MedBot || {};
       ensureCtx();
     } else if (ctx && motorGain) {
       const now = ctx.currentTime;
-      [motorGain, pwmGain, dcdcGain, rpiFanGain, bayFanGain, lidarGain, streamGain, grassGain, weatherGain].forEach(g => {
+      [motorGain, pwmGain, dcdcGain, rpiFanGain, bayFanGain, lidarGain, streamGain, grassGain, weatherGain, hydGain, doorGain].forEach(g => {
         if (g) g.gain.setTargetAtTime(0, now, 0.04);
       });
     }
@@ -281,22 +305,24 @@ window.MedBot = window.MedBot || {};
     const dcdcVol = pwrOn ? Math.min(0.016, (0.0007 + (rpiW / 14) * 0.0018) * focusMul(['dcdc', 'mini360', 'esp32'])) : 0;
     dcdcGain.gain.setTargetAtTime(dcdcVol, now, 0.08);
 
-    // 4. RPi 5 Active Cooler 30 mm Blower (0 / 3000 / 5000 / 8000 RPM real blade-pass frequency!)
+    // 4. RPi 5 Active Cooler 30 mm Blower (0 / 3000 / 5000 / 8000 RPM + Dust Clogging Backpressure Strain!)
+    const lab = P && P.lab ? P.lab : null;
+    const dustFrac = (lab && lab.dust) ? (lab.dust.clogPct / 100.0) : 0;
     const fanNorm = pwrOn ? (sim.fanRpm || 0) / 8000 : 0;
-    rpiFanFilter.frequency.setTargetAtTime(650 + fanNorm * 1450, now, 0.09);
-    rpiFanTone.frequency.setTargetAtTime(Math.max(120, ((sim.fanRpm || 0) / 60) * 9), now, 0.09);
-    const rpiVol = fanNorm > 0.01 ? Math.min(0.036, fanNorm * 0.018 * focusMul(['rpi5'])) : 0;
+    rpiFanFilter.frequency.setTargetAtTime((650 + fanNorm * 1450) * (1.0 + dustFrac * 0.34), now, 0.09);
+    rpiFanTone.frequency.setTargetAtTime(Math.max(120, ((sim.fanRpm || 0) / 60) * 9 * (1.0 + dustFrac * 0.16)), now, 0.09);
+    const rpiVol = fanNorm > 0.01 ? Math.min(0.042, fanNorm * (0.018 + dustFrac * 0.010) * focusMul(['rpi5'])) : 0;
     rpiFanGain.gain.setTargetAtTime(rpiVol, now, 0.09);
 
-    // 5. Rear 40x40x10 mm 12V Brushless Exhaust Fan (Real 2850..6500 RPM curve, exact 7-blade BPF = RPM/60*7 Hz!)
+    // 5. Rear 40x40x10 mm 12V Brushless Exhaust Fan (Real 2400..6500 RPM + Dust-Clogged Static Vacuum Acoustic Strain!)
     const bayRpm = sim.bayFanRpm || 0;
     const bayNorm = Math.min(1.15, bayRpm / 6500.0);
     if (bayFanTone && bayFanFilter) {
-      const bpfHz = Math.max(90, (bayRpm / 60.0) * 7.0); // Exact 7-blade pass frequency (332 Hz @ 2850 RPM -> 758 Hz @ 6500 RPM!)
+      const bpfHz = Math.max(90, (bayRpm / 60.0) * 7.0 * (1.0 + dustFrac * 0.18));
       bayFanTone.frequency.setTargetAtTime(bpfHz, now, 0.06);
-      bayFanFilter.frequency.setTargetAtTime(420 + bayNorm * 580, now, 0.06);
+      bayFanFilter.frequency.setTargetAtTime((420 + bayNorm * 580) * (1.0 + dustFrac * 0.38), now, 0.06);
     }
-    const bayVol = bayRpm > 80 ? Math.min(0.036, (0.002 + bayNorm * 0.0082) * focusMul(['fanRear', 'bayclimate', 'powerbay'])) : 0;
+    const bayVol = bayRpm > 80 ? Math.min(0.042, (0.002 + bayNorm * (0.0082 + dustFrac * 0.006)) * focusMul(['fanRear', 'bayclimate', 'powerbay'])) : 0;
     bayFanGain.gain.setTargetAtTime(bayVol, now, 0.07);
 
     // 6. Slamtec RPLIDAR C1 10 Hz Optical Turret Hum
@@ -327,10 +353,46 @@ window.MedBot = window.MedBot || {};
       weatherGain.gain.setTargetAtTime(wVol, now, 0.15);
     }
 
-    // 7. Automatic Reverse Warning Buzzer (5V piezo beep while backing up!)
+    // 7. Automatic Reverse Warning Buzzer (5V piezo beep while backing up!) + 6-Test Real Hardware Acoustic Triggers!
     if (pwrOn && sim.vFwd < -0.07 && now - lastRevBeepT > 0.65) {
       lastRevBeepT = now;
       playBuzzerAlert(1);
+    }
+    if (lab) {
+      if (hydGain) {
+        const hFlow = (cfg.obsType === 'tilt' && lab.tilt) ? lab.tilt.hydraulicFlow : 0;
+        hydGain.gain.setTargetAtTime(hFlow > 0.05 ? 0.036 * hFlow : 0, now, 0.05);
+      }
+      if (doorGain) {
+        const dMov = (cfg.obsType === 'corridor' && lab.corridor && lab.corridor.doorMoving);
+        doorGain.gain.setTargetAtTime(dMov ? 0.026 : 0, now, 0.06);
+      }
+      if (lab.corridor && lab.corridor.chimeFlag) {
+        lab.corridor.chimeFlag = false;
+        playElevatorChime();
+      }
+      if (lab.cliff && lab.cliff.alarmSoundFlag) {
+        lab.cliff.alarmSoundFlag = false;
+        playCliffAlarm();
+      }
+      if (lab.cobble) {
+        if (lab.cobble.thumpFlag > 0.35) {
+          playThump(lab.cobble.thumpFlag * 0.72);
+          lab.cobble.thumpFlag = 0;
+        }
+        if (lab.cobble.clinkFlag) {
+          lab.cobble.clinkFlag = false;
+          playGlassClink();
+        }
+      }
+      if (lab.cold && lab.cold.breachSoundFlag) {
+        lab.cold.breachSoundFlag = false;
+        playBuzzerAlert(3);
+      }
+      if (lab.dust && lab.dust.throttleSoundFlag) {
+        lab.dust.throttleSoundFlag = false;
+        playBuzzerAlert(2);
+      }
     }
 
     if (sim.impactG > 1.55) playThump(sim.impactG - 1.0);
@@ -455,10 +517,60 @@ window.MedBot = window.MedBot || {};
     });
   }
 
+  // Authentic Hospital Elevator Two-Tone Arrival Chime (Ding-Dong: A5 880 Hz -> E5 659 Hz!)
+  function playElevatorChime() {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    [[0.0, 880, 0.42], [0.24, 659.25, 0.62]].forEach(([dt, freq, dur]) => {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(freq, now + dt);
+      o2.type = 'triangle'; o2.frequency.setValueAtTime(freq * 2.0, now + dt);
+      const g2 = ctx.createGain(); g2.gain.value = 0.14;
+      g.gain.setValueAtTime(0.085, now + dt);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
+      o.connect(g); o2.connect(g2); g2.connect(g); g.connect(ctx.destination);
+      o.start(now + dt); o.stop(now + dt + dur + 0.02);
+      o2.start(now + dt); o2.stop(now + dt + dur + 0.02);
+    });
+  }
+
+  // Urgent TCRT5000 Cliff-Edge Descending Piezo Double-Beep + Brief Tire Brake Chirp
+  function playCliffAlarm() {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    [[0.0, 2950, 0.09], [0.12, 2150, 0.11]].forEach(([dt, freq, dur]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(freq, now + dt);
+      g.gain.setValueAtTime(0.075, now + dt);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now + dt); o.stop(now + dt + dur + 0.01);
+    });
+  }
+
+  // Subtle Borosilicate Vaccine Glass Vial Clink (triggers only if excessive >1.82G reaches vials!)
+  let lastClinkT = 0;
+  function playGlassClink() {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    if (now - lastClinkT < 0.28) return;
+    lastClinkT = now;
+    [3680, 5140].forEach((freq, idx) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(idx === 0 ? 0.032 : 0.018, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now); o.stop(now + 0.07);
+    });
+  }
+
   MB.Audio = {
     setEnabled, setFocusPart, update, playClick,
     playEstopClick, playSwitchToggle, playSolenoidSnap,
     playBootBeep, playBuzzerAlert, playFusePop, playGsmBurst,
+    playElevatorChime, playCliffAlarm, playGlassClink,
     isEnabled: () => enabled
   };
 })(window.MedBot);

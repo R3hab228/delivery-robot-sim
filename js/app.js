@@ -390,6 +390,14 @@
     vs.smoothChaseYaw = P.sim.yaw;
     if (vs.camMode === 'chase') R.setView({ yaw: 0.0, resetPan: true });
     if (obs === 'dyno') switchTab('dyno');
+    if (obs === 'tilt' || obs === 'cliff' || obs === 'corridor' || obs === 'cobble') {
+      switchTab('tests');
+      if (obs === 'tilt') R.setView({ camMode: 'orbit', yaw: 0.72, pitch: 0.28, dist: 2.05, resetPan: true });
+      else if (obs === 'cliff') R.setView({ camMode: 'orbit', yaw: 1.05, pitch: 0.34, dist: 2.35, resetPan: true });
+      else if (obs === 'corridor') R.setView({ camMode: 'chase', yaw: 0.0, pitch: 0.42, dist: 1.85, resetPan: true });
+      else if (obs === 'cobble') R.setView({ camMode: 'chase', yaw: 0.0, pitch: 0.36, dist: 1.75, resetPan: true });
+      syncCamButtons(vs.camMode);
+    }
     if (obs === 'field') appendLog('[MAP] Природный горный полигон: ручей (+9°C), высокая трава (+48% сопр.), подъём 265 мм и валуны.');
     A.playClick(480);
   }
@@ -911,7 +919,94 @@
     const schMod = document.getElementById('schematicModal');
     if (schMod && !schMod.classList.contains('hidden')) updateSchematicLive(sim);
 
+    // Sync Live 6-Test Engineering Lab Panel (KPIs, badges, and 6-Hour Cold-Chain Chart!)
+    if (P.lab) {
+      const L = P.lab;
+      const setTxt = (id, t, col) => { const el = document.getElementById(id); if (el) { el.textContent = t; if (col) el.style.color = col; } };
+      // 1. Tilt Table
+      setTxt('labTiltRes', L.tilt.result, L.tilt.result.startsWith('PASS') ? '#22c55e' : (L.tilt.result.includes('ОПРОК') ? '#ef4444' : '#38bdf8'));
+      setTxt('valTiltDeg', `${L.tilt.angleDeg.toFixed(1)}°`);
+      const slTilt = document.getElementById('slTiltDeg');
+      if (slTilt && L.tilt.autoRamp) slTilt.value = L.tilt.angleDeg.toFixed(1);
+      setTxt('kpiTiltLoad', `${L.tilt.uphillLoadN.toFixed(0)} Н · ${L.tilt.marginPct}%`, L.tilt.marginPct < 20 ? '#ef4444' : '#38bdf8');
+      setTxt('kpiTiltCrit', `${L.tilt.critDeg > 0 ? L.tilt.critDeg.toFixed(1) + '°' : '—'} / ${L.tilt.tipDeg > 0 ? L.tilt.tipDeg.toFixed(1) + '°' : '—'}`);
+      // 2. Cliff Edge
+      setTxt('labCliffRes', L.cliff.result, L.cliff.result.startsWith('PASS') ? '#22c55e' : (L.cliff.result.startsWith('FAIL') ? '#ef4444' : '#38bdf8'));
+      setTxt('kpiCliffStop', `${L.cliff.stopDistCm.toFixed(1)} см`, L.cliff.fellOff ? '#ef4444' : '#22c55e');
+      setTxt('kpiCliffOver', `${L.cliff.overhangMm} мм`, L.cliff.overhangMm > 260 ? '#ef4444' : '#f59e0b');
+      setTxt('btnCliffBrakeTog', `Авто-тормоз: ${P.hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'}`);
+      // 3. Corridor + Elevator
+      setTxt('labCorrRes', L.corridor.result, L.corridor.result.startsWith('PASS') ? '#22c55e' : (L.corridor.wallHits > 0 ? '#f59e0b' : '#38bdf8'));
+      const tfL = sim.sensors && sim.sensors.sideTof;
+      if (tfL && tfL.length === 2) setTxt('kpiCorrTof', `L ${tfL[0].mm} · R ${tfL[1].mm} мм`);
+      setTxt('kpiCorrMin', `${L.corridor.minClearMm < 900 ? L.corridor.minClearMm + ' мм' : '—'} / ${L.corridor.wallHits}`, L.corridor.wallHits > 0 ? '#ef4444' : '#22c55e');
+      // 4. Cobblestone Vibration
+      setTxt('labCobRes', L.cobble.zone !== 'СТАРТ' && L.cobble.autoRun ? L.cobble.zone : L.cobble.result, L.cobble.vialPeakG > 1.85 ? '#f59e0b' : '#22c55e');
+      setTxt('kpiCobG', `${L.cobble.chassisPeakG.toFixed(2)} / ${L.cobble.vialPeakG.toFixed(2)} G`, L.cobble.vialPeakG > 1.85 ? '#ef4444' : '#38bdf8');
+      setTxt('kpiCobIso', `×${L.cobble.isolRatio.toFixed(1)} · ±${L.cobble.hxNoiseG.toFixed(1)} г`);
+      // 5. 6-Hour Cold Chain
+      setTxt('labColdRes', L.cold.result, L.cold.breachH >= 0 ? '#ef4444' : (L.cold.result.startsWith('PASS') ? '#22c55e' : '#38bdf8'));
+      setTxt('kpiColdVal', `${L.cold.elapsedH.toFixed(2)}ч · +${sim.temp.boxCold.toFixed(1)}°C`, sim.temp.boxCold > 8.0 ? '#ef4444' : '#38bdf8');
+      setTxt('kpiColdPcm', `${Math.round(L.cold.pcmPct)}% · ~${L.cold.autonomyH.toFixed(1)}ч`, L.cold.pcmPct < 15 ? '#ef4444' : '#22c55e');
+      const btnCS = document.getElementById('btnColdStart');
+      if (btnCS) btnCS.querySelector('span').textContent = L.cold.running ? 'Пауза' : 'Старт 6ч';
+      drawColdChart(L.cold);
+      // 6. Dust-Filter Clogging & Thermal Stress
+      setTxt('labDustRes', L.dust.result, L.dust.throttled ? '#ef4444' : (L.dust.result === 'ПЕРЕГРЕВ' ? '#f59e0b' : '#22c55e'));
+      setTxt('kpiDustFlow', `${L.dust.flowPct}% · ${L.dust.deltaP_Pa.toFixed(1)} Па`, L.dust.flowPct < 45 ? '#ef4444' : '#38bdf8');
+      const maxB = Math.max(sim.temp.btsL, sim.temp.btsR);
+      setTxt('kpiDustTemp', `${sim.temp.rpi.toFixed(0)}°C / ${maxB.toFixed(0)}°C`, (sim.temp.rpi >= 80 || maxB > 70) ? '#ef4444' : '#22c55e');
+    }
+
     if (vs.selectedPartId) refreshInspector();
+  }
+
+  // Live 6-Hour Cold-Chain Endurance Graph (DS18B20 °C vs Hours 0..6h with WHO +2..+8°C Safe Corridor!)
+  function drawColdChart(cold) {
+    const cv = document.getElementById('coldCanvas');
+    if (!cv || cv.offsetParent === null) return;
+    const ctx = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    const isLight = document.body.classList.contains('theme-light');
+    ctx.fillStyle = isLight ? '#ffffff' : '#0b0e14';
+    ctx.fillRect(0, 0, w, h);
+    const padL = 26, padR = 8, padT = 8, padB = 16;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    const yOf = t => padT + ph * (1 - Math.max(0, Math.min(1, t / 20.0)));
+    // WHO Safe Vaccine Band (+2°C .. +8°C)
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+    ctx.fillRect(padL, yOf(8), pw, yOf(2) - yOf(8));
+    // +8°C Red WHO Alarm Threshold
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(padL, yOf(8)); ctx.lineTo(w - padR, yOf(8)); ctx.stroke();
+    ctx.setLineDash([]);
+    // Grid ticks (0h..6h, 0..20°C)
+    ctx.fillStyle = isLight ? '#64748b' : '#94a3b8';
+    ctx.font = '9px monospace'; ctx.textAlign = 'right';
+    ctx.fillText('16°', padL - 3, yOf(16) + 3);
+    ctx.fillText('8°',  padL - 3, yOf(8) + 3);
+    ctx.fillText('2°',  padL - 3, yOf(2) + 3);
+    ctx.textAlign = 'center';
+    for (let hr = 0; hr <= 6; hr += 2) {
+      const gx = padL + (hr / 6) * pw;
+      ctx.fillText(`${hr}ч`, gx, h - 4);
+    }
+    if (!cold.curve || cold.curve.length < 2) {
+      ctx.fillStyle = isLight ? '#94a3b8' : '#475569';
+      ctx.fillText('Нажми «Старт 6ч» для графика DS18B20', padL + pw * 0.5, padT + ph * 0.52);
+      return;
+    }
+    // Plot live DS18B20 temperature curve
+    ctx.strokeStyle = cold.breachH >= 0 ? '#ef4444' : '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < cold.curve.length; i++) {
+      const pt = cold.curve[i];
+      const px = padL + (Math.min(6, pt.h) / 6) * pw;
+      const py = yOf(pt.tempC);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
   }
 
   function toggleSchematic() {
@@ -1101,6 +1196,116 @@
     document.querySelectorAll('.wmult-btn').forEach(x => x.classList.toggle('active', x === b));
     A.playClick(520);
   }));
+
+  // ==================== 6 REAL-LIFE ENGINEERING LAB CONTROLS WIRING ====================
+  document.getElementById('btnTiltRoll').addEventListener('click', () => {
+    P.lab.tilt.mode = 'roll';
+    document.getElementById('btnTiltRoll').classList.add('active');
+    document.getElementById('btnTiltPitch').classList.remove('active');
+    setMap('tilt');
+  });
+  document.getElementById('btnTiltPitch').addEventListener('click', () => {
+    P.lab.tilt.mode = 'pitch';
+    document.getElementById('btnTiltPitch').classList.add('active');
+    document.getElementById('btnTiltRoll').classList.remove('active');
+    setMap('tilt');
+  });
+  document.getElementById('btnTiltAuto').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'tilt') setMap('tilt');
+    P.startTiltRamp(P.lab.tilt.mode);
+    A.playClick(680);
+  });
+  document.getElementById('btnTiltZero').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'tilt') setMap('tilt');
+    P.setTiltTarget(0);
+    document.getElementById('slTiltDeg').value = 0;
+    A.playClick(440);
+  });
+  document.getElementById('slTiltDeg').addEventListener('input', e => {
+    if (P.cfg.obsType !== 'tilt') setMap('tilt');
+    P.setTiltTarget(Number(e.target.value));
+  });
+
+  document.querySelectorAll('.cspeed-btn').forEach(b => b.addEventListener('click', () => {
+    P.lab.cliff.targetSpeed = Number(b.dataset.cspeed);
+    document.querySelectorAll('.cspeed-btn').forEach(x => x.classList.toggle('active', x === b));
+    A.playClick(540);
+  }));
+  document.getElementById('btnCliffGo').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'cliff') setMap('cliff');
+    P.startCliffTest(P.lab.cliff.targetSpeed);
+    A.playClick(700);
+  });
+  document.getElementById('btnCliffBrakeTog').addEventListener('click', () => runHardwareAction('toggleCliffBrake'));
+
+  document.getElementById('btnCorrAuto').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'corridor') setMap('corridor');
+    P.startCorridorDock();
+    A.playClick(700);
+  });
+  document.getElementById('btnElevDoor').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'corridor') setMap('corridor');
+    P.toggleElevatorDoor();
+  });
+
+  document.getElementById('btnCobAuto').addEventListener('click', () => {
+    if (P.cfg.obsType !== 'cobble') setMap('cobble');
+    P.startCobbleTest();
+    A.playClick(700);
+  });
+  document.getElementById('btnCobOpen').addEventListener('click', () => setMap('cobble'));
+
+  document.querySelectorAll('.cmult-btn').forEach(b => b.addEventListener('click', () => {
+    P.lab.cold.speedMult = Number(b.dataset.cmult);
+    document.querySelectorAll('.cmult-btn').forEach(x => x.classList.toggle('active', x === b));
+    A.playClick(540);
+  }));
+  document.getElementById('btnColdStart').addEventListener('click', () => {
+    if (P.lab.cold.running) P.stopColdChainTest();
+    else P.startColdChainTest();
+    A.playClick(680);
+  });
+  document.getElementById('btnColdReset').addEventListener('click', () => { P.resetColdChainTest(); A.playClick(440); });
+  document.getElementById('slColdAmb').addEventListener('input', e => {
+    P.lab.cold.ambientC = Number(e.target.value);
+    document.getElementById('valColdAmb').textContent = `+${e.target.value}°C`;
+  });
+  document.getElementById('chkHeatShield').addEventListener('change', e => {
+    P.lab.cold.shieldOn = e.target.checked;
+    appendLog(`[COLD-6H] Фольгированный теплоэкран от RPi 5: ${e.target.checked ? 'УСТАНОВЛЕН (утечка 0.35 Вт)' : 'СНЯТ (утечка 2.85 Вт!)'}.`);
+    A.playSwitchToggle(e.target.checked);
+  });
+  document.getElementById('chkColdLids').addEventListener('change', e => {
+    P.lab.cold.autoLidCycles = e.target.checked;
+    A.playClick(520);
+  });
+
+  document.getElementById('slDustClog').addEventListener('input', e => {
+    P.lab.dust.clogPct = Number(e.target.value);
+    document.getElementById('valDustClog').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('btnDustStress').addEventListener('click', () => {
+    P.lab.dust.stressActive = !P.lab.dust.stressActive;
+    const b = document.getElementById('btnDustStress');
+    b.classList.toggle('active-orange', P.lab.dust.stressActive);
+    b.querySelector('span').textContent = P.lab.dust.stressActive ? 'Термостресс: ВКЛ!' : 'Термостресс: ВЫКЛ';
+    if (P.lab.dust.stressActive && !vs.showAirflow) toggleAirflow();
+    appendLog(`[DUST] Термостресс отсека (CPU 96% + нагрузка BTS7960): ${P.lab.dust.stressActive ? 'ВКЛ' : 'ВЫКЛ'}.`);
+    A.playSwitchToggle(P.lab.dust.stressActive);
+  });
+  document.getElementById('btnDustClean').addEventListener('click', () => {
+    P.lab.dust.clogPct = 0;
+    P.lab.dust.stressActive = false;
+    P.lab.dust.peakRpiC = P.sim.temp.rpi;
+    P.lab.dust.peakBtsC = Math.max(P.sim.temp.btsL, P.sim.temp.btsR);
+    document.getElementById('slDustClog').value = 0;
+    document.getElementById('valDustClog').textContent = '0%';
+    const b = document.getElementById('btnDustStress');
+    b.classList.remove('active-orange');
+    b.querySelector('span').textContent = 'Термостресс: ВЫКЛ';
+    appendLog('[DUST] Все 8 пылевых сеток продуты (0% забивки) — поток CFD восстановлен до 100%!');
+    A.playClick(700);
+  });
   document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
   document.getElementById('btnFocusPart').addEventListener('click', () => {
     if (vs.selectedPartId && R.focusPart(vs.selectedPartId)) {

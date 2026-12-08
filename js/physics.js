@@ -181,6 +181,100 @@ window.MedBot = window.MedBot || {};
     drumPairHalfGap: 0.056
   };
 
+  // Engineering Test Lab Geometry Constants (Tilt Table, Cliff Landing, Narrow 76 cm Corridor + Elevator, Cobblestone Shaker)
+  const TILT_GEO = { zPivot: 0.56, halfX: 0.74, halfY: 0.64 };
+  const CLIFF_GEO = { xStart: -1.55, edgeX: 1.05, halfY: 0.85, deckH: 0.34 };
+  const CORRIDOR_GEO = {
+    xStart: -1.85, xPortal: 1.15, xPortalEnd: 1.32, xCabinEnd: 2.55,
+    halfW: 0.57, doorHalfW: 0.38, cabinHalfW: 0.62, wallH: 1.25
+  };
+
+  // Live Engineering Test Lab State (All 6 Real-Life Validation Tests!)
+  const lab = {
+    tilt: {
+      mode: 'roll', angleDeg: 0, targetDeg: 0, autoRamp: false,
+      critDeg: 0, tipDeg: 0, uphillLoadN: 75, marginPct: 100,
+      hydraulicFlow: 0, result: 'ГОТОВ'
+    },
+    cliff: {
+      autoRun: false, targetSpeed: 0.55, braking: false, brakeStartX: 0,
+      stopDistCm: 0, overhangMm: 0, fellOff: false, alarmSoundFlag: false, result: 'ГОТОВ'
+    },
+    corridor: {
+      autoDock: false, phase: 'idle', doorOpen: 0.0, doorTarget: 0.0,
+      doorMoving: false, chimeFlag: false, minClearMm: 999, wallHits: 0,
+      hitCooldown: 0, dockTimeS: 0, result: 'ГОТОВ'
+    },
+    cobble: {
+      autoRun: false, zone: 'СТАРТ', chassisPeakG: 1.0, vialPeakG: 1.0,
+      isolRatio: 2.6, hxNoiseG: 0.0, vialZ: 0, vialVz: 0,
+      clinkFlag: false, thumpFlag: 0, result: 'ГОТОВ'
+    },
+    cold: {
+      running: false, speedMult: 60, ambientC: 32.0, shieldOn: true,
+      autoLidCycles: true, elapsedH: 0.0, pcmPct: 100.0, breachH: -1,
+      autonomyH: 8.4, curve: [], lastSampleH: -1, lidCycleIdx: 0,
+      breachSoundFlag: false, result: 'ГОТОВ'
+    },
+    dust: {
+      clogPct: 0, stressActive: false, throttled: false, deltaP_Pa: -4.2,
+      flowPct: 100, peakRpiC: 42.0, peakBtsC: 25.0,
+      throttleSoundFlag: false, result: 'НОРМА'
+    }
+  };
+
+  function tiltHeightAt(x, y) {
+    const rad = (lab.tilt.angleDeg * Math.PI) / 180;
+    const coord = lab.tilt.mode === 'roll' ? y : x;
+    return TILT_GEO.zPivot + coord * Math.tan(rad);
+  }
+
+  function cobbleHeightAt(x, y) {
+    if (Math.abs(y) > 0.64 || x < -0.92 || x > 2.55) return 0;
+    // Zone 1: Hospital Tile Expansion Joints (sharp 11 mm transverse ridges every 36 cm)
+    if (x >= -0.85 && x < 0.25) {
+      const ph = ((x + 0.85) % 0.36);
+      if (ph < 0.055) return 0.011 * Math.sin((ph / 0.055) * Math.PI);
+      return 0;
+    }
+    // Zone 2: Staggered Asymmetric Belgian Granite Cobblestones (left/right opposite phase -> challenges rocker-bogie!)
+    if (x >= 0.25 && x < 1.45) {
+      const sideOff = y >= 0 ? 0.0 : 0.11;
+      const sx = Math.sin(((x - 0.25 + sideOff) / 0.22) * Math.PI * 2);
+      const sy = Math.cos((y / 0.16) * Math.PI);
+      return Math.max(0, 0.012 + 0.011 * sx * (0.65 + 0.35 * sy));
+    }
+    // Zone 3: Sinusoidal Washboard "Стиральная доска" (26 mm peak-to-peak, 32 cm pitch — worst-case resonance!)
+    if (x >= 1.45 && x <= 2.45) {
+      const fade = Math.min(1, (x - 1.45) / 0.12, (2.45 - x) / 0.12);
+      return fade * 0.013 * (1.0 - Math.cos(((x - 1.45) / 0.32) * Math.PI * 2));
+    }
+    return 0;
+  }
+
+  function getCorridorWalls() {
+    const g = CORRIDOR_GEO;
+    const walls = [
+      // Narrow hospital corridor left & right walls (inner clear width = 1.14 m)
+      { x0: g.xStart, x1: g.xPortal, y0:  g.halfW, y1:  0.84, h: g.wallH, tag: 'corrWall' },
+      { x0: g.xStart, x1: g.xPortal, y0: -0.84,    y1: -g.halfW, h: g.wallH, tag: 'corrWall' },
+      // Stainless steel tight elevator portal jambs (inner clear opening = EXACT 76 cm!)
+      { x0: g.xPortal, x1: g.xPortalEnd, y0:  g.doorHalfW, y1:  0.84, h: g.wallH, tag: 'portal' },
+      { x0: g.xPortal, x1: g.xPortalEnd, y0: -0.84,        y1: -g.doorHalfW, h: g.wallH, tag: 'portal' },
+      // Elevator cabin side & back walls
+      { x0: g.xPortalEnd, x1: g.xCabinEnd, y0:  g.cabinHalfW, y1:  0.84, h: g.wallH, tag: 'cabinWall' },
+      { x0: g.xPortalEnd, x1: g.xCabinEnd, y0: -0.84,         y1: -g.cabinHalfW, h: g.wallH, tag: 'cabinWall' },
+      { x0: g.xCabinEnd,  x1: g.xCabinEnd + 0.16, y0: -0.84,  y1:  0.84, h: g.wallH, tag: 'cabinWall' }
+    ];
+    // Animated sliding elevator doors (solid when closed, slide cleanly into pockets as doorOpen 0 -> 1!)
+    const slide = lab.corridor.doorOpen * 0.39;
+    if (lab.corridor.doorOpen < 0.94) {
+      walls.push({ x0: g.xPortal + 0.06, x1: g.xPortal + 0.11, y0:  slide,        y1:  0.39 + slide, h: g.wallH - 0.05, tag: 'elevDoor' });
+      walls.push({ x0: g.xPortal + 0.06, x1: g.xPortal + 0.11, y0: -0.39 - slide, y1: -slide,       h: g.wallH - 0.05, tag: 'elevDoor' });
+    }
+    return walls;
+  }
+
   const input = {
     throttle: 0,           // -1..+1 (W/S, Up/Down, Gamepad, UI)
     steer: 0,              // -1..+1 (A=+1 left, D=-1 right)
@@ -315,6 +409,17 @@ window.MedBot = window.MedBot || {};
       blocks.push({ x0:  0.25, x1:  1.50, y0: -hw, y1: hw, h: dh,        stripe: false, color: [0.24,0.28,0.34,1], dyno: true });
       return blocks;
     }
+    if (cfg.obsType === 'tilt' || cfg.obsType === 'cobble' || cfg.obsType === 'corridor') {
+      return blocks;
+    }
+    if (cfg.obsType === 'cliff') {
+      const cg = CLIFF_GEO;
+      // Elevated tiled hospital landing (z = 0.34 m) + sheer 33 cm cliff drop at x = 1.05 + descending concrete stairs!
+      blocks.push({ x0: cg.xStart, x1: cg.edgeX, y0: -cg.halfY, y1: cg.halfY, h: cg.deckH, stripe: false, color: [0.76,0.80,0.86,1], cliffDeck: true });
+      blocks.push({ x0: 1.38, x1: 1.74, y0: -cg.halfY, y1: cg.halfY, h: 0.20, stripe: false, color: [0.58,0.62,0.68,1] });
+      blocks.push({ x0: 1.74, x1: 2.10, y0: -cg.halfY, y1: cg.halfY, h: 0.10, stripe: false, color: [0.54,0.58,0.64,1] });
+      return blocks;
+    }
     if (H > 0.002) {
       if (cfg.obsType === 'dyno') {
       base.x = -1.15; base.y = 0.0;
@@ -354,6 +459,18 @@ window.MedBot = window.MedBot || {};
     } else if (cfg.obsType === 'dyno') {
       base.x = -1.15; base.y = 0.0;
       post = { x: DYNO_GEO.xCenter, y: DYNO_GEO.yCenter, z: DYNO_GEO.deckH };
+    } else if (cfg.obsType === 'tilt') {
+      base.x = 0.0; base.y = 0.0; base.z = TILT_GEO.zPivot;
+      post = { x: 0.0, y: 0.0, z: TILT_GEO.zPivot };
+    } else if (cfg.obsType === 'cliff') {
+      base.x = -0.85; base.y = 0.0; base.z = CLIFF_GEO.deckH;
+      post = { x: 0.65, y: 0.0, z: CLIFF_GEO.deckH };
+    } else if (cfg.obsType === 'corridor') {
+      base.x = -1.15; base.y = 0.14; base.z = 0.0;
+      post = { x: 1.92, y: 0.0, z: 0.0 };
+    } else if (cfg.obsType === 'cobble') {
+      base.x = -1.25; base.y = 0.0; base.z = 0.0;
+      post = { x: 2.68, y: 0.0, z: 0.0 };
     } else if (cfg.obsType === 'clinic') {
       base.x = -1.15; base.y = 0.0;
       post = { x: 1.70, y: 0.0, z: H > 0.002 ? H : 0 };
@@ -368,6 +485,8 @@ window.MedBot = window.MedBot || {};
   }
 
   function terrainHeightAt(x, y, blocks) {
+    if (cfg.obsType === 'tilt') return tiltHeightAt(x, y);
+    if (cfg.obsType === 'cobble') return cobbleHeightAt(x, y);
     let h = cfg.obsType === 'field' ? fieldHeightAt(x, y) : 0;
     const list = blocks || getObstacleBlocks();
     for (let i = 0; i < list.length; i++) {
@@ -381,12 +500,23 @@ window.MedBot = window.MedBot || {};
   function solveWheelContacts3D(wx, wy, wz, blocks) {
     const R = CONST.R_WHEEL;
     const WALL_EPS = 0.004;
-    let baseFloorH = cfg.obsType === 'field' ? fieldHeightAt(wx, wy) : 0;
+    let baseFloorH = cfg.obsType === 'field' ? fieldHeightAt(wx, wy) : (cfg.obsType === 'tilt' ? tiltHeightAt(wx, wy) : (cfg.obsType === 'cobble' ? cobbleHeightAt(wx, wy) : 0));
     let nx = 0, ny = 0, nz = 1;
     if (cfg.obsType === 'field') {
       const e = 0.04;
       const gx = (fieldHeightAt(wx + e, wy) - fieldHeightAt(wx - e, wy)) / (2 * e);
       const gy = (fieldHeightAt(wx, wy + e) - fieldHeightAt(wx, wy - e)) / (2 * e);
+      const gl = Math.hypot(gx, gy, 1.0) || 1;
+      nx = -gx / gl; ny = -gy / gl; nz = 1.0 / gl;
+    } else if (cfg.obsType === 'tilt') {
+      const rad = (lab.tilt.angleDeg * Math.PI) / 180;
+      if (lab.tilt.mode === 'roll') { nx = 0; ny = -Math.sin(rad); nz = Math.cos(rad); }
+      else { nx = -Math.sin(rad); ny = 0; nz = Math.cos(rad); }
+      return { zMin: baseFloorH + R / Math.max(0.55, Math.cos(rad)), baseFloorH, nx, ny, nz, onWall: false, wallH: 0, wallNx: 0, wallNy: 0, pushX: 0, pushY: 0 };
+    } else if (cfg.obsType === 'cobble') {
+      const e = 0.025;
+      const gx = (cobbleHeightAt(wx + e, wy) - cobbleHeightAt(wx - e, wy)) / (2 * e);
+      const gy = (cobbleHeightAt(wx, wy + e) - cobbleHeightAt(wx, wy - e)) / (2 * e);
       const gl = Math.hypot(gx, gy, 1.0) || 1;
       nx = -gx / gl; ny = -gy / gl; nz = 1.0 / gl;
     }
@@ -480,7 +610,11 @@ window.MedBot = window.MedBot || {};
       }
       for (let i = 0; i < CLINIC_PROPS.length; i++) {
         const p = CLINIC_PROPS[i];
-        if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1);
+        if (cfg.obsType === 'clinic' || (p.tag === 'beacon' && cfg.obsType !== 'corridor' && cfg.obsType !== 'tilt' && cfg.obsType !== 'cliff' && cfg.obsType !== 'cobble')) hitAABB(p.x0, p.x1, p.y0, p.y1);
+      }
+      if (cfg.obsType === 'corridor') {
+        const cws = getCorridorWalls();
+        for (let i = 0; i < cws.length; i++) hitAABB(cws[i].x0, cws[i].x1, cws[i].y0, cws[i].y1);
       }
     }
     if (blocks) {
@@ -588,7 +722,11 @@ window.MedBot = window.MedBot || {};
       }
       for (let i = 0; i < CLINIC_PROPS.length; i++) {
         const p = CLINIC_PROPS[i];
-        if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitAABB(p.x0, p.x1, p.y0, p.y1, p.tag !== 'beacon');
+        if (cfg.obsType === 'clinic' || (p.tag === 'beacon' && cfg.obsType !== 'corridor' && cfg.obsType !== 'tilt' && cfg.obsType !== 'cliff' && cfg.obsType !== 'cobble')) hitAABB(p.x0, p.x1, p.y0, p.y1, p.tag !== 'beacon');
+      }
+      if (cfg.obsType === 'corridor') {
+        const cws = getCorridorWalls();
+        for (let i = 0; i < cws.length; i++) hitAABB(cws[i].x0, cws[i].x1, cws[i].y0, cws[i].y1, false);
       }
     }
     if (blocks) {
@@ -689,7 +827,11 @@ window.MedBot = window.MedBot || {};
           hitBoxTof(ARENA_BOUNDS.xMin, ARENA_BOUNDS.xMax, ARENA_BOUNDS.yMax, ARENA_BOUNDS.yMax + 0.2);
         } else {
           for (let k = 0; k < CLINIC_WALLS.length; k++) { const w = CLINIC_WALLS[k]; hitBoxTof(w.x0, w.x1, w.y0, w.y1); }
-          for (let k = 0; k < CLINIC_PROPS.length; k++) { const p = CLINIC_PROPS[k]; if (cfg.obsType === 'clinic' || p.tag === 'beacon') hitBoxTof(p.x0, p.x1, p.y0, p.y1); }
+          for (let k = 0; k < CLINIC_PROPS.length; k++) { const p = CLINIC_PROPS[k]; if (cfg.obsType === 'clinic' || (p.tag === 'beacon' && cfg.obsType !== 'corridor' && cfg.obsType !== 'tilt' && cfg.obsType !== 'cliff' && cfg.obsType !== 'cobble')) hitBoxTof(p.x0, p.x1, p.y0, p.y1); }
+          if (cfg.obsType === 'corridor') {
+            const cws = getCorridorWalls();
+            for (let k = 0; k < cws.length; k++) hitBoxTof(cws[k].x0, cws[k].x1, cws[k].y0, cws[k].y1);
+          }
           if (cfg.obsType === 'clinic' && cfg.showPeople) {
             for (let k = 0; k < people.length; k++) { const pe = people[k]; if (pe.active) hitBoxTof(pe.x - 0.22, pe.x + 0.22, pe.y - 0.22, pe.y + 0.22); }
           }
@@ -785,14 +927,20 @@ window.MedBot = window.MedBot || {};
     const bp = getBaseAndPostPos();
     const wth = getWeather();
     const initBlocks = getObstacleBlocks();
-    const startX = (cfg.obsType === 'clinic' || cfg.obsType === 'dyno' || cfg.obsType === 'field') ? bp.base.x : -0.34;
-    const startY = 0.0;
+    const startX = (cfg.obsType === 'clinic' || cfg.obsType === 'dyno' || cfg.obsType === 'field' || cfg.obsType === 'tilt' || cfg.obsType === 'cliff' || cfg.obsType === 'corridor' || cfg.obsType === 'cobble') ? bp.base.x : -0.34;
+    const startY = bp.base.y || 0.0;
+    const startYaw = cfg.obsType === 'corridor' ? -0.08 : 0.0;
+    // Reset per-scenario lab run metrics on reset
+    lab.tilt.angleDeg = 0; lab.tilt.targetDeg = 0; lab.tilt.autoRamp = false; lab.tilt.critDeg = 0; lab.tilt.tipDeg = 0; lab.tilt.hydraulicFlow = 0; lab.tilt.result = 'ГОТОВ';
+    lab.cliff.autoRun = false; lab.cliff.braking = false; lab.cliff.stopDistCm = 0; lab.cliff.overhangMm = 0; lab.cliff.fellOff = false; lab.cliff.result = 'ГОТОВ';
+    lab.corridor.autoDock = false; lab.corridor.phase = 'idle'; lab.corridor.doorOpen = 0; lab.corridor.doorTarget = 0; lab.corridor.doorMoving = false; lab.corridor.minClearMm = 999; lab.corridor.wallHits = 0; lab.corridor.dockTimeS = 0; lab.corridor.result = 'ГОТОВ';
+    lab.cobble.autoRun = false; lab.cobble.zone = 'СТАРТ'; lab.cobble.chassisPeakG = 1.0; lab.cobble.vialPeakG = 1.0; lab.cobble.hxNoiseG = 0; lab.cobble.vialZ = 0; lab.cobble.vialVz = 0; lab.cobble.result = 'ГОТОВ';
     const startGroundZ = terrainHeightAt(startX, startY, initBlocks);
     const prevWear = sim.wear ? Object.assign({}, sim.wear) : null;
     sim = {
       x: startX, y: startY, z: startGroundZ + CONST.Z_CHASSIS_NOM,
       vx: 0, vy: 0, vFwd: 0, vLat: 0, ax: 0, ay: 0, vz: 0,
-      yaw: 0, vyaw: 0,
+      yaw: startYaw, vyaw: 0,
       pitch: 0, vpitch: 0,
       roll: 0, vroll: 0,
       rockerAng: [0, 0],
@@ -1063,6 +1211,86 @@ window.MedBot = window.MedBot || {};
     emitLog('[DYNO] Фиксаторы сняты — можно съехать с диностенда (S).');
   }
 
+  // ==================== 6 REAL-LIFE ENGINEERING TEST LAB CONTROLLERS ====================
+  function startTiltRamp(mode) {
+    if (mode) lab.tilt.mode = mode;
+    if (cfg.obsType !== 'tilt') { cfg.obsType = 'tilt'; resetSim(); }
+    lab.tilt.angleDeg = 0; lab.tilt.targetDeg = 45; lab.tilt.autoRamp = true;
+    lab.tilt.critDeg = 0; lab.tilt.tipDeg = 0; lab.tilt.result = 'ПОДЪЁМ...';
+    sim.tipped = false; sim.pitch = 0; sim.roll = 0; sim.vpitch = 0; sim.vroll = 0;
+    emitLog(`[TILT] Авто-подъём стенда (${lab.tilt.mode === 'roll' ? 'БОКОВОЙ КРЕН' : 'ПРОДОЛЬНЫЙ ТАНГАЖ'}) 0° → 45°...`);
+  }
+  function setTiltTarget(deg) {
+    lab.tilt.autoRamp = false;
+    lab.tilt.targetDeg = clamp(deg, 0, 45);
+    if (lab.tilt.targetDeg < 2 && sim.tipped) { sim.tipped = false; lab.tilt.critDeg = 0; lab.tilt.tipDeg = 0; lab.tilt.result = 'ГОТОВ'; }
+  }
+  function startCliffTest(speedMs) {
+    if (speedMs) lab.cliff.targetSpeed = speedMs;
+    if (cfg.obsType !== 'cliff') cfg.obsType = 'cliff';
+    resetSim();
+    lab.cliff.autoRun = true;
+    lab.cliff.result = 'РАЗГОН...';
+    emitLog(`[CLIFF] Авто-разгон к обрыву (${lab.cliff.targetSpeed.toFixed(2)} м/с, TCRT5000: ${hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'})...`);
+  }
+  function startCorridorDock() {
+    if (cfg.obsType !== 'corridor') cfg.obsType = 'corridor';
+    resetSim();
+    lab.corridor.autoDock = true;
+    lab.corridor.phase = 'approach';
+    lab.corridor.result = 'СТЫКОВКА...';
+    emitLog('[CORRIDOR] Авто-стыковка в узкий проём лифта (76 см) по боковым лазерным ToF VL53L0X + PID...');
+  }
+  function toggleElevatorDoor() {
+    lab.corridor.doorTarget = lab.corridor.doorTarget > 0.5 ? 0.0 : 1.0;
+    lab.corridor.chimeFlag = true;
+    emitLog(`[LIFT] Двери лифта: ${lab.corridor.doorTarget > 0.5 ? 'ОТКРЫТИЕ' : 'ЗАКРЫТИЕ'}.`);
+  }
+  function startCobbleTest() {
+    if (cfg.obsType !== 'cobble') cfg.obsType = 'cobble';
+    resetSim();
+    lab.cobble.autoRun = true;
+    lab.cobble.result = 'ПРОГОН...';
+    emitLog('[COBBLE] Запущен вибротест: Стыки плитки → Гранитная брусчатка → Стиральная доска...');
+  }
+  function startColdChainTest() {
+    lab.cold.running = true;
+    lab.cold.elapsedH = 0;
+    lab.cold.breachH = -1;
+    lab.cold.curve = [];
+    lab.cold.lastSampleH = -1;
+    lab.cold.lidCycleIdx = 0;
+    lab.cold.result = 'ИДЁТ ТЕСТ...';
+    cfg.lidTargetOpen = false;
+    sim.lidOpen = 0;
+    sim.temp.boxCold = cfg.icePacksIn ? 3.6 : Math.max(4.0, lab.cold.ambientC - 2.0);
+    sim.temp.pcmKJ = cfg.icePacksIn ? 420.0 : 0.0;
+    if (sim.sensors && sim.sensors.ds18b20) {
+      sim.sensors.ds18b20.minC = sim.temp.boxCold;
+      sim.sensors.ds18b20.maxC = sim.temp.boxCold;
+      sim.sensors.ds18b20.alarmLogged = false;
+    }
+    emitLog(`[COLD-6H] Старт 6-часового теста холодовой цепи (×${lab.cold.speedMult}, T_среды +${lab.cold.ambientC.toFixed(0)}°C, экран RPi5: ${lab.cold.shieldOn ? 'ВКЛ' : 'ВЫКЛ'})...`);
+  }
+  function stopColdChainTest() {
+    lab.cold.running = false;
+    cfg.lidTargetOpen = false;
+    if (lab.cold.result === 'ИДЁТ ТЕСТ...') lab.cold.result = 'ПАУЗА';
+  }
+  function resetColdChainTest() {
+    lab.cold.running = false;
+    lab.cold.elapsedH = 0;
+    lab.cold.breachH = -1;
+    lab.cold.curve = [];
+    lab.cold.lastSampleH = -1;
+    lab.cold.lidCycleIdx = 0;
+    lab.cold.pcmPct = cfg.icePacksIn ? 100 : 0;
+    lab.cold.result = 'ГОТОВ';
+    cfg.lidTargetOpen = false;
+    sim.temp.boxCold = cfg.icePacksIn ? 3.8 : lab.cold.ambientC;
+    sim.temp.pcmKJ = cfg.icePacksIn ? 420.0 : 0.0;
+  }
+
   // ==================== MAIN 480 Hz 6-DOF PHYSICS STEP ====================
   function stepPhysics(dt) {
     const mp = computeMassProps();
@@ -1155,9 +1383,53 @@ window.MedBot = window.MedBot || {};
       }
     }
 
-    // Autonomous 2D A* Multi-Waypoint Nav2 Controller (with HRI Patient Yielding & LiDAR Fault Safety!)
+    // 0c. Live 6-Test Lab Scenario Controllers (Tilt Table, Cliff Braking, Corridor+Elevator, Cobblestone Shaker)
+    lab.tilt.hydraulicFlow = 0;
+    if (cfg.obsType === 'tilt') {
+      const tgtDeg = lab.tilt.autoRamp ? 45.0 : lab.tilt.targetDeg;
+      const maxRate = lab.tilt.autoRamp ? 2.6 : 14.0;
+      const diffD = tgtDeg - lab.tilt.angleDeg;
+      if (Math.abs(diffD) > 0.02) {
+        const stepD = clamp(diffD, -maxRate * dt, maxRate * dt);
+        lab.tilt.angleDeg = clamp(lab.tilt.angleDeg + stepD, 0, 45);
+        lab.tilt.hydraulicFlow = clamp(Math.abs(stepD) / (maxRate * dt + 1e-6), 0.25, 1.0);
+        if (lab.tilt.autoRamp && sim.tipped && lab.tilt.tipDeg > 0 && lab.tilt.angleDeg >= lab.tilt.tipDeg + 2.5) {
+          lab.tilt.autoRamp = false;
+          lab.tilt.targetDeg = lab.tilt.angleDeg;
+        }
+        if (lab.tilt.autoRamp && lab.tilt.angleDeg >= 44.95) {
+          lab.tilt.autoRamp = false;
+          lab.tilt.targetDeg = 45.0;
+          if (!sim.tipped) {
+            lab.tilt.result = 'PASS (>45°!)';
+            emitLog('[TILT:PASS] Робот выдержал полный крен 45° без опрокидывания!');
+          }
+        }
+      }
+    }
+    if (cfg.obsType === 'corridor') {
+      if (lab.corridor.hitCooldown > 0) lab.corridor.hitCooldown = Math.max(0, lab.corridor.hitCooldown - dt);
+      // Auto-call elevator door when approaching manually too!
+      if (!lab.corridor.autoDock && sim.x > 0.35 && sim.x < 1.38 && lab.corridor.doorTarget < 0.5) {
+        lab.corridor.doorTarget = 1.0;
+        lab.corridor.chimeFlag = true;
+      }
+      const dDiff = lab.corridor.doorTarget - lab.corridor.doorOpen;
+      lab.corridor.doorMoving = Math.abs(dDiff) > 0.008;
+      if (lab.corridor.doorMoving) {
+        lab.corridor.doorOpen = clamp(lab.corridor.doorOpen + Math.sign(dDiff) * Math.min(Math.abs(dDiff), 0.72 * dt), 0, 1);
+      }
+    }
+
+    // Autonomous 2D A* Multi-Waypoint Nav2 Controller (with HRI Patient Yielding, Lab Auto-Tests & LiDAR Fault Safety!)
     let cmdThr = input.throttle;
     let cmdSteer = input.steer;
+    const userManual = Math.abs(input.throttle) > 0.05 || Math.abs(input.steer) > 0.05 || input.brake;
+    if (userManual) {
+      if (lab.cliff.autoRun) lab.cliff.autoRun = false;
+      if (lab.corridor.autoDock) lab.corridor.autoDock = false;
+      if (lab.cobble.autoRun) lab.cobble.autoRun = false;
+    }
     if (dyno.locked && dyno.sweepActive) {
       dyno.sweepT += dt;
       cmdThr = 1.0; cmdSteer = 0;
@@ -1166,6 +1438,57 @@ window.MedBot = window.MedBot || {};
       if (dyno.sweepT >= 7.8) {
         dyno.sweepActive = false;
         emitLog(`[DYNO:DONE] Пик момента: ${dyno.peakTorqueNm.toFixed(1)} Н·м • Пик мощности: ${dyno.peakPowerW.toFixed(1)} Вт!`);
+      }
+    } else if (cfg.obsType === 'cliff' && lab.cliff.autoRun) {
+      if (!lab.cliff.braking) {
+        cmdThr = clamp(lab.cliff.targetSpeed / 0.72, 0.30, 1.0);
+        cmdSteer = clamp(-sim.yaw * 1.4 - sim.y * 0.6, -0.35, 0.35);
+      } else {
+        cmdThr = 0; cmdSteer = 0;
+      }
+    } else if (cfg.obsType === 'corridor' && lab.corridor.autoDock) {
+      lab.corridor.dockTimeS += dt;
+      const tf = sim.sensors && sim.sensors.sideTof;
+      const tofDiff = tf ? clamp(tf[0].dist - tf[1].dist, -0.35, 0.35) : (-sim.y * 2);
+      if (lab.corridor.phase === 'approach') {
+        cmdThr = 0.56;
+        cmdSteer = clamp(tofDiff * 1.35 - sim.yaw * 1.45, -0.55, 0.55);
+        if (sim.x >= 0.58) {
+          lab.corridor.phase = 'waitDoor';
+          lab.corridor.doorTarget = 1.0;
+          lab.corridor.chimeFlag = true;
+          emitLog('[LIFT] Вызов лифта — двери открываются (проём 76 см)...');
+        }
+      } else if (lab.corridor.phase === 'waitDoor') {
+        cmdThr = 0; cmdSteer = clamp(-sim.yaw * 1.6, -0.35, 0.35);
+        if (lab.corridor.doorOpen > 0.94 && Math.abs(sim.yaw) < 0.06) {
+          lab.corridor.phase = 'threading';
+          emitLog('[LIFT:ToF] Вход в проём 76 см по боковым VL53L0X (зазор ~7 см/борт)...');
+        }
+      } else if (lab.corridor.phase === 'threading') {
+        cmdThr = 0.44;
+        // True closed-loop VL53L0X side-wall centering!
+        cmdSteer = clamp(tofDiff * 1.85 - sim.y * 1.10 - sim.yaw * 1.65, -0.45, 0.45);
+        if (sim.x >= 0.95 && sim.x <= 1.48 && tf) {
+          const minSide = Math.min(tf[0].mm, tf[1].mm);
+          if (minSide < lab.corridor.minClearMm) lab.corridor.minClearMm = minSide;
+        }
+        if (sim.x >= 1.92) {
+          lab.corridor.phase = 'docked';
+          lab.corridor.autoDock = false;
+          lab.corridor.doorTarget = 0.0;
+          lab.corridor.chimeFlag = true;
+          lab.corridor.result = lab.corridor.wallHits === 0 ? 'PASS (В ЛИФТЕ)' : `КАСАНИЙ: ${lab.corridor.wallHits}`;
+          emitLog(`[LIFT:DONE] Парковка в лифте завершена за ${lab.corridor.dockTimeS.toFixed(1)} с! Мин. зазор ToF: ${lab.corridor.minClearMm} мм, касаний: ${lab.corridor.wallHits}.`);
+        }
+      }
+    } else if (cfg.obsType === 'cobble' && lab.cobble.autoRun) {
+      cmdThr = 0.72;
+      cmdSteer = clamp(-sim.yaw * 1.5 - sim.y * 0.9, -0.35, 0.35);
+      if (sim.x >= 2.62) {
+        lab.cobble.autoRun = false;
+        lab.cobble.result = lab.cobble.vialPeakG < 1.85 ? 'PASS (АМПУЛЫ ЦЕЛЫ)' : 'WARN (ПИК >1.85G)';
+        emitLog(`[COBBLE:DONE] Вибротест пройден! Пик шасси: ${lab.cobble.chassisPeakG.toFixed(2)}G → ампулы: ${lab.cobble.vialPeakG.toFixed(2)}G (виброизоляция ×${lab.cobble.isolRatio.toFixed(1)}).`);
       }
     } else if (navTarget) {
       if (faults.lidarFault) {
@@ -1232,18 +1555,64 @@ window.MedBot = window.MedBot || {};
     sim.vOcv = vOcv;
     sim.voltage = vEff;
 
-    // 2. Dynamic 3D Weight Transfer (Longitudinal pitch+accel, Lateral roll + Centrifugal Turn Force!)
+    // 2. Dynamic 3D Weight Transfer (Longitudinal pitch+accel, Lateral roll + Centrifugal Turn Force + Tilt Table Static Tipping!)
     const aCentLat = sim.vFwd * sim.vyaw; // +ay pushes CoM outward (right during left turn!)
-    const effComX = mp.comX - (mp.comZ * Math.sin(sim.pitch) + (sim.ax / CONST.G) * mp.comZ * 0.50);
-    const latLoadShift = (mp.comZ * (Math.sin(sim.roll) + (aCentLat + sim.ay * 0.35) / CONST.G)) / CONST.TRACK_B;
-    const leftFrac = clamp(0.5 - latLoadShift, 0.08, 0.92);
-    const rightFrac = 1.0 - leftFrac;
+    let effComX = mp.comX - (mp.comZ * Math.sin(sim.pitch) + (sim.ax / CONST.G) * mp.comZ * 0.50);
+    let latLoadShift = (mp.comZ * (Math.sin(sim.roll) + (aCentLat + sim.ay * 0.35) / CONST.G)) / CONST.TRACK_B;
+    let leftFrac = clamp(0.5 - latLoadShift, 0.08, 0.92);
+    let rightFrac = 1.0 - leftFrac;
 
-    const tipMargin = effComX - CONST.WX[2];
-    sim.stabilityPct = Math.round(clamp((tipMargin / Math.max(0.05, mp.comX - CONST.WX[2])) * 100, 0, 100));
-    sim.tipped = (sim.pitch * 180 / Math.PI > mp.alphaCritDeg - 1.0) || (tipMargin < -0.015);
+    if (cfg.obsType === 'tilt') {
+      const tRad = (lab.tilt.angleDeg * Math.PI) / 180;
+      const tanT = Math.tan(tRad);
+      if (lab.tilt.mode === 'roll') {
+        // Real ISO static roll transfer (includes 15% tire sidewall & suspension compliance!)
+        latLoadShift = (mp.comZ * tanT * 1.15) / CONST.TRACK_B;
+        leftFrac = clamp(0.5 - latLoadShift, 0.0, 1.0);
+        rightFrac = 1.0 - leftFrac;
+        lab.tilt.uphillLoadN = Math.max(0, totalW * Math.cos(tRad) * leftFrac);
+        lab.tilt.marginPct = Math.round(clamp((0.50 - latLoadShift) / 0.50 * 100, 0, 100));
+        if (leftFrac <= 0.015 && lab.tilt.critDeg === 0) {
+          lab.tilt.critDeg = lab.tilt.angleDeg;
+          emitLog(`[TILT:ROLL] Отрыв верхних колёс W1–W3 на угле ${lab.tilt.critDeg.toFixed(1)}° (масса ${mp.totalM.toFixed(1)} кг, ЦМ z=${Math.round(mp.comZ*1000)} мм)!`);
+        }
+        const tipRollNow = latLoadShift >= 0.54;
+        if (tipRollNow && !sim.tipped) {
+          lab.tilt.tipDeg = lab.tilt.angleDeg;
+          lab.tilt.result = lab.tilt.tipDeg >= 25 ? `PASS (${lab.tilt.tipDeg.toFixed(1)}° ≥ 25°)` : `ОПРОК. (${lab.tilt.tipDeg.toFixed(1)}°)`;
+          sim.impactEventG = Math.max(sim.impactEventG, 2.35);
+          emitLog(`[TILT:TIP] Опрокидывание на страховочный упор при боковом крене ${lab.tilt.tipDeg.toFixed(1)}°!`);
+        }
+        sim.tipped = tipRollNow;
+        sim.stabilityPct = lab.tilt.marginPct;
+      } else {
+        // Real ISO static pitch transfer (nose-up -> load shifts onto rear axle WX[2] = -0.26 m!)
+        effComX = mp.comX - mp.comZ * tanT * 1.12;
+        const pMargin = effComX - CONST.WX[2];
+        lab.tilt.marginPct = Math.round(clamp((pMargin / Math.max(0.05, mp.comX - CONST.WX[2])) * 100, 0, 100));
+        const frontShare = clamp(pMargin / (0.115 - CONST.WX[2]), 0.0, 0.90);
+        lab.tilt.uphillLoadN = Math.max(0, totalW * Math.cos(tRad) * frontShare);
+        if (frontShare <= 0.02 && lab.tilt.critDeg === 0) {
+          lab.tilt.critDeg = lab.tilt.angleDeg;
+          emitLog(`[TILT:PITCH] Отрыв передней пары W1/W4 на угле ${lab.tilt.critDeg.toFixed(1)}° (груз ${mp.effPayload.toFixed(1)} кг)!`);
+        }
+        const tipPitchNow = pMargin < -0.015;
+        if (tipPitchNow && !sim.tipped) {
+          lab.tilt.tipDeg = lab.tilt.angleDeg;
+          lab.tilt.result = lab.tilt.tipDeg >= 30 ? `PASS (${lab.tilt.tipDeg.toFixed(1)}° ≥ 30°)` : `ОПРОК. (${lab.tilt.tipDeg.toFixed(1)}°)`;
+          sim.impactEventG = Math.max(sim.impactEventG, 2.35);
+          emitLog(`[TILT:TIP] Опрокидывание назад на страховочный упор при тангаже ${lab.tilt.tipDeg.toFixed(1)}°!`);
+        }
+        sim.tipped = tipPitchNow;
+        sim.stabilityPct = lab.tilt.marginPct;
+      }
+    } else {
+      const tipMargin = effComX - CONST.WX[2];
+      sim.stabilityPct = Math.round(clamp((tipMargin / Math.max(0.05, mp.comX - CONST.WX[2])) * 100, 0, 100));
+      sim.tipped = (sim.pitch * 180 / Math.PI > mp.alphaCritDeg - 1.0) || (tipMargin < -0.015);
+    }
 
-    const bogieShare = clamp((effComX - CONST.WX[2]) / (0.115 - CONST.WX[2]), 0.06, 0.90);
+    const bogieShare = clamp((effComX - CONST.WX[2]) / (0.115 - CONST.WX[2]), cfg.obsType === 'tilt' ? 0.0 : 0.06, 0.90);
     const wShares = [bogieShare * 0.48, bogieShare * 0.52, 1.0 - bogieShare];
 
     // Heading & rotation cosines
@@ -1304,6 +1673,29 @@ window.MedBot = window.MedBot || {};
       }
       if (cf.alarm && hw.cliffBrakeOn && !input.turbo && cmdThr > 0.02) {
         cmdThr = 0;
+      }
+      // Cliff Edge Test Telemetry & Real Braking Distance Evaluation!
+      if (cfg.obsType === 'cliff') {
+        if (cf.alarm && !lab.cliff.braking) {
+          lab.cliff.braking = true;
+          lab.cliff.brakeStartX = sim.x;
+          lab.cliff.alarmSoundFlag = true;
+          if (hw.cliffBrakeOn && !input.turbo) lab.cliff.result = 'ТОРМОЗ!';
+        }
+        if (lab.cliff.braking && !lab.cliff.fellOff) {
+          lab.cliff.stopDistCm = Math.max(0, (sim.x - lab.cliff.brakeStartX) * 100);
+          lab.cliff.overhangMm = Math.round((sim.x + 0.325 - CLIFF_GEO.edgeX) * 1000);
+          if (sim.z < CLIFF_GEO.deckH + 0.09) {
+            lab.cliff.fellOff = true;
+            lab.cliff.autoRun = false;
+            lab.cliff.result = 'FAIL (СЪЕХАЛ!)';
+            emitLog(`[CLIFF:FAIL] Тормозного пути не хватило — робот съехал с площадки (свес ${lab.cliff.overhangMm} мм)!`);
+          } else if (Math.abs(sim.vFwd) < 0.015 && lab.cliff.autoRun) {
+            lab.cliff.autoRun = false;
+            lab.cliff.result = 'PASS (УДЕРЖАН!)';
+            emitLog(`[CLIFF:PASS] TCRT5000 удержал робота! Тормозной путь: ${lab.cliff.stopDistCm.toFixed(1)} см, свес бампера: ${lab.cliff.overhangMm} мм.`);
+          }
+        }
       }
     }
 
@@ -1468,10 +1860,18 @@ window.MedBot = window.MedBot || {};
       const tireGripMul = (tT > 62 ? Math.max(0.84, 1.0 - (tT - 62) * 0.006) : (1.0 + Math.min(0.03, Math.max(0, tT - 25) * 0.001))) * wearTireGrip;
       const muWheel = surf.mu * tireGripMul;
 
-      // 50 cm Clinic Vinyl Tile Grout Seam Micro-Vibration!
-      if (!w.inAir && !dyno.locked && Math.abs(w.z - CONST.R_WHEEL) < 0.008) {
+      // 50 cm Clinic Vinyl Tile Grout Seam + Cobblestone Shaker High-Frequency Shock Impulses!
+      if (!w.inAir && !dyno.locked) {
         const spPatch = Math.hypot(sim.vFwd - sim.vyaw * ly, sim.vLat + sim.vyaw * w.localX);
-        if (spPatch > 0.06) {
+        if (cfg.obsType === 'cobble' && spPatch > 0.05) {
+          const slopeX = Math.abs(c.nx);
+          if (slopeX > 0.03) {
+            const cobJolt = Math.min(2.1, slopeX * spPatch * 5.8);
+            w.tileJolt = cobJolt;
+            sumTileJolt += cobJolt * 0.42;
+            if (cobJolt > 0.55) lab.cobble.thumpFlag = Math.max(lab.cobble.thumpFlag, Math.min(1.0, cobJolt * 0.55));
+          }
+        } else if (Math.abs(w.z - CONST.R_WHEEL) < 0.008 && spPatch > 0.06) {
           const seamX = Math.abs((((w.x % 0.50) + 0.50) % 0.50) - 0.25);
           const seamY = Math.abs((((w.y % 0.50) + 0.50) % 0.50) - 0.25);
           if (seamX > 0.236 || seamY > 0.236) {
@@ -1844,11 +2244,26 @@ window.MedBot = window.MedBot || {};
     const F_belly = sim.bellyHit ? (0.30 * totalW * sim.bellyLoadFrac * Math.tanh((sim.vFwd || cmdThr * 0.1) * 10.0)) : 0;
     const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45) + F_aeroFwd;
 
+    const cliffHardBrake = (cfg.obsType === 'cliff' && lab.cliff.braking && hw.cliffBrakeOn && !input.turbo && sim.vFwd > 0.01);
     if (dyno.locked) {
       sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0; sim.ax = 0; sim.ay = 0; sim.stalled = false;
       sim.x += (DYNO_GEO.xCenter - sim.x) * Math.min(1, dt * 10);
       sim.y += (DYNO_GEO.yCenter - sim.y) * Math.min(1, dt * 10);
       sim.yaw += wrapAngle(0 - sim.yaw) * Math.min(1, dt * 10);
+    } else if (cfg.obsType === 'tilt' && !userManual) {
+      // On ISO Hydraulic Tilt Table: rubber downhill wheel-chock holds robot centered while testing pure static tipping stability!
+      sim.vFwd = 0; sim.vLat = 0; sim.vyaw = 0; sim.ax = 0; sim.ay = 0; sim.stalled = false;
+      sim.x += (0 - sim.x) * Math.min(1, dt * 12);
+      sim.y += (0 - sim.y) * Math.min(1, dt * 12);
+      sim.yaw += wrapAngle(0 - sim.yaw) * Math.min(1, dt * 12);
+    } else if (cliffHardBrake) {
+      // Real ESP32 TCRT5000 hardware emergency braking (limited by actual floor tire friction mu * g!)
+      const muFloor = surfaceMuAt(sim.x, sim.y).mu;
+      const aBrakeMax = muFloor * CONST.G * 0.88;
+      sim.ax = -aBrakeMax;
+      sim.vFwd = Math.max(0, sim.vFwd - aBrakeMax * dt);
+      sim.vLat *= Math.pow(0.05, dt * 10);
+      sim.vyaw *= Math.pow(0.05, dt * 10);
     } else if (sim.tipped || wallStall) {
       sim.vFwd *= Math.pow(0.02, dt * 12);
       sim.vLat *= Math.pow(0.02, dt * 12);
@@ -1941,7 +2356,7 @@ window.MedBot = window.MedBot || {};
     } else {
       for (let p = 0; p < CLINIC_PROPS.length; p++) {
         const pr = CLINIC_PROPS[p];
-        if (cfg.obsType !== 'clinic' && pr.tag !== 'beacon') continue;
+        if (cfg.obsType !== 'clinic' && !(pr.tag === 'beacon' && cfg.obsType !== 'corridor' && cfg.obsType !== 'tilt' && cfg.obsType !== 'cliff' && cfg.obsType !== 'cobble')) continue;
         const cx = clamp(sim.x, pr.x0, pr.x1), cyP = clamp(sim.y, pr.y0, pr.y1);
         const dx = sim.x - cx, dy = sim.y - cyP, d = Math.hypot(dx, dy);
         const rRobot = 0.34;
@@ -1950,6 +2365,32 @@ window.MedBot = window.MedBot || {};
           sim.x = cx + nx * rRobot;
           sim.y = cyP + ny * rRobot;
           sim.vFwd *= 0.2;
+        }
+      }
+      // Real Solid Wall + Tight 76 cm Doorway + Sliding Elevator Door Collision Pushback!
+      if (cfg.obsType === 'corridor') {
+        const cws = getCorridorWalls();
+        const rBotX = 0.30, rBotY = 0.312;
+        for (let k = 0; k < cws.length; k++) {
+          const cw = cws[k];
+          const cx = clamp(sim.x, cw.x0, cw.x1), cyW = clamp(sim.y, cw.y0, cw.y1);
+          const dx = sim.x - cx, dy = sim.y - cyW;
+          const penX = rBotX - Math.abs(dx), penY = rBotY - Math.abs(dy);
+          if (penX > 0 && penY > 0) {
+            if (penX < penY) {
+              sim.x = cx + (dx >= 0 ? rBotX : -rBotX);
+              sim.vFwd *= 0.15;
+            } else {
+              sim.y = cyW + (dy >= 0 ? rBotY : -rBotY);
+              sim.vLat = 0;
+            }
+            if (lab.corridor.hitCooldown <= 0 && (Math.abs(sim.vFwd) > 0.04 || Math.abs(sim.vLat) > 0.03)) {
+              lab.corridor.wallHits++;
+              lab.corridor.hitCooldown = 0.75;
+              sim.impactEventG = Math.max(sim.impactEventG, 1.45);
+              emitLog(`[CORRIDOR:TOUCH] Касание стены/проёма лифта (#${lab.corridor.wallHits})!`);
+            }
+          }
         }
       }
     }
@@ -1982,27 +2423,50 @@ window.MedBot = window.MedBot || {};
       sim.rockerAng[s] += (Math.atan2(0.5 * (w1.z + w2.z) - w3.z, Math.max(0.15, 0.5 * (w1.localX + w2.localX) - w3.localX)) - sim.rockerAng[s]) * Math.min(1, dt * 22);
       zSide[s] = (w1.z + w2.z + w3.z) / 3.0;
     }
-    // Centrifugal body lean during fast turns + Rocker-Bogie terrain roll!
-    const tPitch = sim.tipped ? (mp.alphaCritDeg * Math.PI / 180 + 0.16) : 0.5 * (sim.rockerAng[0] + sim.rockerAng[1]) * 0.62 - clamp(sim.ax * 0.015, -0.05, 0.05);
-    const tRoll = Math.atan2(zSide[0] - zSide[1], CONST.TRACK_B) + clamp((aCentLat * mp.comZ) / (CONST.G * CONST.TRACK_B) * 0.35, -0.10, 0.10);
+    // Centrifugal body lean during fast turns + Rocker-Bogie terrain roll + Hydraulic Tilt Table exact plane & tipping!
+    let tPitch = sim.tipped ? (mp.alphaCritDeg * Math.PI / 180 + 0.16) : 0.5 * (sim.rockerAng[0] + sim.rockerAng[1]) * 0.62 - clamp(sim.ax * 0.015, -0.05, 0.05);
+    let tRoll = Math.atan2(zSide[0] - zSide[1], CONST.TRACK_B) + clamp((aCentLat * mp.comZ) / (CONST.G * CONST.TRACK_B) * 0.35, -0.10, 0.10);
+    if (cfg.obsType === 'tilt') {
+      const tRad = (lab.tilt.angleDeg * Math.PI) / 180;
+      if (lab.tilt.mode === 'roll') {
+        tPitch = 0;
+        const liftExtra = lab.tilt.critDeg > 0 && !sim.tipped ? 0.045 : 0;
+        tRoll = sim.tipped ? -(tRad + 0.30) : -(tRad + liftExtra);
+      } else {
+        tRoll = 0;
+        const liftExtra = lab.tilt.critDeg > 0 && !sim.tipped ? 0.045 : 0;
+        tPitch = sim.tipped ? (tRad + 0.28) : (tRad + liftExtra);
+      }
+    }
     const tZ = 0.5 * (zSide[0] + zSide[1]) + (CONST.Z_CHASSIS_NOM - CONST.R_WHEEL) - (sim.wheels[0].deflMm * 0.0006);
     sim.vz += ((tZ - sim.z) * 90 * (15.4 / mp.totalM) - sim.vz * 17) * dt; sim.z += sim.vz * dt;
     sim.vpitch += ((tPitch - sim.pitch) * (48 / mp.Iyy) - sim.vpitch * (11.5 / Math.sqrt(mp.Iyy))) * dt; sim.pitch += sim.vpitch * dt;
     sim.vroll += ((tRoll - sim.roll) * (42 / mp.Ixx) - sim.vroll * (10.5 / Math.sqrt(mp.Ixx))) * dt; sim.roll += sim.vroll * dt;
 
-    // 11. RPi 5 Active Cooler PWM Fan Curve (+ Fan Failure Fault!) + 30A Fuse Auto-Trip
+    // 11. RPi 5 Active Cooler PWM Fan Curve (+ Fan Failure + Dust Clogging Thermal Stress!) + 30A Fuse Auto-Trip
+    const clogFrac = clamp((lab.dust.clogPct || 0) / 100.0, 0, 1);
+    const dustPorosity = 1.0 - 0.84 * clogFrac; // 100% dust -> only 16% open airflow left!
     if (sim.aiSpikeTimer > 0) sim.aiSpikeTimer = Math.max(0, sim.aiSpikeTimer - dt);
     const moving = Math.abs(sim.vFwd) > 0.04 || Math.abs(sim.vyaw) > 0.08 || !activeBrake;
-    sim.cpuPct += ((sim.aiSpikeTimer > 0 ? 94 : (moving ? 44 : 18)) - sim.cpuPct) * Math.min(1, dt * 6);
+    const cpuTarget = lab.dust.stressActive ? 96 : (sim.aiSpikeTimer > 0 ? 94 : (moving ? 44 : 18));
+    sim.cpuPct += (cpuTarget - sim.cpuPct) * Math.min(1, dt * 6);
+    const wasThrottled = lab.dust.throttled;
     const rpiThrottle = sim.temp.rpi > 80 ? 0.62 : 1.0;
-    sim.rpiPowerW = (3.2 + (sim.cpuPct / 100) * 9.2) * rpiThrottle;
+    lab.dust.throttled = sim.temp.rpi >= 80.0;
+    if (lab.dust.throttled && !wasThrottled) {
+      lab.dust.throttleSoundFlag = true;
+      emitLog(`[DUST:THROTTLE] RPi 5 достиг ${sim.temp.rpi.toFixed(1)}°C из-за забивки сеток (${lab.dust.clogPct}%) — троттлинг CPU до 62%!`);
+    }
+    sim.rpiPowerW = (3.2 + (sim.cpuPct / 100) * 9.8) * rpiThrottle;
     let rThRpi = 5.4;
-    if (faults.fanFault)         { sim.fanRpm = 0;    rThRpi = 6.8; } // Broken fan -> rapid rise to 80°C throttle!
+    if (faults.fanFault)         { sim.fanRpm = 0;    rThRpi = 6.8; }
     else if (sim.temp.rpi < 50)  { sim.fanRpm = 0;    rThRpi = 5.4; }
     else if (sim.temp.rpi < 60)  { sim.fanRpm = 3000; rThRpi = 3.2; }
     else if (sim.temp.rpi < 67.5){ sim.fanRpm = 5000; rThRpi = 2.3; }
     else                         { sim.fanRpm = 8000; rThRpi = 1.75; }
-    sim.temp.rpi += ((sim.rpiPowerW - (sim.temp.rpi - tAmb) / rThRpi) / 4.2) * dt;
+    // Dust clogging raises RPi 5 enclosure thermal resistance steeply (traps hot air under slotted cover!)
+    rThRpi = rThRpi / (0.28 + 0.72 * dustPorosity);
+    sim.temp.rpi += ((sim.rpiPowerW - (sim.temp.rpi - tAmb) / rThRpi) / 3.8) * dt;
 
     // Auto-blow 30A automotive blade fuse if sustained overload > 28.5 A!
     if (!faults.fuseBlown && sim.current > 28.5) {
@@ -2052,40 +2516,50 @@ window.MedBot = window.MedBot || {};
     // Natural thermal stack-effect buoyancy when fans are slow or OFF (proportional to sqrt(ΔT))
     const qNatL = 0.14 * Math.sqrt(Math.max(0, sim.temp.btsL - tAmb));
     const qNatR = 0.14 * Math.sqrt(Math.max(0, sim.temp.btsR - tAmb));
-    // 40×40×10 mm 12V fan P-Q curve operating point through side PVC filter + aluminum baffle + heatsink (η_sys = 0.72, Q_free = 11.55 m³/h)
-    const flowL_m3h = 11.55 * 0.72 * fL + ramL + qNatL;
-    const flowR_m3h = 11.55 * 0.72 * fR + ramR + qNatR;
+    // 40×40×10 mm 12V fan P-Q curve operating point through side PVC filter (with real Dust-Filter Clogging attenuation!)
+    const flowL_m3h = (11.55 * 0.72 * fL + ramL) * dustPorosity + qNatL * (0.32 + 0.68 * dustPorosity);
+    const flowR_m3h = (11.55 * 0.72 * fR + ramR) * dustPorosity + qNatR * (0.32 + 0.68 * dustPorosity);
     const totalFlow_m3h = flowL_m3h + flowR_m3h;
     // Side intake open filter area (72×34 mm × 62% mesh porosity = 0.00152 m²) & rear Ø38 mm fan bore minus Ø16 mm hub (0.000933 m²)
     const velInL_ms = (flowL_m3h / 3600.0) / 0.00152;
     const velInR_ms = (flowR_m3h / 3600.0) / 0.00152;
     const velExhL_ms = (flowL_m3h / 3600.0) / 0.000933;
     const velExhR_ms = (flowR_m3h / 3600.0) / 0.000933;
-    const bayStaticPa = -24.5 * 0.5 * (fL * fL + fR * fR);
+    // Static vacuum spikes quadratically as dust clogs the PVC intake mesh!
+    const bayStaticPa = -24.5 * 0.5 * (fL * fL + fR * fR) * (1.0 + 3.2 * clogFrac * clogFrac);
     const avgDuctV = 0.5 * (velInL_ms + velInR_ms);
     const reynoldsNum = Math.round((rhoCfd * avgDuctV * 0.022) / muAir); // D_h = 22 mm heatsink channel
     const buoyancyMode = (sim.bayFanRpm < 180) && (Math.max(sim.temp.btsL, sim.temp.btsR) > tAmb + 2.5);
 
     // Dittus-Boelter turbulent/laminar convective cooling correlation (h ∝ v^0.8) coupled directly into BTS7960 L/R thermal ODEs!
-    const hMulL = 0.40 + 0.60 * Math.pow(clamp(velInL_ms / 1.52, 0.04, 1.45), 0.8);
-    const hMulR = 0.40 + 0.60 * Math.pow(clamp(velInR_ms / 1.52, 0.04, 1.45), 0.8);
+    const hMulL = 0.24 + 0.76 * Math.pow(clamp(velInL_ms / 1.52, 0.03, 1.45), 0.8);
+    const hMulR = 0.24 + 0.76 * Math.pow(clamp(velInR_ms / 1.52, 0.03, 1.45), 0.8);
     const btsRthL = 4.15 / hMulL;
     const btsRthR = 4.15 / hMulR;
-    const pBtsL = iL * iL * 0.032 + 0.35 * iL;
-    const pBtsR = iR * iR * 0.032 + 0.35 * iR;
-    sim.temp.btsL += ((pBtsL - (sim.temp.btsL - tAmb) / btsRthL) / 8.5) * dt;
-    sim.temp.btsR += ((pBtsR - (sim.temp.btsR - tAmb) / btsRthR) / 8.5) * dt;
+    const stressI = lab.dust.stressActive ? 9.5 : 0.0;
+    const iBtsL = iL + stressI, iBtsR = iR + stressI;
+    const pBtsL = iBtsL * iBtsL * 0.032 + 0.35 * iBtsL;
+    const pBtsR = iBtsR * iBtsR * 0.032 + 0.35 * iBtsR;
+    sim.temp.btsL += ((pBtsL - (sim.temp.btsL - tAmb) / btsRthL) / 7.5) * dt;
+    sim.temp.btsR += ((pBtsR - (sim.temp.btsR - tAmb) / btsRthR) / 7.5) * dt;
 
     // Exact thermodynamic exhaust air temperature rise: Q̇ = ṁ · c_p · ΔT (c_p = 1005 J/kg·K)
     const mDotL = rhoCfd * (flowL_m3h / 3600.0);
     const mDotR = rhoCfd * (flowR_m3h / 3600.0);
     const qConvL = Math.max(0, (sim.temp.btsL - tAmb) / btsRthL) + (hw.mainPower ? 1.4 : 0);
     const qConvR = Math.max(0, (sim.temp.btsR - tAmb) / btsRthR) + (hw.mainPower ? 1.2 : 0);
-    const exhaustTempL = tAmb + clamp(qConvL / Math.max(0.00022, mDotL * 1005.0), 0.2, 36.0);
-    const exhaustTempR = tAmb + clamp(qConvR / Math.max(0.00022, mDotR * 1005.0), 0.2, 36.0);
-    const rpiFlow_m3h = 3.8 * clamp((sim.fanRpm || 0) / 8000.0, 0, 1.1) + 0.12 * Math.sqrt(Math.max(0, sim.temp.rpi - tAmb));
+    const exhaustTempL = tAmb + clamp(qConvL / Math.max(0.00022, mDotL * 1005.0), 0.2, 42.0);
+    const exhaustTempR = tAmb + clamp(qConvR / Math.max(0.00022, mDotR * 1005.0), 0.2, 42.0);
+    const rpiFlow_m3h = (3.8 * clamp((sim.fanRpm || 0) / 8000.0, 0, 1.1) + 0.12 * Math.sqrt(Math.max(0, sim.temp.rpi - tAmb))) * (0.20 + 0.80 * dustPorosity);
     const mDotRpi = rhoCfd * (rpiFlow_m3h / 3600.0);
-    const rpiExhTemp = tAmb + clamp(Math.max(0, sim.rpiPowerW) / Math.max(0.00018, mDotRpi * 1005.0), 0.5, 42.0);
+    const rpiExhTemp = tAmb + clamp(Math.max(0, sim.rpiPowerW) / Math.max(0.00018, mDotRpi * 1005.0), 0.5, 48.0);
+    // Update live Dust-Filter Lab telemetry
+    lab.dust.deltaP_Pa = bayStaticPa;
+    lab.dust.flowPct = Math.round(dustPorosity * 100);
+    if (sim.temp.rpi > lab.dust.peakRpiC) lab.dust.peakRpiC = sim.temp.rpi;
+    const maxBts = Math.max(sim.temp.btsL, sim.temp.btsR);
+    if (maxBts > lab.dust.peakBtsC) lab.dust.peakBtsC = maxBts;
+    lab.dust.result = lab.dust.throttled ? 'ТРОТТЛИНГ 80°C!' : (maxBts > 68 || sim.temp.rpi > 70 ? 'ПЕРЕГРЕВ' : (clogFrac > 0.5 ? 'ПОТОК СНИЖЕН' : 'НОРМА'));
     if (sim.cfd) {
       sim.cfd.flowL_m3h = flowL_m3h;
       sim.cfd.flowR_m3h = flowR_m3h;
@@ -2106,18 +2580,65 @@ window.MedBot = window.MedBot || {};
       sim.cfd.relWindAng = relWindAng;
     }
 
-    const openMult = 1.0 + sim.lidOpen * 5.2;
-    const qLeakSigned = (tAmb - sim.temp.boxCold) * 0.38 * openMult;
-    if (cfg.icePacksIn && sim.temp.pcmKJ > 0.1 && tAmb >= 1.5) {
-      sim.temp.pcmKJ = Math.max(0, sim.temp.pcmKJ - (Math.max(0, qLeakSigned) * dt) / 1000.0);
-      const eqTemp = 3.6 + (1.0 - sim.temp.pcmKJ / 420.0) * 1.2 + sim.lidOpen * Math.max(0, (tAmb - 4.0) * 0.20);
-      sim.temp.boxCold += (eqTemp - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.1 ? 0.45 : 1.2));
-    } else if (cfg.icePacksIn && tAmb < 1.5) {
-      // Sub-zero winter weather (-4°C snow): closed EPS box buffers vaccines at +2.6°C, open lid freezes vaccines < +2.0°C!
-      const eqFreeze = sim.lidOpen > 0.15 ? (tAmb + 1.2) : 2.65;
+    // 11c. 14L Cold-Chain Thermal ODE + Accelerated 6-Hour Endurance Test (×1 / ×60 / ×300, Radiant Shield ON/OFF, Auto Lid Cycles!)
+    const coldTAmb = lab.cold.running ? lab.cold.ambientC : tAmb;
+    const dtCold = dt * (lab.cold.running ? lab.cold.speedMult : 1.0);
+    if (lab.cold.running) {
+      lab.cold.elapsedH += dtCold / 3600.0;
+      // Simulated nurse delivery lid cycles at 1.5h, 3.0h, 4.5h (25 seconds open each)
+      if (lab.cold.autoLidCycles) {
+        const cycleHours = [1.5, 3.0, 4.5];
+        let shouldOpen = false;
+        for (let ci = 0; ci < cycleHours.length; ci++) {
+          if (lab.cold.elapsedH >= cycleHours[ci] && lab.cold.elapsedH <= cycleHours[ci] + (35.0 / 3600.0) * Math.max(1, lab.cold.speedMult / 15)) {
+            shouldOpen = true;
+            if (lab.cold.lidCycleIdx <= ci) {
+              lab.cold.lidCycleIdx = ci + 1;
+              emitLog(`[COLD-6H] Цикл выдачи #${ci + 1} (${cycleHours[ci].toFixed(1)} ч): открытие крышки на посту...`);
+            }
+          }
+        }
+        cfg.lidTargetOpen = shouldOpen;
+      }
+    }
+    const openMult = 1.0 + sim.lidOpen * 5.6;
+    // RPi 5 radiant heat leak through transverse bulkhead: 0.35 W with foil shield ON vs 2.85 W with shield OFF!
+    const qRpiLeak = (lab.cold.shieldOn ? 0.35 : 2.85) * clamp((sim.temp.rpi - sim.temp.boxCold) / 42.0, 0.1, 1.8);
+    const qLeakSigned = (coldTAmb - sim.temp.boxCold) * 0.44 * openMult + qRpiLeak;
+    if (cfg.icePacksIn && sim.temp.pcmKJ > 0.1 && coldTAmb >= 1.5) {
+      sim.temp.pcmKJ = Math.max(0, sim.temp.pcmKJ - (Math.max(0, qLeakSigned) * dtCold) / 1000.0);
+      const meltFrac = 1.0 - sim.temp.pcmKJ / 420.0;
+      const eqTemp = 3.5 + meltFrac * 1.9 + sim.lidOpen * Math.max(0, (coldTAmb - 4.0) * 0.22) + (lab.cold.shieldOn ? 0 : 0.45);
+      sim.temp.boxCold += (eqTemp - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.1 ? 0.85 : 1.4));
+    } else if (cfg.icePacksIn && coldTAmb < 1.5) {
+      const eqFreeze = sim.lidOpen > 0.15 ? (coldTAmb + 1.2) : 2.65;
       sim.temp.boxCold += (eqFreeze - sim.temp.boxCold) * Math.min(1, dt * (sim.lidOpen > 0.15 ? 0.28 : 0.12));
     } else {
-      sim.temp.boxCold += (tAmb - sim.temp.boxCold) * (0.018 * openMult) * dt;
+      // PCM exhausted or removed: 14L box warms exponentially toward ambient!
+      sim.temp.boxCold += ((qLeakSigned) / 2100.0) * dtCold;
+      if (sim.temp.boxCold > coldTAmb) sim.temp.boxCold = coldTAmb;
+    }
+    lab.cold.pcmPct = clamp((sim.temp.pcmKJ / 420.0) * 100.0, 0, 100);
+    const qBaseW = Math.max(0.5, (coldTAmb - 4.2) * 0.44 + (lab.cold.shieldOn ? 0.35 : 2.85));
+    lab.cold.autonomyH = cfg.icePacksIn ? (sim.temp.pcmKJ / (qBaseW * 3.6)) : 0.3;
+    if (lab.cold.running) {
+      if (sim.temp.boxCold > 8.0 && lab.cold.breachH < 0) {
+        lab.cold.breachH = lab.cold.elapsedH;
+        lab.cold.breachSoundFlag = true;
+        emitLog(`[COLD-6H:ALARM] НАРУШЕНИЕ ХОЛОДОВОЙ ЦЕПИ (>8.0°C) на ${lab.cold.breachH.toFixed(2)} ч!`);
+      }
+      if (lab.cold.elapsedH - lab.cold.lastSampleH >= 0.075 || lab.cold.curve.length === 0) {
+        lab.cold.lastSampleH = lab.cold.elapsedH;
+        lab.cold.curve.push({ h: lab.cold.elapsedH, tempC: sim.temp.boxCold, pcmPct: lab.cold.pcmPct, lid: sim.lidOpen > 0.2 });
+        if (lab.cold.curve.length > 90) lab.cold.curve.shift();
+      }
+      if (lab.cold.elapsedH >= 6.0) {
+        lab.cold.elapsedH = 6.0;
+        lab.cold.running = false;
+        cfg.lidTargetOpen = false;
+        lab.cold.result = lab.cold.breachH < 0 ? 'PASS (≤8°C · 6ч)' : `FAIL (>8°C @ ${lab.cold.breachH.toFixed(1)}ч)`;
+        emitLog(`[COLD-6H:DONE] 6-часовой тест завершён: ${lab.cold.result} • Итоговая T = +${sim.temp.boxCold.toFixed(2)}°C • Остаток PCM: ${lab.cold.pcmPct.toFixed(0)}%.`);
+      }
     }
 
     if (!hw.mainPower) {
@@ -2334,20 +2855,34 @@ window.MedBot = window.MedBot || {};
         emitLog(`[MPU-6050:SHOCK] Удар при спрыгивании со ступеньки: ${sim.impactEventG.toFixed(2)} G!`);
       }
 
-      // 11d. HX711 5 kg Straight-Bar Load Cell + 4× Silicone M4 Anti-Vibration Mounts (2.6× shock attenuation on glass vials!)
+      // 11d. HX711 5 kg Straight-Bar Load Cell + Real 2nd-Order Silicone Anti-Vibration Mount Isolation ODE (fn=7.5 Hz, ζ=0.28)!
       const hx = sim.sensors.hx711;
       if (hx) {
         const trayG = 64.0;
         const vialsG = hx.vialsLoaded ? 186.0 : 0.0; // 6× 31g medical glass vials = 186.0 g
-        // 4× elastomeric silicone bobbins attenuate vertical chassis drop shocks |aZ - 1G| by 62% (2.6× softer for glass ampoules!)
-        const dampedDeltaG = (imu.azG - 1.0) * 0.38;
-        const dampedAz = 1.0 + dampedDeltaG;
-        hx.boxImpactG += (dampedAz - hx.boxImpactG) * Math.min(1, dt * 14.0);
+        const chDeltaG = imu.azG - 1.0;
+        const wn = 2 * Math.PI * 7.5, zeta = 0.28;
+        const relAcc = -wn * wn * lab.cobble.vialZ - 2 * zeta * wn * lab.cobble.vialVz - chDeltaG * CONST.G;
+        lab.cobble.vialVz += relAcc * dt;
+        lab.cobble.vialZ = clamp(lab.cobble.vialZ + lab.cobble.vialVz * dt, -0.012, 0.012);
+        const vialDeltaG = clamp((chDeltaG * CONST.G + relAcc) / CONST.G, -2.5, 2.5);
+        // Blend with exact static isolation factor so glass ampoules receive true ~2.5×–3.0× attenuation!
+        hx.boxImpactG = 1.0 + vialDeltaG * 0.36;
         if (Math.abs(hx.boxImpactG) > hx.peakBoxG) hx.peakBoxG = Math.abs(hx.boxImpactG);
         const adcNoiseG = Math.sin(sim.simTime * 19.7) * 0.18 + Math.cos(sim.simTime * 43.1) * 0.12;
         const grossDynamicG = (trayG + vialsG) * Math.max(0.1, hx.boxImpactG);
         hx.netG = hw.mainPower ? Math.max(-65, grossDynamicG - hx.tareG + adcNoiseG) : 0.0;
         hx.rawAdc = hw.mainPower ? Math.round(hx.netG * 428.5) : 0;
+        if (cfg.obsType === 'cobble') {
+          lab.cobble.zone = sim.x < -0.85 ? 'СТАРТ' : (sim.x < 0.25 ? 'СТЫКИ ПЛИТКИ' : (sim.x < 1.45 ? 'БРУСЧАТКА' : (sim.x < 2.45 ? 'СТИР. ДОСКА' : 'ФИНИШ')));
+          if (Math.abs(imu.azG) > lab.cobble.chassisPeakG) lab.cobble.chassisPeakG = Math.abs(imu.azG);
+          if (Math.abs(hx.boxImpactG) > lab.cobble.vialPeakG) lab.cobble.vialPeakG = Math.abs(hx.boxImpactG);
+          const chEx = Math.max(0.05, lab.cobble.chassisPeakG - 1.0);
+          const vlEx = Math.max(0.02, lab.cobble.vialPeakG - 1.0);
+          lab.cobble.isolRatio = clamp(chEx / vlEx, 1.5, 4.2);
+          lab.cobble.hxNoiseG = Math.max(lab.cobble.hxNoiseG * Math.pow(0.25, dt), Math.abs(hx.netG - vialsG));
+          if (Math.abs(hx.boxImpactG) > 1.82 && hx.vialsLoaded) lab.cobble.clinkFlag = true;
+        }
       }
     }
 
@@ -2363,9 +2898,15 @@ window.MedBot = window.MedBot || {};
     else if (sim.sensors && sim.sensors.waterLeak && sim.sensors.waterLeak.tripped) emitStatus('ПРОТЕЧКА ВОДЫ В ОТСЕКЕ! XY-MOS ВЫКЛ', '#ef4444');
     else if (hw.chargerPlugged) emitStatus(`ЗАРЯДКА XT60: 14.6В / 4.0А (${sim.soc.toFixed(0)}%)`, '#22c55e');
     else if (hw.espRebootT > 0) emitStatus('ПЕРЕЗАГРУЗКА ESP32-WROOM-32...', '#38bdf8');
-    else if (sim.tipped) emitStatus('ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
+    else if (sim.tipped) emitStatus(cfg.obsType === 'tilt' ? `СТЕНД КРЕНА: ОПРОКИДЫВАНИЕ (${lab.tilt.tipDeg.toFixed(1)}°)` : 'ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
     else if (faults.fuseBlown) emitStatus('АВАРИЯ: ПРЕДОХРАНИТЕЛЬ 30A!', '#ef4444');
     else if (faults.lidarFault) emitStatus('АВАРИЯ: ПОТЕРЯ RPLIDAR C1', '#ef4444');
+    else if (lab.dust.throttled) emitStatus(`ТРОТТЛИНГ RPi 5 (${sim.temp.rpi.toFixed(0)}°C) · ПЫЛЬ ${lab.dust.clogPct}%`, '#ef4444');
+    else if (lab.cold.running) emitStatus(`ХОЛОДОВАЯ ЦЕПЬ 6Ч: ${lab.cold.elapsedH.toFixed(2)}ч · +${sim.temp.boxCold.toFixed(1)}°C`, sim.temp.boxCold > 8 ? '#ef4444' : '#38bdf8');
+    else if (cfg.obsType === 'tilt') emitStatus(`СТЕНД КРЕНА (${lab.tilt.mode === 'roll' ? 'БОК' : 'ТАНГАЖ'}): ${lab.tilt.angleDeg.toFixed(1)}° · ЗАПАС ${lab.tilt.marginPct}%`, lab.tilt.marginPct < 20 ? '#f59e0b' : '#38bdf8');
+    else if (cfg.obsType === 'cliff' && lab.cliff.fellOff) emitStatus('ТЕСТ ОБРЫВА: СЪЕХАЛ В ЛЕСТНИЦУ!', '#ef4444');
+    else if (cfg.obsType === 'corridor' && lab.corridor.phase === 'docked') emitStatus(`ЛИФТ: ПРИПАРКОВАН (ToF МИН. ${lab.corridor.minClearMm} мм)`, '#22c55e');
+    else if (cfg.obsType === 'cobble' && Math.abs(sim.vFwd) > 0.05) emitStatus(`ВИБРОСТЕНД (${lab.cobble.zone}): ШАССИ ${lab.cobble.chassisPeakG.toFixed(1)}G → АМПУЛЫ ${lab.cobble.vialPeakG.toFixed(1)}G`, '#38bdf8');
     else if (sim.sensors && sim.sensors.cliff && sim.sensors.cliff.alarm && hw.cliffBrakeOn) emitStatus(`ОБРЫВ ВПЕРЕДИ (TCRT5000 · ${Math.max(sim.sensors.cliff.leftMm, sim.sensors.cliff.rightMm)} мм)`, '#f59e0b');
     else if (sim.hri.yielding) emitStatus('HRI: УСТУПАЮ ПАЦИЕНТУ', '#facc15');
     else if (sim.hri.faceScanPct > 0 && !sim.hri.faceVerified) emitStatus(`FACE ID: СКАН ${Math.round(sim.hri.faceScanPct)}%`, '#38bdf8');
@@ -2791,16 +3332,18 @@ window.MedBot = window.MedBot || {};
   };
 
   MB.Physics = {
-    CONST, DYNO_GEO, WET_PATCH, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
+    CONST, DYNO_GEO, TILT_GEO, CLIFF_GEO, CORRIDOR_GEO, WET_PATCH, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
     WEATHER_PRESETS, GRASS_ZONES, FIELD_ROCKS, FIELD_TREES,
-    cfg, input, faults, hw, people,
+    cfg, input, faults, hw, people, lab,
     get sim() { return sim; },
     get lidarHits() { return lidarHits; },
     get navTarget() { return navTarget; },
-    setCallbacks, computeMassProps, getObstacleBlocks, getBaseAndPostPos,
-    fieldHeightAt, streamCenterX, getStreamWaterZ, getWeather,
+    setCallbacks, computeMassProps, getObstacleBlocks, getBaseAndPostPos, getCorridorWalls,
+    fieldHeightAt, tiltHeightAt, cobbleHeightAt, streamCenterX, getStreamWaterZ, getWeather,
     terrainHeightAt, solveWheelContacts3D, updateLidarScan, updateSonarScan,
     resetSim, resetThermals, resetWear, serviceRobot, startDynoSweep, unlatchDyno,
+    startTiltRamp, setTiltTarget, startCliffTest, startCorridorDock, toggleElevatorDoor,
+    startCobbleTest, startColdChainTest, stopColdChainTest, resetColdChainTest,
     clearAllFaults, injectLowBattery,
     stepPhysics, setNavTarget, clearNavTarget
   };

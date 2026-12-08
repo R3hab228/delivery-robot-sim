@@ -1189,6 +1189,71 @@ window.MedBot = window.MedBot || {};
         }
       }, true),
 
+      // Industrial ISO Yellow-Black Diagonal Safety Hazard Stripe Tape (Cliff Edge, Tilt Table, Cobblestone Borders)
+      hazardStripe: makeCanvasTex(gl, 256, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#f5b800'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#14171f';
+        for (let x = -h; x < w + h; x += 48) {
+          ctx.beginPath();
+          ctx.moveTo(x, h); ctx.lineTo(x + 24, h); ctx.lineTo(x + 24 + h * 0.75, 0); ctx.lineTo(x + h * 0.75, 0);
+          ctx.closePath(); ctx.fill();
+        }
+      }, true),
+
+      // Brushed Stainless Steel Hospital Elevator Sliding Door Texture
+      elevDoor: makeCanvasTex(gl, 256, 512, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, 0);
+        g.addColorStop(0, '#9aa4b2'); g.addColorStop(0.5, '#cbd4e0'); g.addColorStop(1, '#8c96a4');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 2) {
+          ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)';
+          ctx.fillRect(0, y, w, 1);
+        }
+        // Recessed vertical safety vision glass panel + dark rubber seal strip
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(72, 46, 112, 168);
+        ctx.fillStyle = '#38bdf8'; ctx.globalAlpha = 0.24; ctx.fillRect(80, 54, 96, 152); ctx.globalAlpha = 1.0;
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 6; ctx.strokeRect(72, 46, 112, 168);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+      }, false),
+
+      // Anti-Slip Rubber Tilt-Table Deck Mat with ISO Alignment Crosshairs
+      tiltDeck: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#1b2029'; ctx.fillRect(0, 0, w, h);
+        // Molded anti-slip diamond-plate ridges
+        ctx.fillStyle = '#262d3a';
+        for (let y = 8; y < h; y += 16) {
+          for (let x = 8; x < w; x += 16) {
+            ctx.fillRect(x, y, 6, 3);
+            ctx.fillRect(x + 7, y + 6, 3, 6);
+          }
+        }
+        // Crisp yellow center alignment crosshairs + perimeter border
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 6; ctx.strokeRect(14, 14, w - 28, h - 28);
+        ctx.strokeStyle = 'rgba(245,158,11,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+        ctx.beginPath(); ctx.moveTo(w/2, 24); ctx.lineTo(w/2, h - 24); ctx.moveTo(24, h/2); ctx.lineTo(w - 24, h/2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('ISO TILT TABLE  0° – 45°', w / 2, 54);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('ANTI-SLIP μ=1.05 · STATIC STABILITY', w / 2, h - 34);
+      }, false),
+
+      // European Granite Cobblestone Paver Texture
+      cobbleStone: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#3a3f47'; ctx.fillRect(0, 0, w, h);
+        const bw = 64, bh = 32;
+        for (let r = 0; r < h / bh; r++) {
+          const off = (r % 2) * (bw / 2);
+          for (let c = -1; c <= w / bw; c++) {
+            const shade = 112 + ((r * 31 + c * 17) & 31);
+            ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 6})`;
+            ctx.fillRect(c * bw + off + 3, r * bh + 3, bw - 6, bh - 6);
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2;
+            ctx.strokeRect(c * bw + off + 4, r * bh + 4, bw - 8, bh - 8);
+          }
+        }
+      }, true),
+
       // Crinkled iridescent/metallic thermal foil (exact photo look!)
       foil: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, w, h);
