@@ -168,6 +168,11 @@
       hw.cliffBrakeOn = !hw.cliffBrakeOn;
       A.playSwitchToggle(hw.cliffBrakeOn);
       appendLog(`[CLIFF:TCRT5000] Авто-тормоз при обрыве под бампером: ${hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'}.`);
+    } else if (actId === 'toggleHeadlights') {
+      const litNow = hw.mainPower && (hw.headlights === 'on' || (hw.headlights === 'auto' && (P.cfg.weather === 'night' || P.cfg.weather === 'fog')));
+      hw.headlights = litNow ? 'off' : 'on';
+      A.playSwitchToggle(!litNow);
+      appendLog(`[LIGHTS:3W×2] Передние LED-фары 6000K: ${hw.headlights === 'on' ? 'ВКЛЮЧЕНЫ (6 Вт, наклон -6°)' : 'ВЫКЛЮЧЕНЫ'}.`);
     } else if (actId === 'toggleVials') {
       const hx = P.sim.sensors && P.sim.sensors.hx711;
       if (hx) {

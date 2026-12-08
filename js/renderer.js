@@ -838,6 +838,22 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.hexNut, M.boxAt(parentM, xWall + 0.0060, fy, fz, 0.0064, 0.0064, 0.0035, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'suspension');
         }
       }
+      function queueFrontBulkheadGlands(parentM, xWall, withInnerNut) {
+        // 2× Real IP67 PG7 Black Nylon Waterproof Cable Glands on upper-left & upper-right solid front steel wall (carries Cliff Sensor + Headlight harnesses!)
+        for (const s of [1, -1]) {
+          const gy = s * 0.128, gz = 0.044;
+          // EPDM sealing O-ring flush against black steel wall
+          queuePart(meshes.cyl,    M.boxAt(parentM, xWall + 0.0008, gy, gz, 0.0145, 0.0145, 0.0016, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, false, 'cliffSensor');
+          // PG7 hex flange body + threaded neck + dome compression sealing nut + rubber strain-relief boot
+          queuePart(meshes.hexNut, M.boxAt(parentM, xWall + 0.0032, gy, gz, 0.0130, 0.0130, 0.0038, 0, Math.PI/2, 0), [0.11,0.12,0.15,1], 0.14, 0.50, T_AMB+2, 0, null, true,  'cliffSensor');
+          queuePart(meshes.cyl,    M.boxAt(parentM, xWall + 0.0062, gy, gz, 0.0098, 0.0098, 0.0028, 0, Math.PI/2, 0), [0.09,0.10,0.13,1], 0.14, 0.54, T_AMB+2, 0, null, false, 'cliffSensor');
+          queuePart(meshes.hexNut, M.boxAt(parentM, xWall + 0.0090, gy, gz, 0.0112, 0.0112, 0.0036, 0, Math.PI/2, 0), [0.11,0.12,0.15,1], 0.14, 0.48, T_AMB+2, 0, null, true,  'cliffSensor');
+          queuePart(meshes.cyl,    M.boxAt(parentM, xWall + 0.0124, gy, gz, 0.0072, 0.0072, 0.0042, 0, Math.PI/2, 0), [0.07,0.08,0.10,1], 0.08, 0.72, T_AMB+2, 0, null, false, 'cliffSensor');
+          if (withInnerNut) {
+            queuePart(meshes.hexNut, M.boxAt(parentM, xWall - 0.0032, gy, gz, 0.0132, 0.0132, 0.0030, 0, Math.PI/2, 0), C_BRS, 0.90, 0.24, T_AMB+3, 0, null, false, 'cliffSensor');
+          }
+        }
+      }
       function queueSideIntakeVent(parentM, s) {
         // Framed Side PVC Dust-Filter Intake Grille (84×46 mm) mounted over REAL punched 72×34 mm steel cutout directly opposite BTS7960 L/R!
         const yWall = s * 0.1695;
@@ -878,9 +894,10 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.020, 0,  0.0558, 0.480, 0.340, 0.0034), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         // Recessed dark interior light-trap bulkhead behind fans (x = -0.228) so looking through open fan holes reveals dark interior depth!
         queuePart(meshes.flatBox, M.boxAt(mHull, -0.226, 0, -0.005, 0.003, 0.320, 0.114), [0.04,0.05,0.07,1], 0.18, 0.85, T_AMB+6, 0, null, false, 'powerbay');
-        // Solid IP54 Front Steel Wall (+X = 0.219) with Bolted CNC Differential Bearing Flange!
+        // Solid IP54 Front Steel Wall (+X = 0.219) with Bolted CNC Differential Bearing Flange & Twin IP67 PG7 Cable Glands!
         queuePart(meshes.bevBox, M.boxAt(mHull,  0.219, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         queueFrontDiffFlange(mHull, 0.2204);
+        queueFrontBulkheadGlands(mHull, 0.2204, false);
         // Full 2.0 mm Steel Left & Right Side Panels (Rear solid section x in [-0.260, +0.098] + Punched Front Side Intake Cheek x in [+0.098, +0.220]!)
         for (const side of [1, -1]) {
           const sy = side * 0.169;
@@ -926,9 +943,10 @@ window.MedBot = window.MedBot || {};
         }
         // In Cutaway (Разрез) mode, keep REAL 2.0 mm powder-coated black steel Front/Rear walls (with punched fan holes!) & Side Panels with Intakes!
         if (exp <= 0.12) {
-          // Solid 2.0 mm IP54 powder-coated steel Front Wall (+X) with Bolted Differential Bearing Flange + Punched Rear Wall (-X)
+          // Solid 2.0 mm IP54 powder-coated steel Front Wall (+X) with Bolted Differential Bearing Flange + PG7 Cable Glands + Punched Rear Wall (-X)
           queuePart(meshes.bevBox, M.boxAt(chM,  0.219, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
           queueFrontDiffFlange(chM, 0.2204);
+          queueFrontBulkheadGlands(chM, 0.2204, true);
           queuePunchedRearWall(chM, -0.2596);
           queueRearHardware(chM, -0.260);
           // Black EPDM rubber splash-seal gasket cord around upper perimeter of black steel hull
@@ -1365,11 +1383,15 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.wireXt60Neg,  chM, C_BLK, 0.08, 0.45, T_AMB+4, 0, null, false, 'powerbay');
         queuePart(meshes.wireFanPwr,   chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'fanRear');
         queuePart(meshes.wireFanPwrR,  chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'fanRear');
-        // New Radio-Amateur Sensor Wires: 2× NTC 10K Heatsink Leads, DHT22 3-Wire, & DS3231 RTC I2C Ribbon!
+        // New Radio-Amateur Sensor Wires: 2× NTC 10K Heatsink Leads, DHT22 3-Wire, DS3231 RTC I2C Ribbon, & Front Cliff/Headlight Bulkhead Continuations!
         queuePart(meshes.wireNtcL,     chM, [0.92,0.94,0.96,1], 0.08, 0.50, sim.temp.btsL*0.7, 0, null, false, 'bayclimate');
         queuePart(meshes.wireNtcR,     chM, [0.92,0.94,0.96,1], 0.08, 0.50, sim.temp.btsR*0.7, 0, null, false, 'bayclimate');
         queuePart(meshes.wireDht22,    chM, [0.16,0.82,0.88,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'bayclimate');
         queuePart(meshes.wireRtcI2c,   chM, [0.96,0.74,0.14,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'bayclimate');
+        queuePart(meshes.wireCliffInL, chM, [0.14,0.44,0.82,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'cliffSensor');
+        queuePart(meshes.wireCliffInR, chM, [0.14,0.44,0.82,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'cliffSensor');
+        queuePart(meshes.wireHeadInL,  chM, [0.11,0.12,0.15,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'headlight');
+        queuePart(meshes.wireHeadInR,  chM, [0.11,0.12,0.15,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'headlight');
       }
 
       // Brushed Anodized Gold 3.0 mm Sheet-Metal Upper Deck + Folded Edge Flanges + 2.5 mm Bent Octagonal Tray Walls!
@@ -1414,37 +1436,125 @@ window.MedBot = window.MedBot || {};
         }
       }
 
-      // 2) 2× Front Downward IR Cliff Sensors (TCRT5000 under front-left & front-right deck overhang!)
+      // 2) 2× Front Downward IR Cliff Sensors (TCRT5000 under front-left & front-right deck overhang + Real Bolted PETG Cradle, Dupont Plug, P-Clips & Routed Harness into Front PG7 Gland!)
       const cfS = sim.sensors && sim.sensors.cliff;
       for (let ci = 0; ci < 2; ci++) {
         const s = ci === 0 ? 1 : -1;
         const cDrop = cfS ? (ci === 0 ? cfS.dropL : cfS.dropR) : false;
-        addPickable('cliffSensor', M.m4Pt(mDeck, [0.268, s * 0.135, 0.056]), 0.034, 3);
-        // 3D-printed PETG under-deck bracket + royal-blue TCRT5000 PCB (32×14 mm)
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.268, s * 0.135, 0.062, 0.034, 0.018, 0.004), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, false, 'cliffSensor');
-        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.268, s * 0.135, 0.058, 0.032, 0.014, 0.0022), [1,1,1,1], 0.20, 0.40, T_AMB+4, 0, tex.tcrt5000, false, 'cliffSensor');
-        // Twin downward-facing IR emitter (dark blue) & phototransistor (black) diodes + red trigger LED
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.278, s * 0.135 - 0.003, 0.053, 0.005, 0.005, 0.007), [0.10,0.22,0.68,1], 0.15, 0.18, T_AMB+5, 0, null, false, 'cliffSensor');
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.278, s * 0.135 + 0.003, 0.053, 0.005, 0.005, 0.007), [0.05,0.06,0.08,1], 0.15, 0.18, T_AMB+5, 0, null, false, 'cliffSensor');
-        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.260, s * 0.135, 0.056, 0.003, 0.003, 0.002), cDrop ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'cliffSensor');
+        const cyC = s * 0.148;
+        addPickable('cliffSensor', M.m4Pt(mDeck, [0.270, cyC, 0.056]), 0.036, 3);
+        // Flush 3D-printed dark-grey PETG under-deck mounting cradle (top at z=0.0653 flush against 3.0mm gold deck!) + side mounting flanges & 2× Stainless M2.5 screws!
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.270, cyC, 0.0632, 0.036, 0.019, 0.0042), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, true, 'cliffSensor');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.270, cyC, 0.0641, 0.014, 0.030, 0.0024), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, false, 'cliffSensor');
+        for (const myS of [-0.0118, 0.0118]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, 0.270, cyC + myS, 0.0626, 0.0056, 0.0056, 0.0008), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'cliffSensor');
+          queuePart(meshes.cyl, M.boxAt(mDeck, 0.270, cyC + myS, 0.0615, 0.0042, 0.0042, 0.0018), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'cliffSensor');
+        }
+        // Royal-blue TCRT5000 PCB (32×14×2.2 mm) + M3 brass PCB retention screw
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.270, cyC, 0.0588, 0.032, 0.014, 0.0022), [1,1,1,1], 0.20, 0.40, T_AMB+4, 0, tex.tcrt5000, true, 'cliffSensor');
+        queuePart(meshes.cyl,     M.boxAt(mDeck, 0.270, cyC, 0.0574, 0.0044, 0.0044, 0.0014), C_STL, 0.95, 0.16, T_AMB+3, 0, null, false, 'cliffSensor');
+        // Real 3D Blue 3296W 10kΩ sensitivity trimpot + tiny brass adjustment screw slot
+        queuePart(meshes.bevBox,  M.boxAt(mDeck, 0.264, cyC + s*0.0025, 0.0558, 0.0072, 0.0062, 0.0042), [0.12,0.40,0.88,1], 0.14, 0.42, T_AMB+4, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl,     M.boxAt(mDeck, 0.264, cyC + s*0.0025, 0.0535, 0.0030, 0.0030, 0.0008), C_BRS, 0.94, 0.18, T_AMB+4, 0, null, false, 'cliffSensor');
+        // Iconic Black Molded TCRT5000 Dual-Diode Optical Housing (10.2×5.8×6.5 mm) + Deep-Blue IR Emitter & Glossy Black Phototransistor!
+        queuePart(meshes.bevBox,  M.boxAt(mDeck, 0.281, cyC, 0.0550, 0.0066, 0.0112, 0.0062), [0.07,0.08,0.10,1], 0.12, 0.52, T_AMB+5, 0, null, true, 'cliffSensor');
+        queuePart(meshes.cyl,     M.boxAt(mDeck, 0.281, cyC - 0.0028, 0.0512, 0.0046, 0.0046, 0.0040), [0.10,0.24,0.74,1], 0.18, 0.14, T_AMB+5, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl,     M.boxAt(mDeck, 0.281, cyC + 0.0028, 0.0512, 0.0046, 0.0046, 0.0040), [0.04,0.05,0.07,1], 0.18, 0.14, T_AMB+5, 0, null, false, 'cliffSensor');
+        // Green PWR SMD LED + Red/Green DO Trigger SMD LED
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.258, cyC - s*0.0032, 0.0572, 0.0026, 0.0020, 0.0014), pwrOn ? [0.14,0.92,0.46,1] : [0.10,0.16,0.12,1], 0.1, 0.2, null, pwrOn ? 0.90 : 0, null, false, 'cliffSensor');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.258, cyC + s*0.0032, 0.0572, 0.0026, 0.0020, 0.0014), cDrop ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'cliffSensor');
+        // 4-Pin Right-Angle Gold Header + Black 4-Pin Dupont Female Connector Plug + Colored Wire Tails + Heat-Shrink Strain Boot!
+        for (let pi = 0; pi < 4; pi++) {
+          const pyP = cyC - 0.00375 + pi * 0.0025;
+          queuePart(meshes.flatBox, M.boxAt(mDeck, 0.2535, pyP, 0.0588, 0.0035, 0.0008, 0.0008), C_BRS, 0.94, 0.18, T_AMB+3, 0, null, false, 'cliffSensor');
+        }
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.2492, cyC, 0.0588, 0.0086, 0.0108, 0.0032), [0.08,0.09,0.11,1], 0.14, 0.50, T_AMB+3, 0, null, true, 'cliffSensor');
+        // Tiny red/black/blue/yellow Dupont tails entering heat-shrink collar
+        const tailCols = [C_RED, C_BLK, [0.16,0.68,0.98,1], [0.96,0.78,0.14,1]];
+        for (let ti = 0; ti < 4; ti++) {
+          const tyP = cyC - 0.0034 + ti * 0.00225;
+          queuePart(meshes.cyl, M.boxAt(mDeck, 0.2442, tyP, 0.0588, 0.0012, 0.0012, 0.0036, 0, Math.PI/2, 0), tailCols[ti], 0.08, 0.48, T_AMB+3, 0, null, false, 'cliffSensor');
+        }
+        // Black heat-shrink boot + blue sensor-ID sleeve band where 4 leads bundle into the routed 4-core cable
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.2422, cyC, 0.0595, 0.0040, 0.0040, 0.0046, 0, Math.PI/2 + 0.35, 0), [0.06,0.07,0.09,1], 0.10, 0.62, T_AMB+3, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.2398, cyC, 0.0612, 0.0032, 0.0032, 0.0032, 0, Math.PI/2 + 0.30, 0), [0.16,0.58,0.96,1], 0.10, 0.45, T_AMB+3, 0, null, false, 'cliffSensor');
+        // Under-deck Black Nylon P-Clip Cable Clamp + Stainless M2.5 Screw anchoring cliff cable tightly to deck underside!
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.2375, s * 0.145, 0.0638, 0.0070, 0.0115, 0.0028), [0.08,0.09,0.11,1], 0.10, 0.56, T_AMB+2, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl,    M.boxAt(mDeck, 0.2375, s * 0.146, 0.0620, 0.0048, 0.0048, 0.0062, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.10, 0.56, T_AMB+2, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl,    M.boxAt(mDeck, 0.2375, s * 0.140, 0.0622, 0.0038, 0.0038, 0.0018), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'cliffSensor');
         // Downward IR beam preview when Cliff Alarm triggers or LiDAR beams are visible!
         if (!thermal && pwrOn && (cDrop || viewState.showLidar)) {
           const dRay = cfS ? Math.min(0.45, (ci === 0 ? cfS.leftMm : cfS.rightMm) / 1000) : 0.24;
-          const pTop = M.m4Pt(mDeck, [0.278, s * 0.135, 0.050]);
+          const pTop = M.m4Pt(mDeck, [0.281, cyC, 0.049]);
           queuePart(meshes.cyl, M.boxAt(I, pTop[0], pTop[1], pTop[2] - dRay * 0.5, 0.004, 0.004, dRay), cDrop ? [1.0,0.16,0.16,1] : [0.98,0.65,0.12,1], 0.1, 0.2, null, 0.92, null, false);
         }
       }
-      queuePart(meshes.wireCliffL, mDeck, [0.22,0.58,0.96,1], 0.08, 0.48, T_AMB+3, 0, null, false, 'cliffSensor');
-      queuePart(meshes.wireCliffR, mDeck, [0.22,0.58,0.96,1], 0.08, 0.48, T_AMB+3, 0, null, false, 'cliffSensor');
+      // Full Routed 4-Core Shielded Cliff Sensor Cables -> Under-Deck P-Clips -> Front Steel Wall IP67 PG7 Waterproof Cable Glands!
+      queuePart(meshes.wireCliffL, mDeck, [0.11,0.13,0.18,1], 0.10, 0.50, T_AMB+3, 0, null, false, 'cliffSensor');
+      queuePart(meshes.wireCliffR, mDeck, [0.11,0.13,0.18,1], 0.10, 0.50, T_AMB+3, 0, null, false, 'cliffSensor');
 
-      // 3) 2× Real 3W Front Aluminum-Finned LED Headlights (under front golden deck lip, light up bright 6000K in Night/Fog!)
-      const hlOn = pwrOn && (cfg.weather === 'night' || cfg.weather === 'fog');
+      // 3) 2× Real 1:1 CNC 3W Finned Aluminum LED Headlights + Adjustable Bent-Steel U-Brackets (Through-Bolted to Deck) + Parabolic Reflectors, Cree LEDs, Visors & Routed Power Cables!
+      const hlMode = P.hw ? P.hw.headlights : 'auto';
+      const hlOn = pwrOn && (hlMode === 'on' || (hlMode === 'auto' && (cfg.weather === 'night' || cfg.weather === 'fog')));
       for (const s of [1, -1]) {
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.314, s * 0.122, 0.044, 0.024, 0.024, 0.026, 0, Math.PI/2, 0), [0.10,0.12,0.15,1], 0.72, 0.28, T_AMB+8, 0, null, true);
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.326, s * 0.122, 0.044, 0.022, 0.022, 0.005, 0, Math.PI/2, 0), C_ALU, 0.92, 0.18, T_AMB+8, 0, null, false);
-        queuePart(meshes.cyl, M.boxAt(mDeck, 0.3285, s * 0.122, 0.044, 0.017, 0.017, 0.002, 0, Math.PI/2, 0), hlOn ? [1.0,0.98,0.90,1] : [0.76,0.82,0.88,1], 0.15, 0.08, T_AMB+10, hlOn ? 1.0 : 0.12, null, false);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.310, s * 0.122, 0.059, 0.012, 0.018, 0.010), C_ALU, 0.88, 0.24, T_AMB+4, 0, null, false);
+        const hy = s * 0.112;
+        addPickable('headlight', M.m4Pt(mDeck, [0.304, hy, 0.039]), 0.036, 3);
+        // --- A. Adjustable 2.5 mm CNC Bent-Steel / Anodized Aluminum U-Bracket (Yoke Mount) bolted flush under 3.0 mm gold deck! ---
+        const brkCol = [0.20, 0.23, 0.28, 1];
+        // Horizontal top mounting flange plate (top at z=0.06525 flush against deck underside!)
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.303, hy, 0.0640, 0.016, 0.037, 0.0025), brkCol, 0.84, 0.28, T_AMB+4, 0, null, true, 'headlight');
+        // 2× Real M3 Stainless Through-Bolts fastening U-bracket cleanly through 3.0 mm gold deck (visible on BOTH top & bottom of deck!)
+        for (const dyB of [-0.0095, 0.0095]) {
+          // Top of gold deck: DIN 125 stainless washer + M3 Allen socket-head screw + dark hex recess
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + dyB, 0.0691, 0.0070, 0.0070, 0.0008), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + dyB, 0.0704, 0.0052, 0.0052, 0.0022), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + dyB, 0.0716, 0.0024, 0.0024, 0.0005), [0.05,0.06,0.08,1], 0.20, 0.78, T_AMB+2, 0, null, false, 'headlight');
+          // Underside of U-bracket top flange: M3 stainless hex locknut + threaded shank tip
+          queuePart(meshes.hexNut, M.boxAt(mDeck, 0.303, hy + dyB, 0.0615, 0.0058, 0.0058, 0.0026), C_STL, 0.95, 0.16, T_AMB+3, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + dyB, 0.0600, 0.0030, 0.0030, 0.0014), C_STL, 0.94, 0.18, T_AMB+3, 0, null, false, 'headlight');
+        }
+        // Left & Right bent vertical yoke arms + rounded 90° bend fillets + circular pivot eyelets + M4 Allen clamping bolts & spacers!
+        for (const side of [1, -1]) {
+          const yArm = hy + side * 0.0168;
+          // 90° stamped sheet-metal bend fillet + vertical yoke cheek arm
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, yArm, 0.0638, 0.0032, 0.0032, 0.0125, 0, Math.PI/2, 0), brkCol, 0.84, 0.28, T_AMB+4, 0, null, false, 'headlight');
+          queuePart(meshes.bevBox, M.boxAt(mDeck, 0.303, yArm, 0.0510, 0.0115, 0.0028, 0.0252), brkCol, 0.84, 0.28, T_AMB+5, 0, null, true, 'headlight');
+          // Rounded circular pivot ear at bottom of yoke arm (Ø11.5 mm)
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, yArm, 0.0385, 0.0115, 0.0115, 0.0028, Math.PI/2, 0, 0), brkCol, 0.84, 0.28, T_AMB+5, 0, null, true, 'headlight');
+          // Inner anti-vibration aluminum/rubber pivot boss bridging lamp barrel solidly to U-bracket arm (zero gap!)
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + side * 0.0138, 0.0385, 0.0086, 0.0086, 0.0036, Math.PI/2, 0, 0), [0.10,0.11,0.14,1], 0.35, 0.48, T_AMB+6, 0, null, false, 'headlight');
+          // Outer M4 stainless flat washer + M4 Allen socket-head pivot clamping bolt + recessed hex socket!
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + side * 0.0186, 0.0385, 0.0082, 0.0082, 0.0009, Math.PI/2, 0, 0), C_ALU, 0.92, 0.20, T_AMB+5, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + side * 0.0200, 0.0385, 0.0064, 0.0064, 0.0024, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+5, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, 0.303, hy + side * 0.0213, 0.0385, 0.0030, 0.0030, 0.0005, Math.PI/2, 0, 0), [0.05,0.06,0.08,1], 0.20, 0.78, T_AMB+5, 0, null, false, 'headlight');
+        }
+        // --- B. Machined 4-Fin Anodized Aluminum 3W LED Spotlight Housing (pitched down 6° to illuminate path ahead!) ---
+        const hlM = M.m4Mul(M.m4Mul(mDeck, M.m4Trans(0.304, hy, 0.0385)), M.m4RotY(0.105));
+        const hlT = T_AMB + (hlOn ? 22 : 4);
+        // 4-fin CNC matte-black anodized aluminum barrel body (Ø27×32 mm)
+        queuePart(meshes.headlightBody,      M.boxAt(hlM,  0.0000, 0, 0, 0.0270, 0.0270, 0.0320, 0, Math.PI/2, 0), [0.11,0.13,0.16,1], 0.76, 0.28, hlT, 0, null, true, 'headlight');
+        // Machined silver-anodized retaining bezel ring + thin black O-ring seam
+        queuePart(meshes.headlightBezel,     M.boxAt(hlM,  0.0156, 0, 0, 0.0268, 0.0268, 0.0052, 0, Math.PI/2, 0), C_ALU, 0.94, 0.16, hlT, 0, null, false, 'headlight');
+        // Curved top anodized aluminum anti-glare eyebrow visor (blocks stray upward glare into C270 camera & RPLIDAR!)
+        queuePart(meshes.headlightVisor,     M.boxAt(hlM,  0.0145, 0, 0, 0.0095, 0.0272, 0.0272), [0.12,0.14,0.18,1], 0.78, 0.26, hlT-2, 0, null, true, 'headlight');
+        // Deep mirror-chrome parabolic reflector cup inside recessed front optics head
+        queuePart(meshes.headlightReflector, M.boxAt(hlM,  0.0110, 0, 0, 0.0218, 0.0218, 0.0112, 0, Math.PI/2, 0), hlOn ? [1.0,0.99,0.92,1] : [0.92,0.95,0.99,1], 0.98, 0.06, hlT+4, hlOn ? 0.58 : 0.0, null, false, 'headlight');
+        // Real Cree XP-G 3535 SMD LED Emitter at focal point (white ceramic star MCPCB + warm yellow-gold phosphor dome -> blazes 6000K white when ON!)
+        queuePart(meshes.flatBox, M.boxAt(hlM, 0.0066, 0, 0, 0.0012, 0.0068, 0.0068), C_WHT, 0.10, 0.30, hlT+8, hlOn ? 0.65 : 0.0, null, false, 'headlight');
+        queuePart(meshes.bevBox,  M.boxAt(hlM, 0.0076, 0, 0, 0.0018, 0.0040, 0.0040), hlOn ? [1.0,0.99,0.92,1] : [0.98,0.74,0.14,1], 0.12, 0.12, hlT+12, hlOn ? 1.0 : 0.08, null, false, 'headlight');
+        // Rear waterproof IP67 tail-cap hex nut + tapered black rubber strain-relief cable boot
+        queuePart(meshes.hexNut, M.boxAt(hlM, -0.0172, 0, 0, 0.0086, 0.0086, 0.0030, 0, Math.PI/2, 0), [0.15,0.17,0.21,1], 0.72, 0.30, hlT-2, 0, null, false, 'headlight');
+        queuePart(meshes.cyl,    M.boxAt(hlM, -0.0205, 0, 0, 0.0052, 0.0052, 0.0050, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.08, 0.72, T_AMB+4, 0, null, false, 'headlight');
+        // 2× Under-deck Black Nylon P-Clip Cable Clamps + Stainless M2.5 Screws routing headlight cable cleanly to front PG7 bulkhead gland!
+        for (const [cxP, cyP] of [[0.262, s * 0.116], [0.244, s * 0.123]]) {
+          queuePart(meshes.bevBox, M.boxAt(mDeck, cxP, cyP, 0.0638, 0.0068, 0.0110, 0.0026), [0.08,0.09,0.11,1], 0.10, 0.56, T_AMB+2, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, cxP, cyP, 0.0618, 0.0046, 0.0046, 0.0058, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.10, 0.56, T_AMB+2, 0, null, false, 'headlight');
+          queuePart(meshes.cyl,    M.boxAt(mDeck, cxP, cyP - s * 0.0048, 0.0622, 0.0038, 0.0038, 0.0018), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'headlight');
+        }
       }
+      // Routed 20 AWG Black Silicone Headlight Power Cables -> Under-Deck P-Clips -> Front Steel Wall IP67 PG7 Waterproof Cable Glands!
+      queuePart(meshes.wireHeadL, mDeck, [0.08,0.09,0.11,1], 0.10, 0.54, T_AMB+4, 0, null, false, 'headlight');
+      queuePart(meshes.wireHeadR, mDeck, [0.08,0.09,0.11,1], 0.10, 0.54, T_AMB+4, 0, null, false, 'headlight');
 
       // 4) 4× Molded Black Rubber Shock-Absorbing Corner Bumpers + Rear Matte-Black Aluminum Carrying Grab Handle + 12× M4 Deck Bolts!
       for (const [cxB, cyB] of [[0.324, 0.219],[0.324, -0.219],[-0.294, 0.219],[-0.294, -0.219]]) {
@@ -2571,6 +2681,8 @@ window.MedBot = window.MedBot || {};
         } else if (wth.id === 'night') {
           sky = [0.025, 0.040, 0.085]; fogDens = 0.095; ambMul = 0.22; headOn = hw.mainPower ? 1.0 : 0.0;
         }
+        if (hw.headlights === 'on') headOn = hw.mainPower ? Math.max(headOn, 0.85) : 0.0;
+        else if (hw.headlights === 'off') headOn = 0.0;
       }
 
       if (viewState.thermalView) gl.clearColor(0.03, 0.04, 0.11, 1);

@@ -211,6 +211,7 @@ window.MedBot = window.MedBot || {};
     rearFanOn: true,       // Rear 40x40x10 mm 12V brushless exhaust fan (real RPM curve!)
     waterLeakTest: false,  // Manual test trigger for bay floor Water Leak Sensor
     cliffBrakeOn: true,    // Automatic cliff-edge braking via 2x TCRT5000 IR sensors
+    headlights: 'auto',    // Front 2x 3W LED spotlights: 'auto' (Night/Fog) | 'on' | 'off'
     wifiBlackout: false,   // Clinic Wi-Fi outage test -> SIM800L GSM + NRF24L01+ take over!
     gsmTxT: 0,             // Active 2A SIM800L SMS transmission burst timer (s)
     testPulseL: 0,         // 1-second bench test pulse for Left BTS7960
@@ -2560,6 +2561,22 @@ window.MedBot = window.MedBot || {};
       },
       actions: [
         { id: 'toggleCliffBrake', label: () => hw.cliffBrakeOn ? 'Выключить авто-тормоз обрыва' : 'Включить авто-тормоз обрыва' }
+      ]
+    },
+    headlight: {
+      title: '2× Передние LED-фары 3 Вт (алюминиевый радиатор, 6000K)',
+      specs: '2× 3 Вт Cree XP-G • 6000K • U-кронштейны (-6°) • Сквозные M3 • Гермовводы IP67 PG7',
+      desc: 'Фрезерованные алюминиевые прожекторы с 4 рёбрами охлаждения, зеркальным параболическим отражателем и верхним антибликовым козырьком (чтобы не засвечивать камеру C270 и RPLIDAR). Закреплены на стальных регулируемых U-кронштейнах сквозными болтами M3 под передним свесом деки, провода зафиксированы P-клипсами и заведены в отсек через гермовводы PG7.',
+      live: () => {
+        const lit = hw.mainPower && (hw.headlights === 'on' || (hw.headlights === 'auto' && (cfg.weather === 'night' || cfg.weather === 'fog')));
+        const modeTxt = hw.headlights === 'on' ? 'РУЧНОЙ ВКЛ' : (hw.headlights === 'off' ? 'ВЫКЛ' : 'АВТО (Ночь/Туман)');
+        return `${lit ? 'ГОРЯТ (6000K · 6.0 Вт)' : 'ПОГАШЕНЫ (0 Вт)'} • Режим: ${modeTxt} • Наклон: -6°`;
+      },
+      actions: [
+        { id: 'toggleHeadlights', label: () => {
+          const lit = hw.mainPower && (hw.headlights === 'on' || (hw.headlights === 'auto' && (cfg.weather === 'night' || cfg.weather === 'fog')));
+          return lit ? 'Выключить передние фары' : 'Включить передние фары (6000K)';
+        } }
       ]
     },
     airBaffle: {

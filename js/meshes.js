@@ -580,6 +580,83 @@ window.MedBot = window.MedBot || {};
     ], segs || 30);
   }
 
+  // Real 1:1 CNC-Turned 4-Fin Anodized Aluminum 3W LED Headlight Housing (axis along Z: -0.5 rear cap -> +0.5 front optics rim)
+  function buildHeadlightBody(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.00,-0.50, 0,-1],[0.34,-0.50, 0,-1],[0.42,-0.43, 0.71,-0.71],
+      [0.42,-0.43, 1, 0],[0.42,-0.28, 1, 0],
+      // Fin 1
+      [0.42,-0.28, 0,-1],[0.48,-0.27, 0.4,-0.9],[0.50,-0.25, 1,0],[0.50,-0.20, 1,0],[0.48,-0.18, 0.4,0.9],[0.38,-0.18, 0,1],
+      [0.38,-0.18, 1, 0],[0.38,-0.13, 1, 0],
+      // Fin 2
+      [0.38,-0.13, 0,-1],[0.48,-0.12, 0.4,-0.9],[0.50,-0.10, 1,0],[0.50,-0.05, 1,0],[0.48,-0.03, 0.4,0.9],[0.38,-0.03, 0,1],
+      [0.38,-0.03, 1, 0],[0.38, 0.02, 1, 0],
+      // Fin 3
+      [0.38, 0.02, 0,-1],[0.48, 0.03, 0.4,-0.9],[0.50, 0.05, 1,0],[0.50, 0.10, 1,0],[0.48, 0.12, 0.4,0.9],[0.38, 0.12, 0,1],
+      [0.38, 0.12, 1, 0],[0.38, 0.17, 1, 0],
+      // Fin 4
+      [0.38, 0.17, 0,-1],[0.48, 0.18, 0.4,-0.9],[0.50, 0.20, 1,0],[0.50, 0.25, 1,0],[0.48, 0.27, 0.4,0.9],[0.43, 0.27, 0,1],
+      // Flared optics bezel head + recessed inner barrel cavity
+      [0.43, 0.27, 1, 0],[0.48, 0.34, 0.85,-0.52],[0.48, 0.48, 1, 0],[0.46, 0.50, 0.7, 0.7],
+      [0.40, 0.50, 0, 1],[0.40, 0.14,-1, 0],[0.00, 0.14, 0, 1]
+    ], segs || 32);
+  }
+
+  // Hollow Machined Silver Aluminum Headlight Retaining Bezel Ring (axis along Z)
+  function buildHeadlightBezel(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.42,-0.50, 0,-1],[0.49,-0.50, 0,-1],[0.50,-0.36, 1,0],[0.50, 0.32, 1,0],
+      [0.46, 0.50, 0.6,0.8],[0.40, 0.50, 0,1],[0.38, 0.34,-0.7,0.7],[0.38,-0.50,-1,0]
+    ], segs || 32);
+  }
+
+  // Deep Mirror-Chrome Parabolic LED Reflector Cup (axis along Z, opens toward +Z)
+  function buildHeadlightReflector(gl, segs) {
+    return buildRevolveMesh(gl, [
+      [0.49, 0.50, 0, 1],[0.46, 0.48,-0.65, 0.76],[0.40, 0.32,-0.80, 0.60],
+      [0.32, 0.08,-0.86, 0.51],[0.23,-0.18,-0.82, 0.57],[0.15,-0.44,-0.65, 0.76],
+      [0.00,-0.44, 0, 1]
+    ], segs || 28);
+  }
+
+  // Curved Top Aluminum Anti-Glare Visor Hood (in local +X forward, +Z up frame, spans ±72° top arc)
+  function buildHeadlightVisor(gl, segs) {
+    segs = segs || 18;
+    const p = [], n = [], u = [], idx = [];
+    const rOut = 0.505, rIn = 0.435, aMax = 1.26;
+    function frontX(t) { return 0.22 + 0.78 * Math.pow(Math.cos(t * Math.PI * 0.5), 1.35); }
+    function addQuad(v0, v1, v2, v3, n0, n1, n2, n3) {
+      const bs = p.length / 3;
+      const vs = [v0, v1, v2, v3], ns = [n0, n1, n2, n3];
+      for (let k = 0; k < 4; k++) {
+        p.push(vs[k][0], vs[k][1], vs[k][2]);
+        n.push(ns[k][0], ns[k][1], ns[k][2]);
+      }
+      u.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(bs, bs + 1, bs + 2, bs, bs + 2, bs + 3);
+    }
+    for (let i = 0; i < segs; i++) {
+      const t0 = -1 + (2 * i) / segs, t1 = -1 + (2 * (i + 1)) / segs;
+      const a0 = t0 * aMax, a1 = t1 * aMax;
+      const s0 = Math.sin(a0), c0 = Math.cos(a0), s1 = Math.sin(a1), c1 = Math.cos(a1);
+      const x0 = frontX(t0), x1 = frontX(t1);
+      const oB0 = [0, s0 * rOut, c0 * rOut], oB1 = [0, s1 * rOut, c1 * rOut];
+      const oF0 = [x0, s0 * rOut, c0 * rOut], oF1 = [x1, s1 * rOut, c1 * rOut];
+      const iB0 = [0, s0 * rIn,  c0 * rIn],  iB1 = [0, s1 * rIn,  c1 * rIn];
+      const iF0 = [x0, s0 * rIn,  c0 * rIn],  iF1 = [x1, s1 * rIn,  c1 * rIn];
+      const nO0 = [0, s0, c0], nO1 = [0, s1, c1];
+      const nI0 = [0, -s0, -c0], nI1 = [0, -s1, -c1];
+      // Outer shell, inner shell, front bevel lip, rear rim
+      addQuad(oB0, oF0, oF1, oB1, nO0, nO0, nO1, nO1);
+      addQuad(iB1, iF1, iF0, iB0, nI1, nI1, nI0, nI0);
+      addQuad(oF0, iF0, iF1, oF1, [1,0,0], [1,0,0], [1,0,0], [1,0,0]);
+      addQuad(iB0, oB0, oB1, iB1, [-1,0,0], [-1,0,0], [-1,0,0], [-1,0,0]);
+      if (i === 0) addQuad(iB0, iF0, oF0, oB0, [0,-c0,s0], [0,-c0,s0], [0,-c0,s0], [0,-c0,s0]);
+      if (i === segs - 1) addQuad(oB1, oF1, iF1, iB1, [0,c1,-s1], [0,c1,-s1], [0,c1,-s1], [0,c1,-s1]);
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildTubeMesh(gl, rawPts, radius, radSegs) {
     radSegs = radSegs || 8;
     // Smooth Catmull-Rom spline subdivision -> realistic curved silicone wires with zero sharp kinks!
@@ -770,10 +847,25 @@ window.MedBot = window.MedBot || {};
       cone:         buildConeMesh(gl, 14),
       rock:         buildRockMesh(gl),
       grassTuft:    buildGrassTuftMesh(gl),
-      // New Sensor Harnesses: Bay Floor Water Leak Sensor, 2× Front TCRT5000 Cliff Sensors, & HX711 5kg Load Cell!
+      // New Sensor Harnesses: Bay Floor Water Leak Sensor, 2× Front TCRT5000 Cliff Sensors (Full Routed External + Internal -> ESP32!), 2× Front 3W Headlights (External + Internal -> 12V Bus!), & HX711 5kg Load Cell!
       wireWaterSens:buildTubeMesh(gl, [[-0.120,-0.024,-0.056],[-0.145,0.015,-0.056],[-0.172,0.064,-0.044]], 0.00072, 6),
-      wireCliffL:   buildTubeMesh(gl, [[0.264,0.135,0.060],[0.246,0.138,0.063],[0.246,0.148,0.068]], 0.00072, 6),
-      wireCliffR:   buildTubeMesh(gl, [[0.264,-0.135,0.060],[0.246,-0.138,0.063],[0.246,-0.148,0.068]], 0.00072, 6),
+      // 2× TCRT5000 Cliff Sensor 4-core PVC cables: Dupont plug (x=0.246, y=±0.148) -> under-deck P-clip -> front steel wall IP67 PG7 cable gland (x=0.220, y=±0.128, z=0.0445)
+      wireCliffL:   buildTubeMesh(gl, [[0.246, 0.148, 0.0588],[0.238, 0.146, 0.0622],[0.234, 0.136, 0.0605],[0.235, 0.130, 0.0510],[0.231, 0.129, 0.0452],[0.219, 0.129, 0.0448]], 0.00118, 7),
+      wireCliffR:   buildTubeMesh(gl, [[0.246,-0.148, 0.0588],[0.238,-0.146, 0.0622],[0.234,-0.136, 0.0605],[0.235,-0.130, 0.0510],[0.231,-0.129, 0.0452],[0.219,-0.129, 0.0448]], 0.00118, 7),
+      // Internal power-bay continuations of Cliff Sensor cables: PG7 gland back -> front-corner drop -> floor wire corridor -> ESP32 KF301 screw terminals!
+      wireCliffInL: buildTubeMesh(gl, [[0.219, 0.129, 0.0448],[0.205, 0.146, 0.0390],[0.198, 0.149,-0.0150],[0.195, 0.149,-0.0510],[0.105, 0.151,-0.0520],[0.015, 0.152,-0.0530],[-0.115, 0.149,-0.0510],[-0.172, 0.110,-0.0420]], 0.00110, 6),
+      wireCliffInR: buildTubeMesh(gl, [[0.219,-0.129, 0.0448],[0.205,-0.146, 0.0390],[0.198,-0.149,-0.0150],[0.195,-0.149,-0.0510],[0.105,-0.151,-0.0520],[0.015,-0.152,-0.0530],[-0.115,-0.149,-0.0530],[-0.144,-0.068,-0.0530],[-0.176, 0.066,-0.0420]], 0.00110, 6),
+      // 2× Front 3W LED Headlight 20 AWG Silicone Power Cables: Tail-cap boot (x=0.283, y=±0.112, z=0.041) -> under-deck P-clips -> IP67 PG7 bulkhead gland!
+      wireHeadL:    buildTubeMesh(gl, [[0.284, 0.112, 0.0408],[0.273, 0.112, 0.0490],[0.262, 0.116, 0.0620],[0.244, 0.123, 0.0618],[0.235, 0.127, 0.0520],[0.231, 0.127, 0.0432],[0.219, 0.127, 0.0432]], 0.00115, 7),
+      wireHeadR:    buildTubeMesh(gl, [[0.284,-0.112, 0.0408],[0.273,-0.112, 0.0490],[0.262,-0.116, 0.0620],[0.244,-0.123, 0.0618],[0.235,-0.127, 0.0520],[0.231,-0.127, 0.0432],[0.219,-0.127, 0.0432]], 0.00115, 7),
+      // Internal power-bay continuations of Headlight 12V power leads: PG7 gland back -> front-corner drop -> +12V / GND busbars!
+      wireHeadInL:  buildTubeMesh(gl, [[0.219, 0.127, 0.0432],[0.203, 0.144, 0.0360],[0.196, 0.146,-0.0180],[0.192, 0.146,-0.0490],[0.120, 0.143,-0.0500],[0.078, 0.114,-0.0420]], 0.00110, 6),
+      wireHeadInR:  buildTubeMesh(gl, [[0.219,-0.127, 0.0432],[0.203,-0.144, 0.0360],[0.196,-0.146,-0.0180],[0.192,-0.146,-0.0490],[0.120,-0.143,-0.0500],[0.078,-0.114,-0.0420]], 0.00110, 6),
+      // CNC Headlight Procedural CAD Meshes (4-fin aluminum barrel, silver bezel, parabolic chrome reflector, anti-glare top visor!)
+      headlightBody:      buildHeadlightBody(gl, 32),
+      headlightBezel:     buildHeadlightBezel(gl, 32),
+      headlightReflector: buildHeadlightReflector(gl, 28),
+      headlightVisor:     buildHeadlightVisor(gl, 18),
       wireHx711:    buildTubeMesh(gl, [[-0.045,0.000,0.118],[0.035,0.065,0.105],[0.064,0.135,0.080],[0.035,0.165,0.066]], 0.00078, 6),
       // Smooth Real-Life 40×40 mm Welded Chrome Wire Fan Finger Guard + Laser-Cut Circular-Hole Rear Fan Steel Wall Tile!
       fanGuard40:   buildFanGuard40Mesh(gl),
