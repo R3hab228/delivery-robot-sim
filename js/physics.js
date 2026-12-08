@@ -810,8 +810,12 @@ window.MedBot = window.MedBot || {};
       vOcv: 13.28, vPol: 0,
       soc: 95.0, voltage: 13.22, current: 0.7, powerW: 9,
       lidarRot: 0,
-      bayFanRpm: 2800,
+      bayFanRpm: 2450,
+      bayFanRpmL: 2450,
+      bayFanRpmR: 2450,
       bayFanAngle: 0,
+      bayFanAngleL: 0,
+      bayFanAngleR: 0,
       bellyHit: false, tipped: false, stalled: false, cleared: false, stabilityPct: 100,
       statusText: 'ГОТОВ К УПРАВЛЕНИЮ (WASD)',
       statusColor: '#e2e8f0',
@@ -1973,24 +1977,31 @@ window.MedBot = window.MedBot || {};
       faults.fuseOverloadT = Math.max(0, faults.fuseOverloadT - dt * 2);
     }
 
-    // Real 40x40x10 mm 12V DC Brushless Exhaust Fan RPM Curve + Rotor Inertia + Voltage Scaling!
-    const btsHot = Math.max(sim.temp.btsL, sim.temp.btsR);
+    // Dual Symmetrical 2× 40x40x10 mm 12V DC Brushless Exhaust Fans (Independent NTC L / NTC R Thermal Curves + Inertia!)
     const dhtTNow = (sim.sensors && sim.sensors.dht22) ? sim.sensors.dht22.tempC : tAmb + 2;
-    let targetBayRpm = 0;
+    const voltScale = clamp(vEff / 12.8, 0.72, 1.12);
+    let tgtRpmL = 0, tgtRpmR = 0;
     if (hw.mainPower && hw.rearFanOn) {
-      const thFrac = clamp(Math.max((btsHot - 32.0) / 24.0, (dhtTNow - 27.0) / 14.0), 0, 1);
-      const baseRpm = 2850 + thFrac * (6500 - 2850); // Real 4010 12V fan: 2850 RPM quiet idle -> 6500 RPM full load
-      const voltScale = clamp(vEff / 12.8, 0.72, 1.12); // Real DC fan RPM tracks LiFePO4 bus voltage sag/charge!
-      targetBayRpm = baseRpm * voltScale;
+      const thL = clamp(Math.max((sim.temp.btsL - 32.0) / 24.0, (dhtTNow - 27.0) / 14.0), 0, 1);
+      const thR = clamp(Math.max((sim.temp.btsR - 32.0) / 24.0, (dhtTNow - 27.0) / 14.0), 0, 1);
+      // Two fans run quieter at idle (2400 RPM) while matching higher total CFM up to 6500 RPM!
+      tgtRpmL = (2400 + thL * (6500 - 2400)) * voltScale;
+      tgtRpmR = (2400 + thR * (6500 - 2400)) * voltScale;
     }
-    sim.bayFanRpm += (targetBayRpm - sim.bayFanRpm) * Math.min(1, dt * 2.4);
-    if (sim.bayFanRpm < 15) sim.bayFanRpm = 0;
-    sim.bayFanAngle += (sim.bayFanRpm * Math.PI * 2 / 60.0) * dt;
+    sim.bayFanRpmL += (tgtRpmL - sim.bayFanRpmL) * Math.min(1, dt * 2.4);
+    sim.bayFanRpmR += (tgtRpmR - sim.bayFanRpmR) * Math.min(1, dt * 2.4);
+    if (sim.bayFanRpmL < 15) sim.bayFanRpmL = 0;
+    if (sim.bayFanRpmR < 15) sim.bayFanRpmR = 0;
+    sim.bayFanRpm = 0.5 * (sim.bayFanRpmL + sim.bayFanRpmR);
+    sim.bayFanAngleL += (sim.bayFanRpmL * Math.PI * 2 / 60.0) * dt;
+    sim.bayFanAngleR += (sim.bayFanRpmR * Math.PI * 2 / 60.0) * dt;
+    sim.bayFanAngle = sim.bayFanAngleL;
 
     const windCoolFactor = 1.0 + Math.min(0.45, (sim.env ? sim.env.windMs : 0) * 0.035);
-    const btsRth = (8.8 - 4.1 * clamp(sim.bayFanRpm / 6500.0, 0, 1)) / windCoolFactor;
-    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRth) / 8.5) * dt;
-    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRth) / 8.5) * dt;
+    const btsRthL = (8.8 - 4.7 * clamp(sim.bayFanRpmL / 6500.0, 0, 1)) / windCoolFactor;
+    const btsRthR = (8.8 - 4.7 * clamp(sim.bayFanRpmR / 6500.0, 0, 1)) / windCoolFactor;
+    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRthL) / 8.5) * dt;
+    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRthR) / 8.5) * dt;
 
     const openMult = 1.0 + sim.lidOpen * 5.2;
     const qLeakSigned = (tAmb - sim.temp.boxCold) * 0.38 * openMult;
@@ -2016,7 +2027,7 @@ window.MedBot = window.MedBot || {};
         sim.soc = Math.min(100.0, sim.soc + ((4.0 * dt / 3600) / CONST.BAT_AH) * 100 * 60.0);
       }
     } else {
-      const fanDraw = 1.65 * Math.pow(sim.bayFanRpm / 6500.0, 2);
+      const fanDraw = 1.45 * (Math.pow(sim.bayFanRpmL / 6500.0, 2) + Math.pow(sim.bayFanRpmR / 6500.0, 2));
       sim.current = (sim.rpiPowerW / 0.88 + 2.4 + fanDraw) / vEff + iL + iR;
       if (hw.chargerPlugged) {
         sim.voltage = Math.min(14.55, vOcv + 0.52);
@@ -2390,16 +2401,16 @@ window.MedBot = window.MedBot || {};
       actions: [{ id: 'chargeToggle', label: () => hw.chargerPlugged ? 'Выдернуть вилку XT60' : 'Подключить зарядку 14.6В 4А' }]
     },
     fanRear: {
-      title: 'Вытяжной кулер 40×40×10 мм 12V (7 лопастей + PWM-кривая RPM)',
-      specs: '40.0 × 40.0 × 10.0 мм (1:1) • 12В / 0.12А • 2850–6500 об/мин • ~70 грн',
-      desc: 'Точный бесколлекторный кулер 4010 с 7-лопастной крыльчаткой, 4 стойками статора, антивибрационными шайбами и хромированным грилем. Обороты плавно зависят от температуры BTS7960/DHT22 и реального напряжения АКБ!',
+      title: '2× Вытяжных кулера 40×40×10 мм 12V (Симметричный обдув L / R + N+1)',
+      specs: '2× (40 × 40 × 10 мм, 7 лопастей) • 12В / 2×0.12А • 2400–6500 об/м • ~140 грн пара',
+      desc: 'Два симметричных бесколлекторных кулера 4010 по краям задней стенки создают прямые каналы обдува левого (BTS7960 L) и правого (BTS7960 R) бортов с независимой термо-кривой от датчиков NTC L/R, снижая шум в больнице и обеспечивая резервирование N+1.',
       live: () => {
-        const rpm = Math.round(sim.bayFanRpm || 0);
-        const bpf = Math.round((rpm / 60) * 7);
+        const rpmL = Math.round(sim.bayFanRpmL || 0);
+        const rpmR = Math.round(sim.bayFanRpmR || 0);
         const dhtT = sim.sensors && sim.sensors.dht22 ? sim.sensors.dht22.tempC.toFixed(1) : '24.8';
-        return `${rpm > 20 ? rpm + ' об/мин (' + bpf + ' Гц BPF)' : 'ОСТАНОВЛЕН (0 об/м)'} • T отсека: ${dhtT}°C`;
+        return `${rpmL > 20 ? 'L: ' + rpmL + ' · R: ' + rpmR + ' об/мин' : 'ОСТАНОВЛЕНЫ (0 об/м)'} • T отсека: ${dhtT}°C`;
       },
-      actions: [{ id: 'toggleRearFan', label: () => hw.rearFanOn ? 'Выключить вытяжной кулер' : 'Включить вытяжной кулер' }]
+      actions: [{ id: 'toggleRearFan', label: () => hw.rearFanOn ? 'Выключить оба кулера 40мм' : 'Включить оба кулера 40мм' }]
     },
     skidPlate: {
       title: 'Внедорожная защита днища (Skid-Plate 3.0 мм) + пыльники ступиц',

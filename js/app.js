@@ -789,9 +789,10 @@
       const sWaterFanVal = document.getElementById('sWaterFanVal');
       const wl = sim.sensors.waterLeak;
       if (sWaterFanVal && wl) {
-        const rpm = Math.round(sim.bayFanRpm || 0);
+        const rpmL = Math.round(sim.bayFanRpmL || 0);
+        const rpmR = Math.round(sim.bayFanRpmR || 0);
         const wTxt = wl.tripped ? `ПРОТЕЧКА ${Math.round(wl.wetPct)}%!` : (wl.alarm ? `Влага ${Math.round(wl.wetPct)}%` : 'Сухо 0%');
-        sWaterFanVal.textContent = `${wTxt} · ${rpm} об/м`;
+        sWaterFanVal.textContent = `${wTxt} · ${rpmL}/${rpmR} об/м`;
         sWaterFanVal.style.color = wl.tripped ? '#ef4444' : (wl.alarm ? '#f59e0b' : '#38bdf8');
       }
 
@@ -867,7 +868,7 @@
 
     const bayRpmLive = Math.round(sim.bayFanRpm || 0);
     setNode('nFan', 'clickable' + (bayRpmLive > 100 ? '' : ' off'));
-    document.getElementById('stFan').textContent = bayRpmLive > 100 ? `${bayRpmLive} об/м (КЛИК)` : 'СТОП (КЛИК)';
+    document.getElementById('stFan').textContent = bayRpmLive > 100 ? `2× ${bayRpmLive} об/м` : 'СТОП (КЛИК)';
     document.getElementById('stFan').setAttribute('fill', bayRpmLive > 100 ? '#38bdf8' : '#64748b');
 
     setNode('nFuse', 'clickable' + (fl.fuseBlown ? ' fault' : ''));
