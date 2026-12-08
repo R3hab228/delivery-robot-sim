@@ -139,13 +139,31 @@
         <svg class="ico" style="color:var(--accent)"><use href="#i-cpu"/></svg>
         <div id="insTitle">Компонент</div>
       </div>
-      <button id="btnCloseIns" class="btn icon sm-ico" title="Закрыть"><svg class="ico"><use href="#i-close"/></svg></button>
+      <div class="icon-group">
+        <button id="btnFocusPart" class="btn icon sm-ico" title="Приблизить и сфокусировать камеру на детали (Z)"><svg class="ico"><use href="#i-crosshair"/></svg></button>
+        <button id="btnCloseIns" class="btn icon sm-ico" title="Закрыть"><svg class="ico"><use href="#i-close"/></svg></button>
+      </div>
     </div>
     <div id="insSpecs" class="mono"></div>
     <div id="insLive" class="mono"></div>
     <div id="insDesc"></div>
     <div id="insActions" class="ins-actions"></div>
   </aside>
+
+  <!-- Compact Desktop CAD Camera View Presets Bar (Underside / Inside Bay / Isometric / Reset) -->
+  <nav id="cadViewBar" class="cad-float hud-chrome" aria-label="Ракурсы CAD">
+    <span class="cad-bar-lbl mono">ВИД</span>
+    <div class="cad-bar-btns">
+      <button data-view="iso" class="btn sm cad-view-btn" title="Изометрия 3/4">Изо</button>
+      <button data-view="front" class="btn sm cad-view-btn" title="Вид спереди: броня, дифференциал, Skid-Plate">Спереди</button>
+      <button data-view="back" class="btn sm cad-view-btn" title="Вид сзади: 2× кулера 4010, E-STOP, шильдик">Сзади</button>
+      <button data-view="side" class="btn sm cad-view-btn" title="Вид сбоку: приточная ПВХ-сетка и подвеска">Сбоку</button>
+      <button data-view="top" class="btn sm cad-view-btn" title="Вид сверху">Сверху</button>
+      <button data-view="under" class="btn sm cad-view-btn" title="Заглянуть под днище: Skid-Plate, болты, моторы (пол скрывается автоматически)">Снизу</button>
+      <button data-view="inside" class="btn sm cad-view-btn" title="Заглянуть внутрь силового отсека (включает разрез и ближний зум)">Внутрь</button>
+      <button data-view="reset" class="btn sm cad-view-btn" title="Сбросить сдвиг и центр камеры (Z)">Центр</button>
+    </div>
+  </nav>
 
   <!-- Docked Flush Desktop Right Inspector Panel -->
   <aside id="rightDrawer" class="desktop-dock hud-chrome">
@@ -431,13 +449,14 @@
   <!-- Flush Desktop Bottom Status Bar (26px — VS Code / SolidWorks Style) -->
   <footer id="bottomHint" class="desktop-status hud-chrome">
     <div class="status-keys">
-      <span><kbd>WASD</kbd> Вождение</span>
-      <span><kbd>ПКМ</kbd> Маршрут A*</span>
-      <span><kbd>E</kbd> Разборка</span>
-      <span><kbd>O</kbd> Бокс</span>
+      <span><kbd>ЛКМ</kbd> Вращение 360° / под низ</span>
+      <span><kbd>ПКМ / СКМ</kbd> Сдвиг (панорама)</span>
+      <span><kbd>Колесо</kbd> Зум внутрь</span>
+      <span><kbd>2×ЛКМ / Z</kbd> Фокус на узел</span>
+      <span><kbd>WASD</kbd> Езда</span>
       <span><kbd>X</kbd> Разрез</span>
-      <span><kbd>ЛКМ</kbd> Инспектор узлов</span>
-      <span><kbd>H</kbd> Скрыть HUD</span>
+      <span><kbd>E</kbd> Разборка</span>
+      <span><kbd>H</kbd> HUD</span>
     </div>
     <div class="status-meta mono">
       <span>480 Hz 6-DOF</span>
@@ -655,9 +674,10 @@
         <div class="hk-item"><span>Сброс на БАЗУ</span><kbd>R</kbd></div>
         <div class="hk-item"><span>Звук моторов и механики</span><kbd>M</kbd></div>
         <div class="hk-item"><span>Полный экран / HUD</span><span><kbd>F</kbd> / <kbd>H</kbd></span></div>
+        <div class="hk-item"><span>Фокус на узел / Сброс центра</span><kbd>Z</kbd></div>
       </div>
       <div style="color:var(--muted);font-size:11px;line-height:1.48;border-top:1px solid var(--border);padding-top:8px;">
-        <strong>Мышь:</strong> ЛКМ + перетаскивание — вращение камеры; Колесо — масштаб; Клик по детали — инспектор характеристик; ПКМ по полу — автономный маршрут A*.<br />
+        <strong>CAD-камера (Мышь / Тач):</strong> ЛКМ + drag — вращение 360° и наклон прямо <strong>под днище</strong> (пол скрывается автоматически); ПКМ / СКМ / Shift+ЛКМ + drag — свободный 3D-сдвиг (панорама внутрь отсека); Колесо / щипок — глубокий зум до 14 см внутрь корпуса; 2×ЛКМ по детали — фокус на узел; короткий ПКМ по полу — маршрут A*.<br />
         <strong>Геймпад:</strong> Автоматическая поддержка контроллеров Xbox / PlayStation.
       </div>
     </div>

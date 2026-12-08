@@ -210,16 +210,69 @@
 
   // ==================== CAMERA & VIEW MODES ====================
   const CAM_ORDER = ['chase', 'orbit', 'fpv', 'wheel', 'bay', 'box'];
-  function setCamMode(mode) {
-    vs.camMode = mode;
-    if (mode === 'chase') { vs.yaw = 0.0; vs.pitch = 0.38; vs.dist = 1.78; vs.smoothChaseYaw = P.sim.yaw; }
-    else if (mode === 'orbit') { vs.yaw = 0.72; vs.pitch = 0.32; vs.dist = 1.56; }
-    else if (mode === 'wheel') { vs.yaw = 0.65; vs.pitch = 0.14; vs.dist = 0.52; }
-    else if (mode === 'bay') { vs.yaw = 0.88; vs.pitch = 0.22; vs.dist = 0.74; if (!vs.cutawayView) toggleCutaway(); }
-    else if (mode === 'box') { vs.yaw = 0.62; vs.pitch = 0.58; vs.dist = 0.80; if (!P.cfg.lidTargetOpen) setLidOpen(true); }
+  function syncCamButtons(mode) {
     document.getElementById('fpvHud').classList.toggle('hidden', mode !== 'fpv');
     document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === mode));
+  }
+  function setCamMode(mode) {
+    if (mode === 'chase') {
+      vs.smoothChaseYaw = P.sim.yaw;
+      R.setView({ camMode: 'chase', yaw: 0.0, pitch: 0.38, dist: 1.78, resetPan: true });
+    } else if (mode === 'orbit') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw + 0.72, pitch: 0.32, dist: 1.56, resetPan: true });
+    } else if (mode === 'wheel') {
+      R.setView({ camMode: 'wheel', yaw: 0.65, pitch: 0.14, dist: 0.52, resetPan: true });
+    } else if (mode === 'bay') {
+      R.setView({ camMode: 'bay', yaw: 0.88, pitch: 0.24, dist: 0.62, resetPan: true });
+      if (!vs.cutawayView) toggleCutaway();
+    } else if (mode === 'box') {
+      R.setView({ camMode: 'box', yaw: 0.62, pitch: 0.58, dist: 0.80, resetPan: true });
+      if (!P.cfg.lidTargetOpen) setLidOpen(true);
+    } else {
+      R.setView({ camMode: mode, resetPan: true });
+    }
+    syncCamButtons(mode);
     A.playClick(580);
+  }
+
+  function applyCadPreset(preset) {
+    const sy = P.sim.yaw;
+    if (preset === 'iso') {
+      R.setView({ camMode: 'orbit', yaw: sy + 0.68, pitch: 0.34, dist: 1.48, resetPan: true });
+      syncCamButtons('orbit');
+    } else if (preset === 'front') {
+      R.setView({ camMode: 'orbit', yaw: sy, pitch: 0.06, dist: 1.08, panX: 0.06, panY: 0.0, panZ: -0.02 });
+      syncCamButtons('orbit');
+    } else if (preset === 'back') {
+      R.setView({ camMode: 'orbit', yaw: sy + Math.PI, pitch: 0.08, dist: 1.02, panX: -0.08, panY: 0.0, panZ: -0.02 });
+      syncCamButtons('orbit');
+    } else if (preset === 'side') {
+      R.setView({ camMode: 'orbit', yaw: sy + Math.PI * 0.5, pitch: 0.08, dist: 1.24, panX: 0.0, panY: 0.0, panZ: -0.02 });
+      syncCamButtons('orbit');
+    } else if (preset === 'top') {
+      R.setView({ camMode: 'orbit', yaw: sy + 0.01, pitch: 1.46, dist: 1.38, resetPan: true });
+      syncCamButtons('orbit');
+    } else if (preset === 'under') {
+      // Crystal-clear CAD underside view directly beneath Skid-Plate, drain plug, cliff sensors & 6×6 drives!
+      R.setView({ camMode: 'orbit', yaw: sy + 0.36, pitch: -1.26, dist: 1.04, panX: 0.02, panY: 0.0, panZ: -0.10 });
+      syncCamButtons('orbit');
+    } else if (preset === 'inside') {
+      // Dive right inside the 1:1 Power Bay with Cutaway active!
+      if (!vs.cutawayView) toggleCutaway();
+      R.setView({ camMode: 'bay', yaw: 0.72, pitch: 0.32, dist: 0.42, panX: 0.04, panY: 0.0, panZ: -0.01 });
+      syncCamButtons('bay');
+    } else if (preset === 'reset') {
+      if (vs.camMode === 'chase') {
+        vs.smoothChaseYaw = sy;
+        R.setView({ yaw: 0.0, pitch: 0.38, dist: 1.78, resetPan: true });
+      } else if (vs.camMode === 'bay') {
+        R.setView({ yaw: 0.88, pitch: 0.24, dist: 0.62, resetPan: true });
+      } else {
+        R.setView({ camMode: 'orbit', yaw: sy + 0.72, pitch: 0.32, dist: 1.56, resetPan: true });
+        syncCamButtons('orbit');
+      }
+    }
+    A.playClick(620);
   }
 
   function setLidOpen(open) {
@@ -308,7 +361,7 @@
     if (MB.Slam) MB.Slam.resetMap();
     scopeHist.i.length = 0; scopeHist.v.length = 0; scopeHist.clr.length = 0;
     vs.smoothChaseYaw = P.sim.yaw;
-    if (vs.camMode === 'chase') vs.yaw = 0.0;
+    if (vs.camMode === 'chase') R.setView({ yaw: 0.0, resetPan: true });
     if (obs === 'dyno') switchTab('dyno');
     if (obs === 'field') appendLog('[MAP] Природный горный полигон: ручей (+9°C), высокая трава (+48% сопр.), подъём 265 мм и валуны.');
     A.playClick(480);
@@ -419,8 +472,16 @@
     else if (e.code === 'KeyK') toggleSchematic();
     else if (e.code === 'KeyM') toggleAudio();
     else if (e.code === 'KeyF') toggleFullscreen();
+    else if (e.code === 'KeyZ') {
+      if (vs.selectedPartId && R.focusPart(vs.selectedPartId)) {
+        syncCamButtons(vs.camMode);
+        A.playClick(680);
+      } else {
+        applyCadPreset('reset');
+      }
+    }
     else if (e.code === 'KeyH' || e.code === 'Tab') toggleHudCinema();
-    else if (e.code === 'KeyR') { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') vs.yaw = 0.0; A.playClick(420); }
+    else if (e.code === 'KeyR') { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') R.setView({ yaw: 0.0, resetPan: true }); A.playClick(420); }
     else if (e.code === 'Digit1') setMap('clinic');
     else if (e.code === 'Digit2') setMap('dyno');
     else if (e.code === 'Digit3') setMap('step');
@@ -981,7 +1042,7 @@
   document.getElementById('btnAudio').addEventListener('click', toggleAudio);
   document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
   document.getElementById('hudRestorePill').addEventListener('click', toggleHudCinema);
-  document.getElementById('btnReset').addEventListener('click', () => { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') vs.yaw = 0.0; });
+  document.getElementById('btnReset').addEventListener('click', () => { P.resetSim(); vs.smoothChaseYaw = P.sim.yaw; if (vs.camMode === 'chase') R.setView({ yaw: 0.0, resetPan: true }); });
   document.getElementById('btnCoolAll').addEventListener('click', () => { P.resetThermals(); A.playClick(620); });
   document.getElementById('btnDynoSweep').addEventListener('click', () => {
     if (P.cfg.obsType !== 'dyno') setMap('dyno');
@@ -1000,13 +1061,36 @@
     A.playClick(520);
   }));
   document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
+  document.getElementById('btnFocusPart').addEventListener('click', () => {
+    if (vs.selectedPartId && R.focusPart(vs.selectedPartId)) {
+      syncCamButtons(vs.camMode);
+      A.playClick(700);
+    }
+  });
+  document.querySelectorAll('.cad-view-btn').forEach(b => b.addEventListener('click', () => applyCadPreset(b.dataset.view)));
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
-    if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate' || pid === 'sim800l' || pid === 'nrf24' || pid === 'mini360' || pid === 'ina219') setCamMode('bay');
-    else if (pid === 'servicePanel') { vs.camMode = 'orbit'; vs.yaw = -1.18; vs.pitch = 0.72; vs.dist = 0.82; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
-    else if (pid === 'sideTof') { vs.camMode = 'orbit'; vs.yaw = -1.45; vs.pitch = 0.28; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); if (!vs.showLidar) toggleLidar(); }
-    else if (pid === 'coldchain' || pid === 'medlock' || pid === 'audio') { vs.camMode = 'orbit'; vs.yaw = -0.68; vs.pitch = 0.42; vs.dist = 1.02; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
-    else if (pid === 'sonar') { vs.camMode = 'orbit'; vs.yaw = 0.35; vs.pitch = 0.25; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
+    if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate' || pid === 'sim800l' || pid === 'nrf24' || pid === 'mini360' || pid === 'ina219' || pid === 'waterSensor' || pid === 'airBaffle') {
+      if (!vs.cutawayView) toggleCutaway();
+      R.setView({ camMode: 'bay', yaw: 0.78, pitch: 0.28, dist: 0.56, resetPan: true });
+      syncCamButtons('bay');
+    } else if (pid === 'servicePanel') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw - 1.18, pitch: 0.72, dist: 0.78, resetPan: true });
+      syncCamButtons('orbit');
+    } else if (pid === 'sideTof') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw - 1.45, pitch: 0.26, dist: 0.98, resetPan: true });
+      syncCamButtons('orbit');
+      if (!vs.showLidar) toggleLidar();
+    } else if (pid === 'coldchain' || pid === 'medlock' || pid === 'audio') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw - 0.68, pitch: 0.42, dist: 0.96, resetPan: true });
+      syncCamButtons('orbit');
+    } else if (pid === 'sonar' || pid === 'cliffSensor') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw + 0.35, pitch: 0.16, dist: 0.96, resetPan: true });
+      syncCamButtons('orbit');
+    } else if (pid === 'breatherValve') {
+      R.setView({ camMode: 'orbit', yaw: P.sim.yaw - 1.55, pitch: 0.06, dist: 0.84, resetPan: true });
+      syncCamButtons('orbit');
+    }
     vs.selectedPartId = pid;
     refreshInspector();
     A.playClick(700);
@@ -1082,9 +1166,11 @@
     rec.start();
   });
 
-  // Right-Click Anywhere on Clinic Floor -> Real A* Nav2 Path Planning!
+  // Right-Click on Floor -> Real A* Nav2 Path Planning (ONLY on short click <= 5 px; RMB drag smoothly pans camera!)
+  let rmbDragged = false;
   canvas.addEventListener('contextmenu', e => {
     e.preventDefault();
+    if (rmbDragged) { rmbDragged = false; return; }
     const pt = R.pickFloorAt(e.clientX, e.clientY);
     if (!pt) return;
     const tx = MB.Math.clamp(pt.x, P.ARENA_BOUNDS.xMin + 0.42, P.ARENA_BOUNDS.xMax - 0.42);
@@ -1095,21 +1181,87 @@
     A.playClick(720);
   });
 
-  // Mouse Orbit, Zoom, Double-Click to Recenter Chase Cam & Click-to-Inspect
-  let drag = false, downX = 0, downY = 0, lx = 0, ly = 0;
+  // Pro CAD 3D Viewport Controls:
+  // - LMB drag: 360° × ±85° Orbit (can freely tilt underneath the chassis!)
+  // - RMB / MMB / Shift+LMB drag: Smooth 3D CAD Pan (shift camera focus inside bay, nose, rear, belly!)
+  // - Scroll wheel / 2-finger pinch: Deep smooth exponential zoom down to 0.14 m (inside power bay!)
+  // - 2-finger touch drag: Smooth 3D Pan
+  // - Double-click on any 3D part: Fly & lock orbit center onto that exact part (double-click empty -> reset!)
+  const activePtrs = new Map();
+  let dragMode = null; // 'orbit' | 'pan' | null
+  let dragBtn = -1;
+  let downX = 0, downY = 0, lx = 0, ly = 0;
+  let prevPinchDist = 0, prevPinchCx = 0, prevPinchCy = 0;
+
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    drag = true; downX = lx = e.clientX; downY = ly = e.clientY;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
+
+    if (activePtrs.size === 2) {
+      const pts = [...activePtrs.values()];
+      prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      prevPinchCx = (pts[0].x + pts[1].x) * 0.5;
+      prevPinchCy = (pts[0].y + pts[1].y) * 0.5;
+      dragMode = null;
+      canvas.classList.remove('panning');
+      return;
+    }
+
+    downX = lx = e.clientX;
+    downY = ly = e.clientY;
+    dragBtn = e.button;
+    if (e.button === 2) rmbDragged = false;
+
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+      dragMode = 'pan';
+      canvas.classList.add('panning');
+    } else if (e.button === 0) {
+      dragMode = 'orbit';
+      canvas.classList.remove('panning');
+    }
   });
+
   canvas.addEventListener('pointermove', e => {
-    if (!drag) return;
-    vs.yaw -= (e.clientX - lx) * 0.0075;
-    vs.pitch = MB.Math.clamp(vs.pitch + (e.clientY - ly) * 0.0075, 0.04, 1.46);
-    lx = e.clientX; ly = e.clientY;
+    if (activePtrs.has(e.pointerId)) {
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    // 2-Finger Multi-Touch: Simultaneous Pinch-to-Zoom + 2-Finger 3D Pan!
+    if (activePtrs.size === 2) {
+      const pts = [...activePtrs.values()];
+      const dist2 = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const cx = (pts[0].x + pts[1].x) * 0.5;
+      const cy = (pts[0].y + pts[1].y) * 0.5;
+      if (prevPinchDist > 8 && dist2 > 8) {
+        vs.targetDist = MB.Math.clamp(vs.targetDist * (prevPinchDist / dist2), 0.14, 6.5);
+      }
+      R.panByScreen(cx - prevPinchCx, cy - prevPinchCy);
+      prevPinchDist = dist2;
+      prevPinchCx = cx;
+      prevPinchCy = cy;
+      return;
+    }
+
+    if (!dragMode) return;
+    const dx = e.clientX - lx;
+    const dy = e.clientY - ly;
+    lx = e.clientX;
+    ly = e.clientY;
+
+    if (dragBtn === 2 && Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
+      rmbDragged = true;
+    }
+
+    if (dragMode === 'pan') {
+      R.panByScreen(dx, dy);
+    } else if (dragMode === 'orbit') {
+      vs.targetYaw -= dx * 0.0072;
+      vs.targetPitch = MB.Math.clamp(vs.targetPitch + dy * 0.0072, -1.46, 1.50);
+    }
   });
-  canvas.addEventListener('pointerup', e => {
-    if (drag && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+
+  function endPointer(e) {
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dragMode === 'orbit' && dragBtn === 0 && activePtrs.size <= 1 && moved < 5) {
       const prevId = vs.selectedPartId;
       const picked = R.pickPartAt(e.clientX, e.clientY);
       // Direct physical 3D switch & button clicks!
@@ -1121,15 +1273,32 @@
         if (picked) A.playClick(700);
       }
     }
-    drag = false;
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size === 0) {
+      dragMode = null;
+      dragBtn = -1;
+      canvas.classList.remove('panning');
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  canvas.addEventListener('dblclick', e => {
+    const picked = R.pickPartAt(e.clientX, e.clientY);
+    if (picked) {
+      refreshInspector(true);
+      R.focusPart(picked);
+      syncCamButtons(vs.camMode);
+      A.playClick(720);
+    } else {
+      applyCadPreset('reset');
+    }
   });
-  canvas.addEventListener('dblclick', () => {
-    if (vs.camMode === 'chase') { vs.yaw = 0.0; vs.pitch = 0.38; vs.dist = 1.78; }
-  });
-  canvas.addEventListener('pointercancel', () => { drag = false; });
+
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    vs.dist = MB.Math.clamp(vs.dist * (e.deltaY > 0 ? 1.08 : 0.92), 0.42, 4.8);
+    const dy = MB.Math.clamp(e.deltaY, -140, 140);
+    vs.targetDist = MB.Math.clamp(vs.targetDist * Math.exp(dy * 0.00135), 0.14, 6.5);
   }, { passive: false });
 
   // ==================== BOOT ENGINE ====================
@@ -1140,7 +1309,7 @@
     lastT = t;
     syncDriveInputs();
     for (let i = 0; i < 8; i++) P.stepPhysics(fdt / 8);
-    R.renderFrame();
+    R.renderFrame(fdt);
     syncUI(fdt);
     requestAnimationFrame(frame);
   }

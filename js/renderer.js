@@ -115,7 +115,11 @@ window.MedBot = window.MedBot || {};
           float NoHLight = max(dot(N, -dirH), 0.14);
           headLit = (kD * base / PI + vec3(0.14) * spec) * vec3(5.2, 5.0, 4.4) * NoHLight * atten * uHeadOn;
         }
-        vec3 col = (direct + fillLight + kD * base * hemi * 0.90 + envRefl * F * (1.0 - rough * 0.66) * (0.52 + 0.48 * sh)) * uAmbMul + headLit + base * uEmissive;
+        // Subtle CAD workshop inspection fill light from camera when looking underneath chassis or deep inside power bay!
+        float camDist = length(uCamPos - vWorldPos);
+        float camFillAmt = smoothstep(0.16, -0.04, uCamPos.z) * 0.44 + smoothstep(0.82, 0.22, camDist) * 0.30;
+        vec3 camFill = (kD * base * 0.62 + F * pow(NoV, 5.0) * 0.16) * vec3(0.92, 0.96, 1.0) * max(dot(N, V), 0.0) * camFillAmt;
+        vec3 col = (direct + fillLight + camFill + kD * base * hemi * 0.90 + envRefl * F * (1.0 - rough * 0.66) * (0.52 + 0.48 * sh)) * uAmbMul + headLit + base * uEmissive;
         if (uHighlight > 0.5) {
           float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
           col = mix(col, vec3(0.08, 0.86, 1.0), 0.25 + rim * 0.65);
@@ -207,6 +211,16 @@ window.MedBot = window.MedBot || {};
       yaw: 0.0,
       pitch: 0.38,
       dist: 1.78,
+      targetYaw: 0.0,
+      targetPitch: 0.38,
+      targetDist: 1.78,
+      panX: 0.0,
+      panY: 0.0,
+      panZ: 0.0,
+      targetPanX: 0.0,
+      targetPanY: 0.0,
+      targetPanZ: 0.0,
+      underGround: false,
       smoothChaseYaw: 0,
       showLidar: true,
       showCom: false,
@@ -224,6 +238,7 @@ window.MedBot = window.MedBot || {};
     let pickables = [];
     let lastProjM = null;
     let lastViewM = null;
+    let lastCam = null;
 
     function queuePart(mesh, modelMat, color, metal, rough, tempC, emissive, texture, castShadow, partId) {
       drawQueue.push({
@@ -368,7 +383,7 @@ window.MedBot = window.MedBot || {};
       }
     }
 
-    function buildDrawQueue() {
+    function buildDrawQueue(underGround) {
       const P = MB.Physics;
       const sim = P.sim;
       const cfg = P.cfg;
@@ -382,34 +397,39 @@ window.MedBot = window.MedBot || {};
       pickables = [];
 
       // 1. World Environment: Natural Mountain Proving Ground ('field') vs Indoor Clinic / Lab Maps!
+      // Auto-hide opaque floor/terrain surfaces when camera orbits underneath the chassis (SolidWorks / Fusion 360 underside view!)
       const wth = P.getWeather ? P.getWeather() : { id: 'sun', tAmb: T_AMB, wind: 0.25, fogDens: 0 };
       const isSnow = cfg.weather === 'snow';
       const isRain = cfg.weather === 'rain';
       const bp = P.getBaseAndPostPos();
 
       if (cfg.obsType === 'field') {
-        // Continuous 3D Alpine Heightmap Terrain (1:1 exact geometry with physics heightmap!)
-        const terTex = thermal ? null : (isSnow ? tex.terrainSnow : tex.terrainGrass);
-        const terCol = thermal ? [0.09,0.12,0.28,1] : (isSnow ? [0.96,0.98,1.0,1] : (isRain ? [0.76,0.80,0.74,1] : [0.96,0.97,0.92,1]));
-        const terRough = isRain ? 0.42 : (isSnow ? 0.72 : 0.88);
-        queuePart(meshes.fieldTerrain, I, terCol, isRain ? 0.14 : 0.03, terRough, thermal ? wth.tAmb : null, 0, terTex, false);
-
-        // Winding Mountain Stream Water Surface (+9°C cold alpine creek, rises +14mm in Rain!)
         const zWater = P.getStreamWaterZ();
-        const waterCol = thermal ? [0.05,0.48,0.86,1] : (isSnow ? [0.58,0.78,0.90,1] : [0.85,0.96,1.0,1]);
-        queuePart(meshes.streamWater, M.m4Trans(0, 0, zWater), waterCol, 0.28, 0.08, thermal ? 9.0 : null, isSnow ? 0.04 : 0.08, thermal ? null : tex.streamWater, false);
+        if (!underGround) {
+          // Continuous 3D Alpine Heightmap Terrain (1:1 exact geometry with physics heightmap!)
+          const terTex = thermal ? null : (isSnow ? tex.terrainSnow : tex.terrainGrass);
+          const terCol = thermal ? [0.09,0.12,0.28,1] : (isSnow ? [0.96,0.98,1.0,1] : (isRain ? [0.76,0.80,0.74,1] : [0.96,0.97,0.92,1]));
+          const terRough = isRain ? 0.42 : (isSnow ? 0.72 : 0.88);
+          queuePart(meshes.fieldTerrain, I, terCol, isRain ? 0.14 : 0.03, terRough, thermal ? wth.tAmb : null, 0, terTex, false);
 
-        // Animated Whitewater Current Ripples & Foam Crests Drifting Downstream along streamCenterX(y)!
-        if (!thermal) {
-          for (let ri = 0; ri < 18; ri++) {
-            const ry = (((sim.simTime * 0.58 + ri * 0.39) % 6.4) + 6.4) % 6.4 - 3.2;
-            const rx = P.streamCenterX(ry) + Math.sin(ri * 2.7) * 0.24;
-            const rLen = 0.16 + (ri % 3) * 0.09;
-            queuePart(meshes.flatBox, M.boxAt(I, rx, ry, zWater + 0.004, 0.022, rLen, 0.002, 0, 0, Math.sin(ry * 0.9) * 0.22), [0.86,0.96,1.0,1], 0.1, 0.2, null, 0.22, null, false);
+          // Winding Mountain Stream Water Surface (+9°C cold alpine creek, rises +14mm in Rain!)
+          const waterCol = thermal ? [0.05,0.48,0.86,1] : (isSnow ? [0.58,0.78,0.90,1] : [0.85,0.96,1.0,1]);
+          queuePart(meshes.streamWater, M.m4Trans(0, 0, zWater), waterCol, 0.28, 0.08, thermal ? 9.0 : null, isSnow ? 0.04 : 0.08, thermal ? null : tex.streamWater, false);
+
+          // Animated Whitewater Current Ripples & Foam Crests Drifting Downstream along streamCenterX(y)!
+          if (!thermal) {
+            for (let ri = 0; ri < 18; ri++) {
+              const ry = (((sim.simTime * 0.58 + ri * 0.39) % 6.4) + 6.4) % 6.4 - 3.2;
+              const rx = P.streamCenterX(ry) + Math.sin(ri * 2.7) * 0.24;
+              const rLen = 0.16 + (ri % 3) * 0.09;
+              queuePart(meshes.flatBox, M.boxAt(I, rx, ry, zWater + 0.004, 0.022, rLen, 0.002, 0, 0, Math.sin(ry * 0.9) * 0.22), [0.86,0.96,1.0,1], 0.1, 0.2, null, 0.22, null, false);
+            }
+            // Base Camp Helipad & Mountain Post 1 Field Pad
+            queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, bp.base.z + 0.006, 0.66, 0.66, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zoneBase, false);
+            queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.006, 0.62, 0.62, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zonePost1, false);
           }
-          // Base Camp Helipad & Mountain Post 1 Field Pad
-          queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, bp.base.z + 0.006, 0.66, 0.66, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zoneBase, false);
-          queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.006, 0.62, 0.62, 0.008), [1,1,1,1], 0.06, 0.68, null, 0, tex.zonePost1, false);
+        }
+        if (!thermal) {
           // Field Medical Post Shelter Tent & Green Beacon beside Mountain Post 1!
           const tx = 2.85, ty = 0.92, tz = P.fieldHeightAt(tx, ty);
           queuePart(meshes.bevBox, M.boxAt(I, tx, ty, tz + 0.36, 0.78, 0.64, 0.72), isSnow ? [0.88,0.92,0.96,1] : [0.92,0.94,0.90,1], 0.04, 0.78, null, 0, null, true);
@@ -447,7 +467,7 @@ window.MedBot = window.MedBot || {};
         }
 
         // Swaying & Bendable 3D Tall-Grass Zones (30-35 cm meadow stalks that physically bend flat under the 6×6 wheels!)
-        if (!thermal && P.GRASS_ZONES) {
+        if (!thermal && !underGround && P.GRASS_ZONES) {
           const grassCol = isSnow ? [0.66,0.74,0.68,1] : (isRain ? [0.22,0.44,0.18,1] : [0.34,0.58,0.22,1]);
           const grassColAlt = isSnow ? [0.78,0.84,0.80,1] : (isRain ? [0.28,0.50,0.20,1] : [0.46,0.66,0.26,1]);
           const windFreq = 2.2 + (wth.wind || 0.25) * 3.2;
@@ -484,20 +504,22 @@ window.MedBot = window.MedBot || {};
           }
         }
       } else {
-        // Indoor Clinic / Lab / Dyno Tiled Floor + Base/Post1 Zones + Wet Patch
-        queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : (isSnow ? [0.88,0.92,0.97,1] : [0.96,0.96,0.97,1]), isRain ? 0.20 : 0.04, isRain ? 0.28 : 0.62, null, 0, thermal ? null : tex.floor, false);
-        if (!thermal) {
-          queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
-          queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
-          // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
-          if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
-            const wp = P.WET_PATCH;
-            const wx = (wp.x0 + wp.x1) * 0.5, wy = (wp.y0 + wp.y1) * 0.5;
-            queuePart(meshes.flatBox, M.boxAt(I, wx, wy, 0.0018, wp.x1 - wp.x0, wp.y1 - wp.y0, 0.001), [1,1,1,1], 0.42, 0.08, null, 0.06, tex.wetFloor, false);
-            const sx = wp.x0 - 0.14, sy = wp.y0 - 0.10;
-            queuePart(meshes.bevBox, M.boxAt(I, sx, sy + 0.035, 0.16, 0.14, 0.012, 0.34,  0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
-            queuePart(meshes.bevBox, M.boxAt(I, sx, sy - 0.035, 0.16, 0.14, 0.012, 0.34, -0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
-            queuePart(meshes.flatBox, M.boxAt(I, sx, sy + 0.044, 0.19, 0.065, 0.003, 0.065, 0.22, 0, 0), [0.10,0.12,0.15,1], 0.1, 0.5, T_AMB, 0, null, false);
+        // Indoor Clinic / Lab / Dyno Tiled Floor + Base/Post1 Zones + Wet Patch (auto-hides when inspecting robot from underneath!)
+        if (!underGround) {
+          queuePart(meshes.floor, M.m4Trans(0.5, 0, -0.001), thermal ? [0.09,0.11,0.26,1] : (isSnow ? [0.88,0.92,0.97,1] : [0.96,0.96,0.97,1]), isRain ? 0.20 : 0.04, isRain ? 0.28 : 0.62, null, 0, thermal ? null : tex.floor, false);
+          if (!thermal) {
+            queuePart(meshes.flatBox, M.boxAt(I, bp.base.x, bp.base.y, 0.001, 0.62, 0.62, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zoneBase, false);
+            queuePart(meshes.flatBox, M.boxAt(I, bp.post.x, bp.post.y, bp.post.z + 0.002, 0.58, 0.58, 0.001), [1,1,1,1], 0.04, 0.65, null, 0, tex.zonePost1, false);
+            // Glossy Freshly-Mopped Clinic Wet Floor Patch (μ = 0.22) + Yellow Folding A-Frame Caution Sign!
+            if (cfg.obsType === 'clinic' && cfg.wetPatchEnabled && P.WET_PATCH) {
+              const wp = P.WET_PATCH;
+              const wx = (wp.x0 + wp.x1) * 0.5, wy = (wp.y0 + wp.y1) * 0.5;
+              queuePart(meshes.flatBox, M.boxAt(I, wx, wy, 0.0018, wp.x1 - wp.x0, wp.y1 - wp.y0, 0.001), [1,1,1,1], 0.42, 0.08, null, 0.06, tex.wetFloor, false);
+              const sx = wp.x0 - 0.14, sy = wp.y0 - 0.10;
+              queuePart(meshes.bevBox, M.boxAt(I, sx, sy + 0.035, 0.16, 0.14, 0.012, 0.34,  0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+              queuePart(meshes.bevBox, M.boxAt(I, sx, sy - 0.035, 0.16, 0.14, 0.012, 0.34, -0.22, 0, 0), [0.98,0.80,0.08,1], 0.08, 0.38, T_AMB, 0, null, true);
+              queuePart(meshes.flatBox, M.boxAt(I, sx, sy + 0.044, 0.19, 0.065, 0.003, 0.065, 0.22, 0, 0), [0.10,0.12,0.15,1], 0.1, 0.5, T_AMB, 0, null, false);
+            }
           }
         }
       }
@@ -2146,9 +2168,110 @@ window.MedBot = window.MedBot || {};
       }
     }
 
+    function stepCamera(dt) {
+      const a = 1 - Math.exp(-Math.min(0.05, dt || 0.016) * 18.0);
+      viewState.yaw   += (viewState.targetYaw   - viewState.yaw)   * a;
+      viewState.pitch += (viewState.targetPitch - viewState.pitch) * a;
+      viewState.dist  += (viewState.targetDist  - viewState.dist)  * a;
+      viewState.panX  += (viewState.targetPanX  - viewState.panX)  * a;
+      viewState.panY  += (viewState.targetPanY  - viewState.panY)  * a;
+      viewState.panZ  += (viewState.targetPanZ  - viewState.panZ)  * a;
+    }
+
+    function setView(opts) {
+      if (!opts) return;
+      if (opts.camMode) viewState.camMode = opts.camMode;
+      if (opts.yaw !== undefined) {
+        // Choose shortest angular path so smooth camera transitions never spin the long way around!
+        viewState.targetYaw = viewState.yaw + M.wrapAngle(opts.yaw - viewState.yaw);
+      }
+      if (opts.pitch !== undefined) viewState.targetPitch = M.clamp(opts.pitch, -1.46, 1.50);
+      if (opts.dist !== undefined)  viewState.targetDist  = M.clamp(opts.dist, 0.14, 6.5);
+      if (opts.panX !== undefined)  viewState.targetPanX  = M.clamp(opts.panX, -0.55, 0.55);
+      if (opts.panY !== undefined)  viewState.targetPanY  = M.clamp(opts.panY, -0.55, 0.55);
+      if (opts.panZ !== undefined)  viewState.targetPanZ  = M.clamp(opts.panZ, -0.28, 0.58);
+      if (opts.resetPan) {
+        viewState.targetPanX = 0; viewState.targetPanY = 0; viewState.targetPanZ = 0;
+      }
+      if (opts.instant) {
+        viewState.yaw = viewState.targetYaw; viewState.pitch = viewState.targetPitch; viewState.dist = viewState.targetDist;
+        viewState.panX = viewState.targetPanX; viewState.panY = viewState.targetPanY; viewState.panZ = viewState.targetPanZ;
+      }
+    }
+
+    function panByScreen(dxPx, dyPx) {
+      if (!lastCam || viewState.camMode === 'fpv') return;
+      const sim = MB.Physics.sim;
+      const chM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+      // Camera forward, right, and true screen-up vectors in world space
+      let fx = lastCam.target[0] - lastCam.eye[0];
+      let fy = lastCam.target[1] - lastCam.eye[1];
+      let fz = lastCam.target[2] - lastCam.eye[2];
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl; fy /= fl; fz /= fl;
+      let rx = fy, ry = -fx, rz = 0;
+      let rl = Math.hypot(rx, ry);
+      if (rl < 1e-4) { rx = 1; ry = 0; rl = 1; }
+      rx /= rl; ry /= rl;
+      const ux = ry * fz - rz * fy;
+      const uy = rz * fx - rx * fz;
+      const uz = rx * fy - ry * fx;
+
+      // Scale pan sensitivity smoothly with camera distance (millimeter precision inside bay!)
+      const scale = Math.max(0.00028, viewState.dist * 0.00175);
+      const wdx = (-dxPx * rx + dyPx * ux) * scale;
+      const wdy = (-dxPx * ry + dyPx * uy) * scale;
+      const wdz = (-dxPx * rz + dyPx * uz) * scale;
+
+      // Project world pan delta into robot-local chassis coordinates (transpose of upper 3x3 of chM)
+      const ldx = chM[0] * wdx + chM[1] * wdy + chM[2] * wdz;
+      const ldy = chM[4] * wdx + chM[5] * wdy + chM[6] * wdz;
+      const ldz = chM[8] * wdx + chM[9] * wdy + chM[10] * wdz;
+
+      viewState.targetPanX = M.clamp(viewState.targetPanX + ldx, -0.55, 0.55);
+      viewState.targetPanY = M.clamp(viewState.targetPanY + ldy, -0.55, 0.55);
+      viewState.targetPanZ = M.clamp(viewState.targetPanZ + ldz, -0.28, 0.58);
+    }
+
+    function focusPart(partId, customDist) {
+      if (!partId) return false;
+      let best = null;
+      for (let i = 0; i < pickables.length; i++) {
+        const pk = pickables[i];
+        if (pk.id === partId && (!best || pk.priority >= best.priority)) best = pk;
+      }
+      if (!best) return false;
+      const sim = MB.Physics.sim;
+      const chM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+      const invCh = M.m4Inv(chM);
+      const lp = M.m4Pt(invCh, best.c);
+      if (viewState.camMode === 'fpv') viewState.camMode = 'orbit';
+      // Offset relative to current mode's base anchor so target lands directly on the clicked component!
+      let baseX = 0.0, baseY = 0.0, baseZ = 0.12;
+      if (viewState.camMode === 'bay') { baseX = 0.02; baseY = 0.0; baseZ = -0.01; }
+      else if (viewState.camMode === 'box') { baseX = -0.085; baseY = 0.0; baseZ = 0.22; }
+      else if (viewState.camMode === 'chase') { baseX = 0.16; baseY = 0.0; baseZ = 0.14; }
+      else if (viewState.camMode === 'wheel') {
+        const w = sim.wheels[0];
+        const wl = M.m4Pt(invCh, [w.x, w.y, w.z + 0.02]);
+        baseX = wl[0]; baseY = wl[1]; baseZ = wl[2];
+      }
+      const dTgt = customDist !== undefined ? customDist : M.clamp(best.r * 5.6, 0.26, 0.92);
+      setView({
+        panX: lp[0] - baseX,
+        panY: lp[1] - baseY,
+        panZ: lp[2] - baseZ,
+        dist: dTgt
+      });
+      return true;
+    }
+
     function computeCamera() {
       const sim = MB.Physics.sim;
       const chM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
+      const px = viewState.panX, py = viewState.panY, pz = viewState.panZ;
+      // Gently widen FOV when diving right inside the power bay (dist < 0.48 m) so internal modules feel spacious!
+      const closeBoost = M.clamp((0.48 - viewState.dist) / 0.34, 0, 1) * 0.15;
 
       if (viewState.camMode === 'fpv') {
         // First-person view directly from Logitech C270 webcam on the mast!
@@ -2158,67 +2281,79 @@ window.MedBot = window.MedBot || {};
       }
       if (viewState.camMode === 'wheel') {
         const w = sim.wheels[0];
-        const target = [w.x, w.y, w.z + 0.02];
+        const panW = [
+          chM[0]*px + chM[4]*py + chM[8]*pz,
+          chM[1]*px + chM[5]*py + chM[9]*pz,
+          chM[2]*px + chM[6]*py + chM[10]*pz
+        ];
+        const target = [w.x + panW[0], w.y + panW[1], w.z + 0.02 + panW[2]];
         const ang = sim.yaw + viewState.yaw;
         const eye = [
           target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
           target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
           target[2] + viewState.dist * Math.sin(viewState.pitch)
         ];
-        return { eye, target, fov: 0.62 };
+        return { eye, target, fov: 0.62 + closeBoost };
       }
       if (viewState.camMode === 'bay') {
-        const target = M.m4Pt(chM, [0.02, 0.0, -0.01]);
-        const ang = sim.yaw + viewState.yaw;
-        const eye = [
-          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
-          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
-          Math.max(0.08, target[2] + viewState.dist * Math.sin(viewState.pitch))
-        ];
-        return { eye, target, fov: 0.60 };
-      }
-      if (viewState.camMode === 'box') {
-        const target = M.m4Pt(chM, [-0.085, 0, 0.22]);
+        const target = M.m4Pt(chM, [0.02 + px, 0.0 + py, -0.01 + pz]);
         const ang = sim.yaw + viewState.yaw;
         const eye = [
           target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
           target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
           target[2] + viewState.dist * Math.sin(viewState.pitch)
         ];
-        return { eye, target, fov: 0.62 };
+        return { eye, target, fov: 0.62 + closeBoost };
+      }
+      if (viewState.camMode === 'box') {
+        const target = M.m4Pt(chM, [-0.085 + px, 0.0 + py, 0.22 + pz]);
+        const ang = sim.yaw + viewState.yaw;
+        const eye = [
+          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          target[2] + viewState.dist * Math.sin(viewState.pitch)
+        ];
+        return { eye, target, fov: 0.62 + closeBoost };
       }
       if (viewState.camMode === 'chase') {
-        // True driving game 3rd-person follow cam directly BEHIND robot looking forward toward obstacles!
+        // 3rd-person follow cam behind robot with full 360° × ±85° CAD orbit (can smoothly look underneath & zoom inside!)
         const diff = M.wrapAngle(sim.yaw - viewState.smoothChaseYaw);
         viewState.smoothChaseYaw = M.wrapAngle(viewState.smoothChaseYaw + diff * 0.09);
-        const fwdX = Math.cos(viewState.smoothChaseYaw), fwdY = Math.sin(viewState.smoothChaseYaw);
-        const target = [sim.x + fwdX * 0.32, sim.y + fwdY * 0.32, sim.z + 0.16];
+        const target = M.m4Pt(chM, [0.16 + px, 0.0 + py, 0.14 + pz]);
         const ang = viewState.smoothChaseYaw + Math.PI + viewState.yaw;
         const eye = [
-          sim.x + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
-          sim.y + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
-          Math.max(0.24, sim.z + 0.16 + viewState.dist * Math.sin(viewState.pitch))
+          target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(ang),
+          target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(ang),
+          target[2] + viewState.dist * Math.sin(viewState.pitch)
         ];
-        return { eye, target, fov: 0.70 };
+        return { eye, target, fov: 0.68 + closeBoost };
       }
-      // Studio Orbit centered on robot
-      const target = [sim.x, sim.y, sim.z + 0.12];
+      // Studio CAD Orbit centered on robot (+ robot-local 3D pan offset, full underside + interior zoom!)
+      const target = M.m4Pt(chM, [0.0 + px, 0.0 + py, 0.12 + pz]);
       const eye = [
         target[0] + viewState.dist * Math.cos(viewState.pitch) * Math.cos(viewState.yaw),
         target[1] + viewState.dist * Math.cos(viewState.pitch) * Math.sin(viewState.yaw),
-        Math.max(0.12, target[2] + viewState.dist * Math.sin(viewState.pitch))
+        target[2] + viewState.dist * Math.sin(viewState.pitch)
       ];
-      return { eye, target, fov: 0.64 };
+      return { eye, target, fov: 0.64 + closeBoost };
     }
 
-    function renderFrame() {
+    function renderFrame(dt) {
       const sim = MB.Physics.sim;
       const hw = MB.Physics.hw || { mainPower: true, estopPressed: false, chargerPlugged: false };
       assets.updateThermometerTex(sim.temp.boxCold);
       assets.updateOledTex(sim, !hw.mainPower);
       assets.updateVoltLedTex(sim.voltage, MB.Physics.faults.fuseBlown, !hw.mainPower, hw.estopPressed, hw.chargerPlugged);
       if (MB.Physics.cfg.obsType === 'dyno') assets.updateDynoScreenTex(sim.dyno, MB.Physics.cfg.dynoLoadPct);
-      buildDrawQueue();
+
+      stepCamera(dt);
+      const cam = computeCamera();
+      lastCam = cam;
+      const floorZ = (MB.Physics.cfg.obsType === 'field') ? MB.Physics.fieldHeightAt(sim.x, sim.y) : 0.0;
+      const underGround = (viewState.camMode !== 'fpv') && (cam.eye[2] < floorZ + 0.022);
+      viewState.underGround = underGround;
+
+      buildDrawQueue(underGround);
 
       const lightDir = [0.52, 0.42, 0.88];
       const lightCenter = [sim.x + 0.15, sim.y, 0.15];
@@ -2281,8 +2416,8 @@ window.MedBot = window.MedBot || {};
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(progPBR);
 
-      const cam = computeCamera();
-      lastProjM = M.m4Persp(cam.fov, w / Math.max(1, h), 0.04, 36.0);
+      const nearClip = Math.max(0.008, Math.min(0.04, viewState.dist * 0.045));
+      lastProjM = M.m4Persp(cam.fov, w / Math.max(1, h), nearClip, 36.0);
       lastViewM = M.m4LookAt(cam.eye, cam.target, [0, 0, 1]);
 
       const chHeadM = M.chassisMatrix(sim.x, sim.y, sim.z, sim.yaw, sim.pitch, sim.roll);
@@ -2414,7 +2549,7 @@ window.MedBot = window.MedBot || {};
       };
     }
 
-    return { viewState, renderFrame, pickPartAt, pickFloorAt, projectWorldToScreen };
+    return { viewState, renderFrame, setView, panByScreen, focusPart, pickPartAt, pickFloorAt, projectWorldToScreen };
   }
 
   MB.Renderer = { createRenderer };

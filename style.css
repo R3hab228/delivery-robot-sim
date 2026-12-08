@@ -92,6 +92,7 @@ html, body {
   touch-action: none;
 }
 #glCanvas:active { cursor: grabbing; }
+#glCanvas.panning { cursor: move !important; }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .hidden { display: none !important; }
@@ -723,6 +724,50 @@ input.switch:checked::after {
 }
 #scopeCanvas { height: 76px; }
 #dynoCanvas { height: 112px; }
+
+/* ==================== COMPACT CAD CAMERA QUICK-VIEW BAR (BOTTOM-LEFT) ==================== */
+#cadViewBar {
+  position: fixed;
+  bottom: 34px;
+  left: 10px;
+  z-index: 26;
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 500px);
+  flex-wrap: wrap;
+}
+body.drawer-closed #cadViewBar { max-width: calc(100vw - 180px); }
+.cad-bar-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.5px;
+  padding-left: 3px;
+}
+.cad-bar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.cad-view-btn {
+  padding: 3px 7px !important;
+  font-size: 10.5px !important;
+  height: 22px;
+}
+.cad-view-btn[data-view="under"],
+.cad-view-btn[data-view="inside"] {
+  border-color: rgba(56, 189, 248, 0.36);
+  color: var(--accent);
+}
+.cad-view-btn[data-view="under"]:hover,
+.cad-view-btn[data-view="inside"]:hover {
+  background: var(--accent-bg);
+  color: #ffffff;
+  border-color: var(--accent);
+}
 
 /* ==================== COMPACT DOCK-ADJACENT SLAM / RADAR WINDOW ==================== */
 #radarBox {
