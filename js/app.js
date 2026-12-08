@@ -82,7 +82,8 @@
   function setLidOpen(open) {
     P.cfg.lidTargetOpen = open;
     const btn = document.getElementById('btnLid');
-    btn.textContent = open ? '📦 Открыт' : '📦 Закрыт';
+    const lbl = document.getElementById('lblLid');
+    if (lbl) lbl.textContent = open ? 'Открыт' : 'Закрыт';
     btn.classList.toggle('active-cyan', open);
     A.playClick(open ? 660 : 420);
   }
@@ -134,7 +135,8 @@
     const next = !A.isEnabled();
     A.setEnabled(next);
     const btn = document.getElementById('btnAudio');
-    btn.textContent = next ? '🔊' : '🔇';
+    const useEl = document.getElementById('icoAudioUse');
+    if (useEl) useEl.setAttribute('href', next ? '#i-vol-on' : '#i-vol-off');
     btn.classList.toggle('active-green', next);
     if (next) A.playClick(640);
   }
@@ -350,12 +352,12 @@
       const top = Math.min(pTop.y, pBot.y);
       let cls = 'ai-box', label = '';
       if (isNurse) {
-        if (sim.hri.faceVerified) { cls = 'ai-box'; label = `FACE ID ✓ ${pe.name}`; }
+        if (sim.hri.faceVerified) { cls = 'ai-box'; label = `FACE ID OK · ${pe.name}`; }
         else if (sim.hri.faceScanPct > 0) { cls = 'ai-box scan'; label = `FACE ID СКАН ${Math.round(sim.hri.faceScanPct)}%`; }
         else { cls = 'ai-box scan'; label = `YOLOv8: NURSE • ${sim.hri.nurseDist.toFixed(1)}м`; }
       } else {
         cls = sim.hri.yielding ? 'ai-box warn' : 'ai-box';
-        label = sim.hri.yielding ? `⚠ УСТУПАЮ: PERSON ${sim.hri.patientDist.toFixed(1)}м` : `YOLOv8: PERSON 96% • ${sim.hri.patientDist.toFixed(1)}м`;
+        label = sim.hri.yielding ? `УСТУПАЮ: PERSON ${sim.hri.patientDist.toFixed(1)}м` : `YOLOv8: PERSON 96% · ${sim.hri.patientDist.toFixed(1)}м`;
       }
       html += `<div class="${cls}" style="left:${left.toFixed(0)}px;top:${top.toFixed(0)}px;width:${bw.toFixed(0)}px;height:${bh.toFixed(0)}px;"><div class="ai-tag">${label}</div></div>`;
     }
@@ -476,7 +478,8 @@
 
     // Sync lid button state if HRI Face ID auto-opened the box!
     const btnLid = document.getElementById('btnLid');
-    btnLid.textContent = P.cfg.lidTargetOpen ? '📦 Открыт' : '📦 Закрыт';
+    const lblLid = document.getElementById('lblLid');
+    if (lblLid) lblLid.textContent = P.cfg.lidTargetOpen ? 'Открыт' : 'Закрыт';
     btnLid.classList.toggle('active-cyan', P.cfg.lidTargetOpen);
     // Sync fault button visual states
     document.getElementById('btnFaultFuse').classList.toggle('fault-on', P.faults.fuseBlown);

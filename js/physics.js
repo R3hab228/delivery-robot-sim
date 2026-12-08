@@ -686,7 +686,7 @@ window.MedBot = window.MedBot || {};
 
   function startDynoSweep() {
     if (cfg.obsType !== 'dyno') {
-      emitLog('[DYNO] Сначала переключи полигон на «🔬 Диностенд 6×6»!');
+      emitLog('[DYNO] Сначала переключи полигон на «Диностенд 6×6»!');
       return false;
     }
     if (!sim.dyno.locked) {
@@ -1737,7 +1737,7 @@ window.MedBot = window.MedBot || {};
         const s = sim.sensors ? sim.sensors.sonar : null;
         if (!s) return 'L: 120 см • C: 120 см • R: 120 см';
         const minCm = Math.min(s[0].cm, s[1].cm, s[2].cm);
-        const st = minCm < 25 ? '⚠ ОЧЕНЬ БЛИЗКО' : (minCm < 55 ? '⚡ ОБЪЕКТ ВПЕРЕДИ' : '✓ ЧИСТО');
+        const st = minCm < 25 ? 'ОЧЕНЬ БЛИЗКО' : (minCm < 55 ? 'ОБЪЕКТ ВПЕРЕДИ' : 'ЧИСТО');
         return `L: ${s[0].cm} см • C: ${s[1].cm} см • R: ${s[2].cm} см • ${st}`;
       }
     },
@@ -1759,7 +1759,7 @@ window.MedBot = window.MedBot || {};
         const ds = sim.sensors ? sim.sensors.ds18b20 : null;
         const r = sim.sensors ? sim.sensors.reedMc38 : null;
         if (!ds || !r) return '+3.81°C • ЗАМКНУТ';
-        const cc = ds.coldChainOk ? '✓ 2–8°C OK' : '⚠ НАРУШЕНИЕ!';
+        const cc = ds.coldChainOk ? '2–8°C OK' : 'НАРУШЕНИЕ!';
         const lid = r.closed ? 'MC-38: ЗАМКНУТ' : `MC-38: РАЗРЫВ (${r.openSec.toFixed(0)}с)`;
         return `DS18B20: +${ds.tempC.toFixed(2)}°C (${cc}) • ${lid}`;
       }
