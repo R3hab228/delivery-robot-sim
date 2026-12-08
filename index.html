@@ -97,6 +97,7 @@
         <button id="btnLidar" class="btn active-cyan" title="RPLIDAR C1 + HC-SR04 (L)"><svg class="ico"><use href="#i-radar"/></svg><span>LiDAR</span></button>
         <button id="btnForces" class="btn active-green" title="3D векторы контактных сил (G)"><svg class="ico"><use href="#i-vectors"/></svg><span>Силы</span></button>
         <button id="btnCom" class="btn" title="Центр масс (C)"><svg class="ico"><use href="#i-crosshair"/></svg><span>ЦМ</span></button>
+        <button id="btnSchematic" class="btn" title="Живая интерактивная электросхема (K)"><svg class="ico"><use href="#i-zap"/></svg><span>Схема</span></button>
       </div>
       <div class="bar-sep"></div>
       <div class="icon-group">
@@ -416,6 +417,165 @@
       <span>WebGL PBR</span>
     </div>
   </footer>
+
+  <!-- Live Interactive Electrical Schematic Modal (Click Switches, Watch Live Current Flow!) -->
+  <div id="schematicModal" class="hidden">
+    <div class="cad-float sch-modal-card">
+      <div class="sec-head" style="padding-bottom:6px;border-bottom:1px solid var(--border);">
+        <strong style="font-size:13px;display:flex;align-items:center;gap:7px;">
+          <svg class="ico" style="color:var(--amber)"><use href="#i-zap"/></svg>
+          Живая электросхема DELIVERY ROBOT v1.2 (кликай по E-STOP, тумблеру, 30A, XT60 и замку!)
+        </strong>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="schSummary" class="mono micro-tag" style="color:var(--accent);">13.22В · 0.7А · 9Вт</span>
+          <button id="btnCloseSch" class="btn icon sm-ico"><svg class="ico"><use href="#i-close"/></svg></button>
+        </div>
+      </div>
+
+      <svg id="schSvg" viewBox="0 0 960 500" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+        <!-- Grid background -->
+        <defs>
+          <pattern id="schGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(148,163,184,0.08)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="960" height="500" fill="#090d14" rx="6"/>
+        <rect x="0" y="0" width="960" height="500" fill="url(#schGrid)" rx="6"/>
+
+        <!-- LIVE CURRENT FLOW WIRES -->
+        <!-- XT60 Charger -> Battery -->
+        <path id="wXt60" class="sch-wire off" d="M 110 86 L 110 130" stroke="#22c55e" stroke-width="3"/>
+        <!-- Battery +12V -> 30A Fuse -> XY-MOS (E-Stop) -> Main +12V Bus -->
+        <path id="wBatFuse" class="sch-wire flow-pwr" d="M 176 168 L 236 168" stroke="#ef4444" stroke-width="4"/>
+        <path id="wFuseXy" class="sch-wire flow-pwr" d="M 332 168 L 392 168" stroke="#ef4444" stroke-width="4"/>
+        <path id="wXyBus" class="sch-wire flow-pwr" d="M 508 168 L 570 168 L 570 90 L 635 90 M 570 168 L 635 168" stroke="#ef4444" stroke-width="3.5"/>
+        <!-- Main Power Switch -> Logic Bus (DC-DC, Fan, Lock) -->
+        <path id="wSwDcdc" class="sch-wire flow-pwr" d="M 355 168 L 355 288 L 415 288" stroke="#f59e0b" stroke-width="3"/>
+        <path id="wDcdcRpi" class="sch-wire flow-5v" d="M 555 288 L 635 288" stroke="#facc15" stroke-width="3"/>
+        <!-- Battery GND -> 50A/75mV Shunt -> GND Bus -->
+        <path id="wGndShunt" class="sch-wire flow-gnd" d="M 176 210 L 236 210 L 236 392 L 315 392" stroke="#64748b" stroke-width="4"/>
+        <!-- INA226 I2C & Kelvin Sense -->
+        <path id="wInaI2c" class="sch-wire flow-data" d="M 455 392 L 515 392 L 515 415 L 635 415" stroke="#a855f7" stroke-width="2"/>
+        <!-- ESP32 <-> RPi 5 USB-C Data -->
+        <path id="wEspUsb" class="sch-wire flow-data" d="M 718 338 L 718 378" stroke="#38bdf8" stroke-width="2.5"/>
+        <!-- ESP32 -> BTS7960 PWM Control -->
+        <path id="wEspPwm" class="sch-wire flow-data" d="M 785 395 L 820 395 L 820 128 L 795 128" stroke="#22d3ee" stroke-width="2"/>
+        <!-- E-Stop -> XY-MOS Trigger -->
+        <path id="wEstopTrig" class="sch-wire" d="M 450 86 L 450 138" stroke="#f43f5e" stroke-width="2" stroke-dasharray="4 3"/>
+        <!-- Bus -> Fan 40mm & Lock LY-03 -->
+        <path id="wAuxFan" class="sch-wire flow-pwr" d="M 355 288 L 355 338 L 165 338" stroke="#f59e0b" stroke-width="2.2"/>
+        <path id="wAuxLock" class="sch-wire flow-data" d="M 795 436 L 835 436" stroke="#fb923c" stroke-width="2"/>
+
+        <!-- CLICKABLE & LIVE HARDWARE NODES -->
+        <!-- 1. XT60 Charge Port -->
+        <g id="nXt60" class="sch-node clickable" data-sch-act="chargeToggle" transform="translate(36,28)">
+          <rect width="148" height="58" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">XT60 ЗАРЯДКА 14.6В</text>
+          <text id="stXt60" x="10" y="42" class="sch-v" fill="#94a3b8">ОТКЛЮЧЕНА (КЛИК)</text>
+        </g>
+
+        <!-- 2. LiFePO4 4S Battery + BMS -->
+        <g id="nBat" class="sch-node" transform="translate(28,130)">
+          <rect width="148" height="104" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">LiFePO4 4S 12Ah</text>
+          <text x="10" y="36" class="sch-sub">BMS 4S 40A + JST-XH</text>
+          <text id="stBatV" x="10" y="64" class="sch-v" fill="#38bdf8">13.22 В · 95.0%</text>
+          <text id="stBatI" x="10" y="86" class="sch-v" fill="#f59e0b">0.7 А · 24.0°C</text>
+        </g>
+
+        <!-- 3. Main Power Switch + Rear 40mm Fan -->
+        <g id="nSwitch" class="sch-node clickable" data-sch-act="togglePower" transform="translate(28,256)">
+          <rect width="138" height="54" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">ТУМБЛЕР 12V</text>
+          <text id="stSwitch" x="10" y="40" class="sch-v" fill="#22c55e">ВКЛ (КЛИК)</text>
+        </g>
+        <g id="nFan" class="sch-node clickable" data-sch-act="toggleRearFan" transform="translate(28,322)">
+          <rect width="138" height="54" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">КУЛЕР 40×40мм</text>
+          <text id="stFan" x="10" y="40" class="sch-v" fill="#38bdf8">6500 об/м (КЛИК)</text>
+        </g>
+
+        <!-- 4. 30A Main Fuse -->
+        <g id="nFuse" class="sch-node clickable" data-sch-act="toggleFuse" transform="translate(236,138)">
+          <rect width="96" height="60" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">FUSE 30A</text>
+          <text id="stFuse" x="10" y="44" class="sch-v" fill="#22c55e">ЦЕЛ (КЛИК)</text>
+        </g>
+
+        <!-- 5. E-Stop Mushroom Button -->
+        <g id="nEstop" class="sch-node clickable" data-sch-act="toggleEstop" transform="translate(382,28)">
+          <rect width="136" height="58" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">ГРИБОК E-STOP</text>
+          <text id="stEstop" x="10" y="42" class="sch-v" fill="#22c55e">НОРМА (КЛИК)</text>
+        </g>
+
+        <!-- 6. XY-MOS Dual-MOSFET Switch -->
+        <g id="nXymos" class="sch-node clickable" data-sch-act="toggleEstop" transform="translate(392,138)">
+          <rect width="116" height="60" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">XY-MOS 400W</text>
+          <text id="stXymos" x="10" y="44" class="sch-v" fill="#22c55e">ОТКРЫТ</text>
+        </g>
+
+        <!-- 7. BTS7960 Left & Right Motor Drivers -->
+        <g id="nBtsL" class="sch-node clickable" data-sch-act="testBtsL" transform="translate(635,54)">
+          <rect width="160" height="68" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">BTS7960 ЛЕВЫЙ (W1-3)</text>
+          <text id="stBtsL" x="10" y="41" class="sch-v" fill="#38bdf8">0.0 А · ШИМ 0%</text>
+          <text id="stNtcL" x="10" y="58" class="sch-sub">NTC: 25.0°C (клик=тест)</text>
+        </g>
+        <g id="nBtsR" class="sch-node clickable" data-sch-act="testBtsR" transform="translate(635,134)">
+          <rect width="160" height="68" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">BTS7960 ПРАВЫЙ (W4-6)</text>
+          <text id="stBtsR" x="10" y="41" class="sch-v" fill="#38bdf8">0.0 А · ШИМ 0%</text>
+          <text id="stNtcR" x="10" y="58" class="sch-sub">NTC: 25.0°C (клик=тест)</text>
+        </g>
+
+        <!-- 8. DC-DC 12V->5V 5A -->
+        <g id="nDcdc" class="sch-node" transform="translate(415,256)">
+          <rect width="140" height="64" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">DC-DC 12V→5V 5A</text>
+          <text id="stDcdc" x="10" y="44" class="sch-v" fill="#facc15">5.08 В · 4.2 Вт</text>
+        </g>
+
+        <!-- 9. Raspberry Pi 5 + Peripherals -->
+        <g id="nRpi" class="sch-node" transform="translate(635,238)">
+          <rect width="160" height="100" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">RASPBERRY PI 5 (8GB)</text>
+          <text id="stRpi" x="10" y="42" class="sch-v" fill="#38bdf8">CPU 18% · 42.5°C</text>
+          <text id="stRpiFan" x="10" y="62" class="sch-sub">Кулер: 0 об/м · USB 3.0</text>
+          <text x="10" y="82" class="sch-sub">LiDAR C1 · C270 · MAX98357A</text>
+        </g>
+
+        <!-- 10. 50A/75mV Shunt + INA226 -->
+        <g id="nIna" class="sch-node" transform="translate(315,356)">
+          <rect width="140" height="72" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">INA226 + ШУНТ 50A</text>
+          <text id="stIna" x="10" y="43" class="sch-v" fill="#f59e0b">0.7 А (1.1 мВ)</text>
+          <text id="stInaMah" x="10" y="61" class="sch-sub">Расход: 0 мА·ч</text>
+        </g>
+
+        <!-- 11. ESP32-WROOM-32 + Sensors -->
+        <g id="nEsp" class="sch-node" transform="translate(635,378)">
+          <rect width="160" height="96" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">ESP32-WROOM-32 (50Hz)</text>
+          <text id="stEsp" x="10" y="41" class="sch-v" fill="#22c55e">PID HIL · IMU 1.00G</text>
+          <text id="stSensA" x="10" y="61" class="sch-sub">DHT22: 25°C 45% · DS3231</text>
+          <text id="stSensB" x="10" y="80" class="sch-sub">DS18B20 +3.8°C · 3×SR04 · 2×ToF</text>
+        </g>
+
+        <!-- 12. Solenoid Lock LY-03 + IRF520 -->
+        <g id="nLock" class="sch-node clickable" data-sch-act="manualUnlock" transform="translate(835,392)">
+          <rect width="106" height="72" rx="6" class="sch-box"/>
+          <text x="10" y="20" class="sch-t">LY-03 ЗАМОК</text>
+          <text x="10" y="36" class="sch-sub">IRF520 12В</text>
+          <text id="stLock" x="10" y="58" class="sch-v" fill="#22c55e">ЗАКРЫТ</text>
+        </g>
+
+        <!-- Legend -->
+        <text x="28" y="476" class="sch-sub">■ Красный: +12V силовая  •  ■ Жёлтый: +5V RPi  •  ■ Голубой/Фиолет: USB / PWM / I²C  •  ■ Зелёный: Заряд XT60</text>
+      </svg>
+    </div>
+  </div>
 
   <!-- Keyboard Shortcuts Modal -->
   <div id="helpModal" class="hidden">

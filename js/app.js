@@ -115,6 +115,8 @@
       setLidOpen(nextOpen);
     }
     refreshInspector(true);
+    const schMod = document.getElementById('schematicModal');
+    if (schMod && !schMod.classList.contains('hidden')) updateSchematicLive(P.sim);
   }
 
   // ==================== INSPECTOR CARD ====================
@@ -125,8 +127,10 @@
     if (!id || !P.PART_INFO[id]) {
       card.classList.add('hidden');
       lastInsPartId = null;
+      if (A.setFocusPart) A.setFocusPart(null);
       return;
     }
+    if (A.setFocusPart) A.setFocusPart(id);
     const info = P.PART_INFO[id];
     document.getElementById('insTitle').textContent = info.title;
     document.getElementById('insSpecs').textContent = info.specs;
@@ -335,6 +339,7 @@
     else if (e.code === 'KeyL') toggleLidar();
     else if (e.code === 'KeyG') toggleForces();
     else if (e.code === 'KeyC') toggleCom();
+    else if (e.code === 'KeyK') toggleSchematic();
     else if (e.code === 'KeyM') toggleAudio();
     else if (e.code === 'KeyF') toggleFullscreen();
     else if (e.code === 'KeyH' || e.code === 'Tab') toggleHudCinema();
@@ -348,6 +353,8 @@
     else if (e.key === '?' || e.code === 'F1') { e.preventDefault(); document.getElementById('helpModal').classList.toggle('hidden'); }
     else if (e.code === 'Escape') {
       document.getElementById('helpModal').classList.add('hidden');
+      document.getElementById('schematicModal').classList.add('hidden');
+      document.getElementById('btnSchematic').classList.remove('active-cyan');
       vs.selectedPartId = null; refreshInspector();
     }
   });
@@ -687,7 +694,112 @@
       }
     }
 
+    // Sync Live Interactive SVG Electrical Schematic when open!
+    const schMod = document.getElementById('schematicModal');
+    if (schMod && !schMod.classList.contains('hidden')) updateSchematicLive(sim);
+
     if (vs.selectedPartId) refreshInspector();
+  }
+
+  function toggleSchematic() {
+    const m = document.getElementById('schematicModal');
+    const willOpen = m.classList.contains('hidden');
+    m.classList.toggle('hidden', !willOpen);
+    document.getElementById('btnSchematic').classList.toggle('active-cyan', willOpen);
+    if (willOpen) updateSchematicLive(P.sim);
+    A.playClick(willOpen ? 680 : 420);
+  }
+
+  function updateSchematicLive(sim) {
+    const hw = P.hw || { mainPower: true, estopPressed: false, chargerPlugged: false, rearFanOn: true };
+    const fl = P.faults;
+    const pwr = hw.mainPower;
+    const fuseOk = !fl.fuseBlown;
+    const xyOk = pwr && fuseOk && !hw.estopPressed;
+    const busSpeed = Math.max(0.22, 1.4 - Math.min(1.1, Math.abs(sim.current) * 0.055)).toFixed(2) + 's';
+
+    function setWire(id, cls, dur) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.setAttribute('class', 'sch-wire ' + cls);
+      el.style.animationDuration = dur || '';
+    }
+    function setNode(id, cls) {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute('class', 'sch-node ' + cls);
+    }
+
+    document.getElementById('schSummary').textContent = `${sim.voltage.toFixed(2)}В · ${sim.current.toFixed(1)}А · ${sim.powerW.toFixed(0)}Вт`;
+    setWire('wXt60', hw.chargerPlugged ? 'flow-rev' : 'off', '0.7s');
+    setWire('wBatFuse', (pwr || hw.chargerPlugged) ? (hw.chargerPlugged ? 'flow-rev' : 'flow-pwr') : 'dead', busSpeed);
+    setWire('wFuseXy', (pwr && fuseOk) ? 'flow-pwr' : (fl.fuseBlown ? 'fault-wire' : 'dead'), busSpeed);
+    setWire('wXyBus', xyOk ? 'flow-pwr' : ((hw.estopPressed || fl.fuseBlown) ? 'fault-wire' : 'dead'), busSpeed);
+    setWire('wSwDcdc', (pwr && fuseOk) ? 'flow-pwr' : 'dead', '1.1s');
+    setWire('wDcdcRpi', (pwr && fuseOk) ? 'flow-5v' : 'dead', '0.9s');
+    setWire('wGndShunt', (pwr || hw.chargerPlugged) ? 'flow-gnd' : 'dead', busSpeed);
+    setWire('wInaI2c', pwr ? 'flow-data' : 'dead', '1.2s');
+    setWire('wEspUsb', pwr ? 'flow-data' : 'dead', '0.9s');
+    setWire('wEspPwm', xyOk ? 'flow-data' : 'dead', '0.8s');
+    setWire('wAuxFan', (pwr && hw.rearFanOn) ? 'flow-pwr' : 'dead', '1.2s');
+    setWire('wAuxLock', pwr ? 'flow-data' : 'dead', '1.3s');
+
+    setNode('nXt60', 'clickable' + (hw.chargerPlugged ? '' : ' off'));
+    document.getElementById('stXt60').textContent = hw.chargerPlugged ? 'ЗАРЯД +4.0А (КЛИК)' : 'ОТКЛЮЧЕНА (КЛИК)';
+    document.getElementById('stXt60').setAttribute('fill', hw.chargerPlugged ? '#22c55e' : '#94a3b8');
+
+    document.getElementById('stBatV').textContent = `${sim.voltage.toFixed(2)} В · ${sim.soc.toFixed(1)}%`;
+    document.getElementById('stBatI').textContent = `${sim.current.toFixed(1)} А · ${sim.temp.battery.toFixed(1)}°C`;
+
+    setNode('nSwitch', 'clickable' + (pwr ? '' : ' off'));
+    document.getElementById('stSwitch').textContent = pwr ? 'ВКЛ 12V (КЛИК)' : 'ВЫКЛ OFF (КЛИК)';
+    document.getElementById('stSwitch').setAttribute('fill', pwr ? '#22c55e' : '#ef4444');
+
+    setNode('nFan', 'clickable' + ((pwr && hw.rearFanOn) ? '' : ' off'));
+    document.getElementById('stFan').textContent = (pwr && hw.rearFanOn) ? '6500 об/м (КЛИК)' : 'СТОП (КЛИК)';
+    document.getElementById('stFan').setAttribute('fill', (pwr && hw.rearFanOn) ? '#38bdf8' : '#64748b');
+
+    setNode('nFuse', 'clickable' + (fl.fuseBlown ? ' fault' : ''));
+    document.getElementById('stFuse').textContent = fl.fuseBlown ? 'ОБРЫВ! (КЛИК)' : '30A OK (КЛИК)';
+    document.getElementById('stFuse').setAttribute('fill', fl.fuseBlown ? '#ef4444' : '#22c55e');
+
+    setNode('nEstop', 'clickable' + (hw.estopPressed ? ' fault' : ''));
+    document.getElementById('stEstop').textContent = hw.estopPressed ? 'НАЖАТ! (КЛИК)' : 'НОРМА (КЛИК)';
+    document.getElementById('stEstop').setAttribute('fill', hw.estopPressed ? '#ef4444' : '#22c55e');
+
+    setNode('nXymos', 'clickable' + (!xyOk ? ' fault' : ''));
+    document.getElementById('stXymos').textContent = xyOk ? 'ОТКРЫТ (12V)' : 'ЗАКРЫТ (0V)';
+    document.getElementById('stXymos').setAttribute('fill', xyOk ? '#22c55e' : '#ef4444');
+
+    setNode('nBtsL', 'clickable' + (!xyOk ? ' off' : ''));
+    setNode('nBtsR', 'clickable' + (!xyOk ? ' off' : ''));
+    document.getElementById('stBtsL').textContent = `${sim.iSideL.toFixed(1)} А · ШИМ ${Math.round(sim.dutyL*100)}%`;
+    document.getElementById('stNtcL').textContent = `NTC: ${sim.temp.btsL.toFixed(1)}°C (клик=тест)`;
+    document.getElementById('stBtsR').textContent = `${sim.iSideR.toFixed(1)} А · ШИМ ${Math.round(sim.dutyR*100)}%`;
+    document.getElementById('stNtcR').textContent = `NTC: ${sim.temp.btsR.toFixed(1)}°C (клик=тест)`;
+
+    setNode('nDcdc', (pwr && fuseOk) ? '' : 'off');
+    document.getElementById('stDcdc').textContent = (pwr && fuseOk) ? `5.08 В · ${sim.rpiPowerW.toFixed(1)} Вт` : '0.00 В (ВЫКЛ)';
+
+    setNode('nRpi', (pwr && fuseOk) ? '' : 'off');
+    document.getElementById('stRpi').textContent = (pwr && fuseOk) ? `CPU ${Math.round(sim.cpuPct)}% · ${sim.temp.rpi.toFixed(1)}°C` : 'ОБЕСТОЧЕН';
+    document.getElementById('stRpiFan').textContent = `Кулер: ${sim.fanRpm} об/м · USB 3.0`;
+
+    const ina = sim.sensors && sim.sensors.ina226;
+    if (ina) {
+      document.getElementById('stIna').textContent = `${ina.currentA.toFixed(1)} А (${ina.shuntMv.toFixed(1)} мВ)`;
+      document.getElementById('stInaMah').textContent = `Расход: ${ina.usedMah.toFixed(0)} мА·ч`;
+    }
+
+    setNode('nEsp', pwr ? '' : 'off');
+    const im = sim.sensors && sim.sensors.imu, dht = sim.sensors && sim.sensors.dht22, ds = sim.sensors && sim.sensors.ds18b20;
+    document.getElementById('stEsp').textContent = pwr ? `PID 50Hz · IMU ${im ? im.azG.toFixed(2) : '1.00'}G` : 'ОБЕСТОЧЕН';
+    if (dht) document.getElementById('stSensA').textContent = `DHT22: ${dht.tempC.toFixed(0)}°C ${dht.rhPct.toFixed(0)}% · DS3231`;
+    if (ds) document.getElementById('stSensB').textContent = `DS18B20 +${ds.tempC.toFixed(1)}°C · 3×SR04 · 2×ToF`;
+
+    const lk = sim.sensors && sim.sensors.medLock;
+    setNode('nLock', 'clickable' + (lk && !lk.locked ? ' fault' : ''));
+    document.getElementById('stLock').textContent = (lk && !lk.locked) ? 'ОТКРЫТ (КЛИК)' : 'ЗАКРЫТ (КЛИК)';
+    document.getElementById('stLock').setAttribute('fill', (lk && !lk.locked) ? '#f59e0b' : '#22c55e');
   }
 
   // ==================== BUTTON & SLIDER WIRING ====================
@@ -731,6 +843,10 @@
   document.getElementById('btnLidar').addEventListener('click', toggleLidar);
   document.getElementById('btnForces').addEventListener('click', toggleForces);
   document.getElementById('btnCom').addEventListener('click', toggleCom);
+  document.getElementById('btnSchematic').addEventListener('click', toggleSchematic);
+  document.getElementById('btnCloseSch').addEventListener('click', toggleSchematic);
+  document.getElementById('schematicModal').addEventListener('click', e => { if (e.target.id === 'schematicModal') toggleSchematic(); });
+  document.querySelectorAll('[data-sch-act]').forEach(el => el.addEventListener('click', () => runHardwareAction(el.dataset.schAct)));
   document.getElementById('btnAudio').addEventListener('click', toggleAudio);
   document.getElementById('btnFullscreen').addEventListener('click', toggleFullscreen);
   document.getElementById('hudRestorePill').addEventListener('click', toggleHudCinema);

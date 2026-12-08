@@ -1,13 +1,20 @@
-// DELIVERY ROBOT v1.2 — Procedural Web Audio Synthesizer (JGB37-520 Motor Whine + RPi 5 Fan)
+// DELIVERY ROBOT v1.2 — Multi-Source Physical Acoustic Engine (Load-Coupled Hardware Sounds + Component Stethoscope!)
 window.MedBot = window.MedBot || {};
 
 (function (MB) {
   'use strict';
 
   let ctx = null;
-  let motorOsc = null, motorSub = null, motorGain = null;
-  let fanFilter = null, fanGain = null;
   let enabled = false;
+  let focusPartId = null;
+
+  // Multi-source continuous hardware channels
+  let motorOsc = null, motorSub = null, motorGain = null;       // 6x JGB37-520 1:56 metal gearbox whine
+  let pwmOsc = null, pwmFilter = null, pwmGain = null;          // 2x BTS7960 H-bridge PWM winding whine
+  let dcdcOsc = null, dcdcGain = null;                          // DC-DC 12V->5V buck inductor coil whine (~6.15 kHz)
+  let rpiFanFilter = null, rpiFanTone = null, rpiFanGain = null;// RPi 5 Active Cooler 30mm blower (0..8000 RPM)
+  let bayFanFilter = null, bayFanTone = null, bayFanGain = null;// Rear 40x40x10mm 12V exhaust fan (6500 RPM, 7 blades)
+  let lidarOsc = null, lidarLfo = null, lidarGain = null;       // Slamtec RPLIDAR C1 10 Hz (600 RPM) turret hum
 
   function initAudio() {
     if (ctx) return;
@@ -15,7 +22,19 @@ window.MedBot = window.MedBot || {};
     if (!AC) return;
     ctx = new AC();
 
-    // DC Geared Motor PWM + Gearbox Whine
+    // Shared white/pink airflow noise buffer (2.0 s seamless loop)
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 2.0, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < data.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2 + w * 0.18) * 1.4;
+    }
+
+    // 1. 6x JGB37-520 1:56 All-Metal Spur Gearbox + Brush Grit
     motorOsc = ctx.createOscillator();
     motorSub = ctx.createOscillator();
     motorGain = ctx.createGain();
@@ -23,8 +42,8 @@ window.MedBot = window.MedBot || {};
     motorOsc.type = 'sawtooth';
     motorSub.type = 'triangle';
     motorFilter.type = 'bandpass';
-    motorFilter.frequency.value = 620;
-    motorFilter.Q.value = 1.6;
+    motorFilter.frequency.value = 640;
+    motorFilter.Q.value = 1.7;
     motorGain.gain.value = 0.0;
     motorOsc.connect(motorFilter);
     motorSub.connect(motorFilter);
@@ -33,37 +52,117 @@ window.MedBot = window.MedBot || {};
     motorOsc.start();
     motorSub.start();
 
-    // RPi 5 Active Cooler Fan Airflow Hum (Filtered Noise)
-    const buf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource();
-    noise.buffer = buf;
-    noise.loop = true;
-    fanFilter = ctx.createBiquadFilter();
-    fanFilter.type = 'bandpass';
-    fanFilter.frequency.value = 950;
-    fanFilter.Q.value = 2.0;
-    fanGain = ctx.createGain();
-    fanGain.gain.value = 0.0;
-    noise.connect(fanFilter);
-    fanFilter.connect(fanGain);
-    fanGain.connect(ctx.destination);
-    noise.start();
+    // 2. 2x BTS7960 H-Bridge Audible PWM Switching Whine (load-dependent 1.8..3.8 kHz!)
+    pwmOsc = ctx.createOscillator();
+    pwmFilter = ctx.createBiquadFilter();
+    pwmGain = ctx.createGain();
+    pwmOsc.type = 'triangle';
+    pwmOsc.frequency.value = 2150;
+    pwmFilter.type = 'bandpass';
+    pwmFilter.frequency.value = 2400;
+    pwmFilter.Q.value = 4.5;
+    pwmGain.gain.value = 0.0;
+    pwmOsc.connect(pwmFilter);
+    pwmFilter.connect(pwmGain);
+    pwmGain.connect(ctx.destination);
+    pwmOsc.start();
+
+    // 3. DC-DC 12V->5V Buck Inductor Coil Whine (~6.15 kHz, intensifies with RPi 5 AI load!)
+    dcdcOsc = ctx.createOscillator();
+    dcdcGain = ctx.createGain();
+    dcdcOsc.type = 'sine';
+    dcdcOsc.frequency.value = 6150;
+    dcdcGain.gain.value = 0.0;
+    dcdcOsc.connect(dcdcGain);
+    dcdcGain.connect(ctx.destination);
+    dcdcOsc.start();
+
+    // 4. RPi 5 Active Cooler 30 mm Centrifugal Blower (Airflow + 9-blade BPF whistle!)
+    const rpiNoise = ctx.createBufferSource();
+    rpiNoise.buffer = buf; rpiNoise.loop = true;
+    rpiFanFilter = ctx.createBiquadFilter();
+    rpiFanFilter.type = 'bandpass';
+    rpiFanFilter.frequency.value = 1100;
+    rpiFanFilter.Q.value = 2.4;
+    rpiFanTone = ctx.createOscillator();
+    rpiFanTone.type = 'sine';
+    rpiFanTone.frequency.value = 480;
+    const rpiToneGain = ctx.createGain();
+    rpiToneGain.gain.value = 0.22;
+    rpiFanGain = ctx.createGain();
+    rpiFanGain.gain.value = 0.0;
+    rpiNoise.connect(rpiFanFilter);
+    rpiFanFilter.connect(rpiFanGain);
+    rpiFanTone.connect(rpiToneGain);
+    rpiToneGain.connect(rpiFanGain);
+    rpiFanGain.connect(ctx.destination);
+    rpiNoise.start();
+    rpiFanTone.start();
+
+    // 5. Rear 40x40x10 mm 12V Brushless Exhaust Fan (6500 RPM, 7-blade 525 Hz hum + PVC intake mesh airflow!)
+    const bayNoise = ctx.createBufferSource();
+    bayNoise.buffer = buf; bayNoise.loop = true;
+    bayFanFilter = ctx.createBiquadFilter();
+    bayFanFilter.type = 'bandpass';
+    bayFanFilter.frequency.value = 720;
+    bayFanFilter.Q.value = 1.6;
+    bayFanTone = ctx.createOscillator();
+    bayFanTone.type = 'triangle';
+    bayFanTone.frequency.value = 525;
+    const bayToneGain = ctx.createGain();
+    bayToneGain.gain.value = 0.12;
+    bayFanGain = ctx.createGain();
+    bayFanGain.gain.value = 0.0;
+    bayNoise.connect(bayFanFilter);
+    bayFanFilter.connect(bayFanGain);
+    bayFanTone.connect(bayToneGain);
+    bayToneGain.connect(bayFanGain);
+    bayFanGain.connect(ctx.destination);
+    bayNoise.start();
+    bayFanTone.start();
+
+    // 6. Slamtec RPLIDAR C1 10 Hz (600 RPM) Optical Turret Purr (265 Hz spindle modulated at exact 10.0 Hz!)
+    lidarOsc = ctx.createOscillator();
+    lidarLfo = ctx.createOscillator();
+    const lfoDepth = ctx.createGain();
+    lidarGain = ctx.createGain();
+    lidarOsc.type = 'sine';
+    lidarOsc.frequency.value = 265;
+    lidarLfo.type = 'sine';
+    lidarLfo.frequency.value = 10.0; // Exact 10 Hz scan rotation!
+    lfoDepth.gain.value = 28;
+    lidarLfo.connect(lfoDepth);
+    lfoDepth.connect(lidarOsc.frequency);
+    lidarGain.gain.value = 0.0;
+    lidarOsc.connect(lidarGain);
+    lidarGain.connect(ctx.destination);
+    lidarOsc.start();
+    lidarLfo.start();
+  }
+
+  function ensureCtx() {
+    initAudio();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
   }
 
   function setEnabled(on) {
     enabled = on;
     if (on) {
-      initAudio();
-      if (ctx && ctx.state === 'suspended') ctx.resume();
-    } else if (ctx && motorGain && fanGain) {
-      motorGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
-      fanGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      ensureCtx();
+    } else if (ctx && motorGain) {
+      const now = ctx.currentTime;
+      [motorGain, pwmGain, dcdcGain, rpiFanGain, bayFanGain, lidarGain].forEach(g => {
+        if (g) g.gain.setTargetAtTime(0, now, 0.04);
+      });
     }
   }
 
-  let lastThumpT = 0, lastClunkT = 0;
+  function setFocusPart(partId) {
+    focusPartId = partId || null;
+  }
+
+  let lastThumpT = 0, lastClunkT = 0, lastRevBeepT = 0;
 
   function playThump(intensity) {
     if (!enabled || !ctx) return;
@@ -98,31 +197,70 @@ window.MedBot = window.MedBot || {};
     o.start(now); o.stop(now + 0.042);
   }
 
+  function focusMul(matchIds) {
+    if (!focusPartId) return 1.0;
+    return matchIds.indexOf(focusPartId) >= 0 ? 2.6 : 0.48;
+  }
+
   function update(sim) {
     if (!enabled || !ctx || !motorGain) return;
     const now = ctx.currentTime;
+    const P = MB.Physics;
+    const hw = P && P.hw ? P.hw : { mainPower: true, estopPressed: false, rearFanOn: true };
+    const faults = P ? P.faults : {};
+    const pwrOn = hw.mainPower;
+
+    // 1. 6x JGB37-520 Metal Gearbox Whine
     let avgOmega = 0;
     for (let i = 0; i < 6; i++) avgOmega += Math.abs(sim.wheels[i].omega);
     avgOmega /= 6;
-    const loadI = Math.max(0, sim.current - 1.0);
-    const freq = 110 + avgOmega * 52 + loadI * 5;
-    motorOsc.frequency.setTargetAtTime(freq, now, 0.03);
-    motorSub.frequency.setTargetAtTime(freq * 0.5, now, 0.03);
-    const mVol = Math.min(0.065, (avgOmega * 0.004 + loadI * 0.0022));
+    const driveI = Math.max(0, (sim.iSideL || 0) + (sim.iSideR || 0));
+    const maxDuty = Math.max(Math.abs(sim.dutyL || 0), Math.abs(sim.dutyR || 0));
+    const mFreq = 112 + avgOmega * 56 + driveI * 4.5;
+    motorOsc.frequency.setTargetAtTime(mFreq, now, 0.03);
+    motorSub.frequency.setTargetAtTime(mFreq * 0.5, now, 0.03);
+    const mVol = pwrOn ? Math.min(0.085, (avgOmega * 0.0044 + driveI * 0.0018) * focusMul(['wheel', 'btsL', 'btsR'])) : 0;
     motorGain.gain.setTargetAtTime(mVol, now, 0.04);
 
-    const fanNorm = (sim.fanRpm || 0) / 8000;
-    fanFilter.frequency.setTargetAtTime(600 + fanNorm * 1200, now, 0.1);
-    fanGain.gain.setTargetAtTime(fanNorm * 0.018, now, 0.1);
+    // 2. 2x BTS7960 H-Bridge Audible PWM Whine (scales with real PWM duty + motor current!)
+    const pwmActive = pwrOn && !hw.estopPressed && !faults.fuseBlown && (maxDuty > 0.03 || driveI > 0.4);
+    const pwmFreq = 1920 + maxDuty * 1450 + driveI * 35;
+    pwmOsc.frequency.setTargetAtTime(pwmFreq, now, 0.04);
+    pwmFilter.frequency.setTargetAtTime(pwmFreq, now, 0.04);
+    const pwmVol = pwmActive ? Math.min(0.032, (0.0018 + driveI * 0.00085 + maxDuty * 0.0045) * focusMul(['btsL', 'btsR', 'xymos', 'terminals'])) : 0;
+    pwmGain.gain.setTargetAtTime(pwmVol, now, 0.04);
+
+    // 3. DC-DC 12V->5V Buck Inductor Coil Whine (subtle 6.15 kHz, shifts with RPi 5 power draw!)
+    const rpiW = sim.rpiPowerW || 4.0;
+    dcdcOsc.frequency.setTargetAtTime(5950 + rpiW * 45, now, 0.08);
+    const dcdcVol = pwrOn ? Math.min(0.016, (0.0007 + (rpiW / 14) * 0.0018) * focusMul(['dcdc', 'esp32'])) : 0;
+    dcdcGain.gain.setTargetAtTime(dcdcVol, now, 0.08);
+
+    // 4. RPi 5 Active Cooler 30 mm Blower (0 / 3000 / 5000 / 8000 RPM real blade-pass frequency!)
+    const fanNorm = pwrOn ? (sim.fanRpm || 0) / 8000 : 0;
+    rpiFanFilter.frequency.setTargetAtTime(650 + fanNorm * 1450, now, 0.09);
+    rpiFanTone.frequency.setTargetAtTime(Math.max(120, ((sim.fanRpm || 0) / 60) * 9), now, 0.09);
+    const rpiVol = fanNorm > 0.01 ? Math.min(0.036, fanNorm * 0.018 * focusMul(['rpi5'])) : 0;
+    rpiFanGain.gain.setTargetAtTime(rpiVol, now, 0.09);
+
+    // 5. Rear 40x40x10 mm 12V Exhaust Fan (6500 RPM, 7 blades, airflow through front PVC filter!)
+    const bayFanOn = pwrOn && hw.rearFanOn;
+    const bayVol = bayFanOn ? Math.min(0.032, 0.0085 * focusMul(['fanRear', 'bayclimate', 'powerbay'])) : 0;
+    bayFanGain.gain.setTargetAtTime(bayVol, now, 0.08);
+
+    // 6. Slamtec RPLIDAR C1 10 Hz Optical Turret Hum
+    const lidarOn = pwrOn && !faults.lidarFault;
+    const lidarVol = lidarOn ? Math.min(0.022, 0.0038 * focusMul(['lidar'])) : 0;
+    lidarGain.gain.setTargetAtTime(lidarVol, now, 0.08);
+
+    // 7. Automatic Reverse Warning Buzzer (5V piezo beep while backing up!)
+    if (pwrOn && sim.vFwd < -0.07 && now - lastRevBeepT > 0.65) {
+      lastRevBeepT = now;
+      playBuzzerAlert(1);
+    }
 
     if (sim.impactG > 1.55) playThump(sim.impactG - 1.0);
     if (sim.lashClunk > 0.28) playClunk(sim.lashClunk);
-  }
-
-  function ensureCtx() {
-    initAudio();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
-    return ctx;
   }
 
   function playClick(pitch) {
@@ -137,7 +275,6 @@ window.MedBot = window.MedBot || {};
     o.start(); o.stop(ctx.currentTime + 0.09);
   }
 
-  // Heavy industrial E-Stop mushroom push / twist-release latch click!
   function playEstopClick(pressed) {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -149,7 +286,6 @@ window.MedBot = window.MedBot || {};
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
     o.connect(g); g.connect(c.destination);
     o.start(now); o.stop(now + 0.09);
-    // Secondary metallic latch snap
     const o2 = c.createOscillator(), g2 = c.createGain();
     o2.type = 'square';
     o2.frequency.setValueAtTime(pressed ? 1180 : 1520, now + 0.015);
@@ -160,7 +296,6 @@ window.MedBot = window.MedBot || {};
     o2.start(now + 0.015); o2.stop(now + 0.055);
   }
 
-  // Crisp KCD1 red rocker switch snap!
   function playSwitchToggle(on) {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -174,7 +309,6 @@ window.MedBot = window.MedBot || {};
     o.start(now); o.stop(now + 0.038);
   }
 
-  // Sharp metallic electromagnetic snap of 12V LY-03 solenoid lock!
   function playSolenoidSnap(unlock) {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -188,7 +322,6 @@ window.MedBot = window.MedBot || {};
     o.start(now); o.stop(now + 0.055);
   }
 
-  // Authentic active 5V piezo buzzer double-beep on ESP32 boot!
   function playBootBeep() {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -204,7 +337,6 @@ window.MedBot = window.MedBot || {};
     });
   }
 
-  // Active 5V piezo buzzer alert / test chirp!
   function playBuzzerAlert(count) {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -221,7 +353,6 @@ window.MedBot = window.MedBot || {};
     }
   }
 
-  // Sharp electrical arc/pop when 30A fuse blows!
   function playFusePop() {
     const c = ensureCtx(); if (!c) return;
     const now = c.currentTime;
@@ -236,7 +367,7 @@ window.MedBot = window.MedBot || {};
   }
 
   MB.Audio = {
-    setEnabled, update, playClick,
+    setEnabled, setFocusPart, update, playClick,
     playEstopClick, playSwitchToggle, playSolenoidSnap,
     playBootBeep, playBuzzerAlert, playFusePop,
     isEnabled: () => enabled
