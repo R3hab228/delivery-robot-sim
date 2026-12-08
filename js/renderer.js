@@ -798,12 +798,38 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.hexNut, M.boxAt(parentM, xWall - 0.0036, by, bz, 0.0068, 0.0068, 0.0035, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
         }
       }
+      function queueFrontDiffFlange(parentM, xWall) {
+        // CNC Brushed Aluminum Central Differential Bearing Flange Plate (54×54×3.5 mm) bolted to solid IP54 front steel wall!
+        queuePart(meshes.bevBox, M.boxAt(parentM, xWall + 0.0018, 0.0, 0.010, 0.0036, 0.054, 0.054), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, true, 'suspension');
+        // Flanged bearing housing boss (Ø32 mm) + dark oil-seal bushing (Ø20 mm) receiving the differential pivot shaft
+        queuePart(meshes.cyl, M.boxAt(parentM, xWall + 0.0055, 0.0, 0.010, 0.032, 0.032, 0.007, 0, Math.PI/2, 0), [0.36,0.40,0.46,1], 0.82, 0.26, T_AMB+2, 0, null, true, 'suspension');
+        queuePart(meshes.cyl, M.boxAt(parentM, xWall + 0.0092, 0.0, 0.010, 0.022, 0.022, 0.002, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.15, 0.65, T_AMB+2, 0, null, false, 'suspension');
+        // 4× Real Stainless M4 Hex-Socket Flange Bolts + Washers anchoring differential hub into solid front wall
+        for (const [fy, fz] of [[-0.020, 0.030],[0.020, 0.030],[-0.020, -0.010],[0.020, -0.010]]) {
+          queuePart(meshes.cyl,    M.boxAt(parentM, xWall + 0.0040, fy, fz, 0.0085, 0.0085, 0.0016, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false, 'suspension');
+          queuePart(meshes.hexNut, M.boxAt(parentM, xWall + 0.0060, fy, fz, 0.0064, 0.0064, 0.0035, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'suspension');
+        }
+      }
+      function queueSideIntakeVent(parentM, s) {
+        // Framed Side PVC Dust-Filter Intake Grille (84×46 mm) directly opposite BTS7960 L/R heatsinks (x=+0.148, z=+0.008) — ZERO overlap with M8 pivot or Skid-Plate!
+        const yWall = s * 0.1704;
+        const heatT = (s > 0 ? sim.temp.btsL : sim.temp.btsR) * 0.68;
+        // Dark anodized steel mounting bezel frame (84×46×2.6 mm)
+        queuePart(meshes.bevBox, M.boxAt(parentM, 0.148, yWall + s * 0.0010, 0.008, 0.084, 0.0026, 0.046), [0.09,0.10,0.13,1], 0.62, 0.38, heatT, 0, null, true, 'powerbay');
+        // Fine black PVC dust-filter mesh panel (72×34 mm)
+        queuePart(meshes.flatBox, M.boxAt(parentM, 0.148, yWall + s * 0.0024, 0.008, 0.072, 0.0012, 0.034), [1,1,1,1], 0.14, 0.70, heatT, 0, tex.ventMesh, false, 'powerbay');
+        // Angled IP54 top rain-deflector drip hood (blocks water dripping off golden deck from entering side mesh!)
+        queuePart(meshes.bevBox, M.boxAt(parentM, 0.148, yWall + s * 0.0046, 0.0315, 0.086, 0.0085, 0.0028, s * 0.32, 0, 0), [0.12,0.14,0.17,1], 0.72, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+        // 4× Real Stainless M3 Corner Flange Screws cleanly bolting bezel onto 2.0 mm steel side wall
+        for (const [vx, vz] of [[0.111, 0.0255],[0.185, 0.0255],[0.111, -0.0095],[0.185, -0.0095]]) {
+          queuePart(meshes.cyl, M.boxAt(parentM, vx, yWall + s * 0.0028, vz, 0.0046, 0.0046, 0.0022, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false, 'powerbay');
+        }
+      }
       if (!showInt) {
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         for (const side of [1, -1]) {
-          for (let vi = 0; vi < 5; vi++) {
-            queuePart(meshes.flatBox, M.boxAt(mHull, -0.06+vi*0.026, side*0.171, 0.028, 0.012, 0.004, 0.036), [0.02,0.03,0.04,1], 0.1, 0.9, (side>0?sim.temp.btsL:sim.temp.btsR)*0.85, 0, null, false, 'powerbay');
-          }
+          // 2× High-Mounted Splash-Hooded Side PVC Dust-Filter Intake Vents directly facing BTS7960 L/R!
+          queueSideIntakeVent(mHull, side);
           for (const gx of [0.060, -0.135]) {
             queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.173, -0.018, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
           }
@@ -819,11 +845,8 @@ window.MedBot = window.MedBot || {};
         queueRearFan4010(mHull, -0.262,  0.102, 0.015, sim.bayFanAngleL, sim.bayFanRpmL);
         queueRearFan4010(mHull, -0.262, -0.102, 0.015, sim.bayFanAngleR, sim.bayFanRpmR);
         queueRearHardware(mHull, -0.260);
-        // Front Intake Louver Slots + Black PVC Dust-Filter Mesh directly facing BTS7960 L/R & DC-DC!
-        for (const vy of [0.095, 0.0, -0.095]) {
-          queuePart(meshes.flatBox, M.boxAt(mHull, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
-          queuePart(meshes.flatBox, M.boxAt(mHull, 0.2225, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
-        }
+        // Solid IP54 Front Steel Wall (+X = 0.220) with Bolted CNC Differential Bearing Flange (NO front vents behind differential/skid-plate!)
+        queueFrontDiffFlange(mHull, 0.220);
         // Continuous Black EPDM Splash-Seal Gasket Cord along top steel hull rim (IP54 clinic mop protection)
         for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(mHull, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
       } else {
@@ -840,13 +863,9 @@ window.MedBot = window.MedBot || {};
         }
         // In Cutaway (Разрез) mode, keep REAL 2.0 mm powder-coated black steel Front/Rear walls & framed Side Cutaway windows (never naked air!)
         if (exp <= 0.12) {
-          // Solid 2.0 mm powder-coated steel Front Wall (+X) and Rear Wall (-X) + Front PVC Dust-Filter Vents + Rear Wire Fan Grille
+          // Solid 2.0 mm IP54 powder-coated steel Front Wall (+X) with Bolted Differential Bearing Flange + Rear Wall (-X)
           queuePart(meshes.bevBox, M.boxAt(chM,  0.219, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
-          for (const vy of [0.095, 0.0, -0.095]) {
-            queuePart(meshes.flatBox, M.boxAt(chM, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
-            queuePart(meshes.flatBox, M.boxAt(chM, 0.2225, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
-            queuePart(meshes.flatBox, M.boxAt(chM, 0.2172, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
-          }
+          queueFrontDiffFlange(chM, 0.2204);
           queuePart(meshes.bevBox, M.boxAt(chM, -0.259, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
           queueRearHardware(chM, -0.260);
           // Black EPDM rubber splash-seal gasket cord around upper perimeter of black steel hull
@@ -1206,13 +1225,13 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.cyl, M.boxAt(chM, -0.140, -0.024, -0.0595, 0.011, 0.011, 0.0045), [0.06,0.07,0.09,1], 0.08, 0.82, T_AMB+2, 0, null, false, 'breatherValve');
         queuePart(meshes.cyl, M.boxAt(chM, -0.140, -0.024, -0.0570, 0.005, 0.005, 0.0015), [0.02,0.03,0.04,1], 0.1, 0.9, T_AMB+2, 0, null, false, 'breatherValve');
 
-        // Internal 1.5 mm Brushed Aluminum Cooling Airflow Baffles (channels front intake air cleanly across BTS7960 & DC-DC fins -> rear 4010 fan!)
-        addPickable('airBaffle', M.m4Pt(chM, [0.203, 0.056, -0.022]), 0.030, 2);
+        // Internal 1.5 mm Brushed Aluminum Cooling Airflow Baffles (deflects Left/Right side intake air 90° across BTS7960 L/R & DC-DC fins -> twin rear 4010 fans!)
+        addPickable('airBaffle', M.m4Pt(chM, [0.200, 0.095, -0.022]), 0.034, 2);
         for (const s of [1, -1]) {
-          // Front intake splitter vane between DC-DC (y=±0.03) and BTS7960 (y=±0.083), zero wire collision!
-          queuePart(meshes.bevBox, M.boxAt(chM, 0.203, s * 0.056, -0.022, 0.022, 0.0020, 0.046), C_ALU, 0.90, 0.24, T_AMB+6, 0, null, true, 'airBaffle');
-          queuePart(meshes.flatBox, M.boxAt(chM, 0.203, s * 0.061, -0.058, 0.020, 0.010, 0.0020), C_ALU, 0.90, 0.24, T_AMB+5, 0, null, false, 'airBaffle');
-          queuePart(meshes.cyl, M.boxAt(chM, 0.203, s * 0.062, -0.056, 0.004, 0.004, 0.002), C_STL, 0.95, 0.16, T_AMB+5, 0, null, false, 'airBaffle');
+          // Angled 1.5 mm aluminum front corner scoop vane (x=0.200, y=±0.095, 100% clear of BTS7960 at x<=0.180 & solid front wall at x=0.218!)
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.200, s * 0.095, -0.022, 0.030, 0.0020, 0.044, 0, 0, s * 0.48), C_ALU, 0.90, 0.24, T_AMB+6, 0, null, true, 'airBaffle');
+          queuePart(meshes.flatBox, M.boxAt(chM, 0.200, s * 0.095, -0.058, 0.024, 0.012, 0.0020, 0, 0, s * 0.48), C_ALU, 0.90, 0.24, T_AMB+5, 0, null, false, 'airBaffle');
+          queuePart(meshes.cyl, M.boxAt(chM, 0.200, s * 0.095, -0.056, 0.004, 0.004, 0.002), C_STL, 0.95, 0.16, T_AMB+5, 0, null, false, 'airBaffle');
         }
         // Symmetrical Left & Right upper rear collector vanes steering warm BTS7960 air cleanly around centered E-Stop into Fan L & Fan R!
         for (const s of [1, -1]) {
@@ -1702,16 +1721,17 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.cyl, M.boxAt(mDeck, -0.276, 0.192, 0.135, 0.016, 0.016, 0.028), C_BLK, 0.14, 0.42, T_AMB+2);
       queuePart(meshes.cyl, M.boxAt(mDeck, -0.284, 0.192, 0.245, 0.011, 0.011, 0.21, 0, -0.07, 0), C_BLK, 0.12, 0.46, T_AMB+2);
 
-      // Front PVC Differential Crossbar (with realistic frosted PVC pipes, grey 3D-printed collars & M6 pivot bolts!)
+      // Front PVC Differential Crossbar (100% symmetrical centered pivot hub + steel shaft anchored into solid front steel wall flange!)
       const diffTwist = (sim.rockerAng[0] - sim.rockerAng[1]) * 0.45;
       const diffM = M.m4Mul(M.m4Mul(chM, M.m4Trans(0.240, 0, 0.010)), M.m4RotX(diffTwist));
       addPickable('suspension', M.m4Pt(diffM, [0, 0, 0]), 0.10);
       queuePart(meshes.cyl, M.boxAt(diffM, 0, 0, 0, 0.028, 0.028, 0.36, Math.PI/2, 0, 0), [0.70,0.74,0.79,1], 0.14, 0.34, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.01, 0, 0.044, 0.044, 0.068, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.cyl, M.boxAt(diffM, 0.024, -0.01, 0, 0.036, 0.036, 0.036, 0, Math.PI/2, 0), [0.42,0.46,0.52,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.hexNut, M.boxAt(diffM, 0.044, -0.01, 0, 0.016, 0.016, 0.008, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.009, 0.034, 0.034, 0.034), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
-      queuePart(meshes.cyl, M.boxAt(diffM, 0, 0.075, -0.027, 0.030, 0.030, 0.004), [0.10,0.12,0.15,1], 0.12, 0.56, T_AMB+1, 0, null, false, 'suspension');
+      // Centered 3D-printed PETG pivot tee hub (y = 0.0 exact!) + steel rear pivot axle shaft + front M6 washer & hex bolt!
+      queuePart(meshes.cyl, M.boxAt(diffM,  0.000, 0.0, 0, 0.044, 0.044, 0.068, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM, -0.012, 0.0, 0, 0.018, 0.018, 0.026, 0, Math.PI/2, 0), C_STL, 0.92, 0.20, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM,  0.022, 0.0, 0, 0.036, 0.036, 0.032, 0, Math.PI/2, 0), [0.42,0.46,0.52,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
+      queuePart(meshes.cyl, M.boxAt(diffM,  0.039, 0.0, 0, 0.021, 0.021, 0.0025, 0, Math.PI/2, 0), C_ALU, 0.92, 0.20, T_AMB+1, 0, null, false, 'suspension');
+      queuePart(meshes.hexNut, M.boxAt(diffM, 0.043, 0.0, 0, 0.016, 0.016, 0.008, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.cyl, M.boxAt(diffM, 0,  0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.cyl, M.boxAt(diffM, 0, -0.178, 0, 0.040, 0.040, 0.048, Math.PI/2, 0, 0), [0.46,0.50,0.56,1], 0.18, 0.40, T_AMB+1, 0, null, true, 'suspension');
       queuePart(meshes.hexNut, M.boxAt(diffM, 0,  0.203, 0, 0.014, 0.014, 0.007, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+1, 0, null, false, 'suspension');
@@ -2017,40 +2037,59 @@ window.MedBot = window.MedBot || {};
           const f = (h - 0.45) / 0.55;
           return [0.32 + f * 0.68, 0.94 - f * 0.58, 0.65 - f * 0.52, 1];
         }
-        // 1) Lower Power Bay Symmetrical Dual-Channel Cooling Streamlines (3 Front Intakes -> BTS7960 L/R & DC-DC -> Dual Rear 4010 Exhaust Vortexes!)
+        // 1) Lower Power Bay Side-Intake Cooling Streamlines (Left & Right Side PVC Filters -> 90° Bend over BTS7960 L/R & DC-DC -> Dual Rear 4010 Exhaust Vortexes!)
         if (bayFlow > 0.04) {
           const streams = [
-            { y0:  0.110, yTgt:  0.102 },
-            { y0:  0.048, yTgt:  0.102 },
-            { y0:  0.000, yTgt:  0.102 },
-            { y0:  0.000, yTgt: -0.102 },
-            { y0: -0.048, yTgt: -0.102 },
-            { y0: -0.110, yTgt: -0.102 }
+            { side:  1, xIn: 0.170, yMid:  0.042, zIn:  0.016, yTgt:  0.102 }, // Left front -> DC-DC inner -> Fan L
+            { side:  1, xIn: 0.148, yMid:  0.105, zIn:  0.008, yTgt:  0.102 }, // Left center -> BTS7960 L fins -> Fan L
+            { side:  1, xIn: 0.126, yMid:  0.126, zIn: -0.002, yTgt:  0.102 }, // Left rear -> BTS7960 L outer -> Fan L
+            { side: -1, xIn: 0.170, yMid: -0.042, zIn:  0.016, yTgt: -0.102 }, // Right front -> DC-DC inner -> Fan R
+            { side: -1, xIn: 0.148, yMid: -0.105, zIn:  0.008, yTgt: -0.102 }, // Right center -> BTS7960 R fins -> Fan R
+            { side: -1, xIn: 0.126, yMid: -0.126, zIn: -0.002, yTgt: -0.102 }  // Right rear -> BTS7960 R outer -> Fan R
           ];
+          function sampleBayPt(st, u, si) {
+            if (u < 0.24) {
+              // Cool ambient air drawn cleanly perpendicular through Left/Right Side PVC Dust-Filter Mesh!
+              const k = u / 0.24;
+              const sK = k * k * (3 - 2 * k);
+              const px = st.xIn - sK * 0.014;
+              const py = st.side * (0.245 - k * (0.245 - Math.abs(st.yMid)));
+              const pz = st.zIn * (1 - sK) + (-0.022) * sK;
+              return [px, py, pz];
+            }
+            if (u < 0.74) {
+              // 90° rearward sweep over BTS7960 L/R & DC-DC heatsinks -> past LiFePO4 -> rear collector vanes!
+              const k = (u - 0.24) / 0.50;
+              const sK = k * k * (3 - 2 * k);
+              const px = (st.xIn - 0.014) * (1 - k) + (-0.258) * k;
+              const py = st.yMid * (1 - sK) + st.yTgt * sK + Math.sin(k * Math.PI) * st.side * 0.012;
+              const pz = -0.022 * (1 - sK) + 0.015 * sK + Math.sin(k * Math.PI) * 0.008;
+              return [px, py, pz];
+            }
+            // Twin symmetrical counter-rotating helical exhaust plumes exiting Fan L & Fan R!
+            const k = (u - 0.74) / 0.26;
+            const swirl = sim.simTime * 14.0 * st.side + k * 7.5 + si * 1.4;
+            const rad = 0.011 + k * 0.024;
+            return [
+              -0.264 - k * (0.14 + bayFlow * 0.16),
+              st.yTgt + Math.cos(swirl) * rad,
+              0.015 + Math.sin(swirl) * rad
+            ];
+          }
           const spd = 0.55 + bayFlow * 1.45;
           for (let si = 0; si < streams.length; si++) {
-            const { y0, yTgt } = streams[si];
+            const st = streams[si];
             for (let pi = 0; pi < 8; pi++) {
               const u = ((sim.simTime * spd + si * 0.17 + pi / 8) % 1.0);
-              let lx, ly, lz, rotZ = 0, rotY = 0;
-              if (u < 0.72) {
-                const k = u / 0.72;
-                const sK = k * k * (3 - 2 * k);
-                lx = 0.29 - k * 0.55;
-                ly = y0 * (1 - sK) + yTgt * sK + Math.sin(k * Math.PI) * (yTgt > 0 ? 0.015 : -0.015);
-                lz = -0.018 * (1 - sK) + 0.015 * sK + Math.sin(k * Math.PI) * 0.010;
-                rotZ = Math.atan2((yTgt - y0) * 0.7, -0.55);
-              } else {
-                const k = (u - 0.72) / 0.28;
-                const swirl = sim.simTime * 14.0 * (yTgt > 0 ? 1 : -1) + k * 7.5 + si * 1.4;
-                const rad = 0.012 + k * 0.024;
-                lx = -0.268 - k * (0.14 + bayFlow * 0.16);
-                ly = yTgt + Math.cos(swirl) * rad;
-                lz = 0.015 + Math.sin(swirl) * rad;
-                rotY = 0.08 * Math.sin(swirl);
-              }
-              const lenS = 0.024 + bayFlow * 0.022;
-              queuePart(meshes.cyl, M.boxAt(chM, lx, ly, lz, 0.0052, 0.0052, lenS, 0, Math.PI/2 + rotY, rotZ), cfdColor(u, hotFrac), 0.1, 0.2, null, 0.92, null, false);
+              const p0 = sampleBayPt(st, u, si);
+              const p1 = sampleBayPt(st, Math.min(0.998, u + 0.012), si);
+              const pM = sampleBayPt(st, Math.max(0.002, u - 0.012), si);
+              const tx = p1[0] - pM[0], ty = p1[1] - pM[1], tz = p1[2] - pM[2];
+              const tl = Math.hypot(tx, ty, tz) || 1;
+              const rotY = Math.acos(M.clamp(tz / tl, -1, 1));
+              const rotZ = Math.atan2(ty, tx);
+              const lenS = 0.023 + bayFlow * 0.020;
+              queuePart(meshes.cyl, M.boxAt(chM, p0[0], p0[1], p0[2], 0.0050, 0.0050, lenS, 0, rotY, rotZ), cfdColor(u, hotFrac), 0.1, 0.2, null, 0.92, null, false);
             }
           }
         }
