@@ -634,6 +634,28 @@ window.MedBot = window.MedBot || {};
           openAlarm: false,
           alarmLogged: false
         },
+        dht22: {
+          tempC: 24.8,
+          rhPct: 45.0,
+          dewPointC: 12.1,
+          overheatWarn: false
+        },
+        ntcBts: {
+          leftC: 25.0,
+          rightC: 25.0,
+          kOhmL: 10.0,
+          kOhmR: 10.0
+        },
+        rtcDs3231: {
+          batV: 3.04,
+          logCount: 1,
+          lastLogT: 0
+        },
+        medLock: {
+          locked: !cfg.lidTargetOpen,
+          energized: false,
+          cycles: 0
+        },
         imu: {
           axG: 0, ayG: 0, azG: 1.0,
           gzDps: 0,
@@ -1618,6 +1640,54 @@ window.MedBot = window.MedBot || {};
         reed.alarmLogged = false;
       }
 
+      // DHT22 Bay Climate Sensor (coupled to BTS7960, DC-DC, battery heat & rear 40mm through-flow!)
+      const dht = sim.sensors.dht22;
+      if (dht) {
+        const bayTargetT = CONST.T_AMB + 1.4
+          + (Math.max(sim.temp.btsL, sim.temp.btsR) - CONST.T_AMB) * 0.28
+          + (sim.temp.battery - CONST.T_AMB) * 0.24
+          + (sim.powerW / 180) * 2.2;
+        dht.tempC += (bayTargetT - dht.tempC) * Math.min(1, dt * 0.65);
+        // Magnus formula relative humidity shift as bay air warms from clinic ambient (23°C, 46% RH)
+        const eAmb = 0.46 * Math.exp((17.625 * CONST.T_AMB) / (243.04 + CONST.T_AMB));
+        const eBaySat = Math.exp((17.625 * dht.tempC) / (243.04 + dht.tempC));
+        dht.rhPct = clamp((eAmb / eBaySat) * 100.0, 18.0, 82.0);
+        const gamma = Math.log(dht.rhPct / 100.0) + (17.625 * dht.tempC) / (243.04 + dht.tempC);
+        dht.dewPointC = (243.04 * gamma) / (17.625 - gamma);
+        dht.overheatWarn = dht.tempC > 48.0;
+      }
+
+      // 2× NTC 10K (B=3950K) Thermistors bolted to BTS7960 aluminum heatsinks!
+      const ntc = sim.sensors.ntcBts;
+      if (ntc) {
+        ntc.leftC = sim.temp.btsL;
+        ntc.rightC = sim.temp.btsR;
+        ntc.kOhmL = 10.0 * Math.exp(3950.0 * (1.0 / (ntc.leftC + 273.15) - 1.0 / 298.15));
+        ntc.kOhmR = 10.0 * Math.exp(3950.0 * (1.0 / (ntc.rightC + 273.15) - 1.0 / 298.15));
+      }
+
+      // DS3231 RTC Cold-Chain Audit Counter (logs every 10s of mission time)
+      const rtc = sim.sensors.rtcDs3231;
+      if (rtc && sim.simTime - rtc.lastLogT >= 10.0) {
+        rtc.lastLogT = sim.simTime;
+        rtc.logCount++;
+      }
+
+      // 12V LY-03 Mini-Solenoid Medical Box Lock + IRF520 MOSFET Driver
+      const lk = sim.sensors.medLock;
+      if (lk) {
+        const wantUnlock = cfg.lidTargetOpen || sim.lidOpen > 0.04;
+        const nextLocked = !wantUnlock;
+        if (nextLocked !== lk.locked) {
+          lk.locked = nextLocked;
+          if (!nextLocked) lk.cycles++;
+          emitLog(nextLocked
+            ? '[LOCK:LY-03] Соленоид 12В: защёлка медбокса ЗАБЛОКИРОВАНА.'
+            : '[LOCK:LY-03] MOSFET IRF520 → Соленоид 12В: замок медбокса РАЗБЛОКИРОВАН!');
+        }
+        lk.energized = !lk.locked && sim.lidOpen < 0.35;
+      }
+
       // 11c. REAL 6-AXIS MPU-6050 MEMS IMU (Accel + Gyro Thermal Drift + Lug/Tile Vibration + Drop Shock G!)
       const imu = sim.sensors.imu;
       const avgOm = (Math.abs(sim.wheels[0].omega) + Math.abs(sim.wheels[3].omega)) * 0.5;
@@ -1724,10 +1794,38 @@ window.MedBot = window.MedBot || {};
       live: () => `Боги L/R: ${(sim.bogieAng[0]*180/Math.PI).toFixed(1)}°/${(sim.bogieAng[1]*180/Math.PI).toFixed(1)}° • Поворот: ${(sim.vyaw*180/Math.PI).toFixed(0)}°/с • Бок. трение: ${Math.round(sim.scrubPowerW)} Вт`
     },
     powerbay: {
-      title: 'Силовой отсек: АКБ 12V LiFePO4 + 2×BTS7960 + ESP32',
-      specs: '480 × 340 × 125 мм • АКБ 1.55 кг + 2×BTS7960 43А + DC-DC 5В/5А',
-      desc: 'Низкий центр тяжести, 2 поперечные шпильки M8, 2 независимых борта L/R для бортового разворота (Skid-Steer), порт XT60 и E-Stop. Нажми X для режима разреза!',
+      title: 'Силовой отсек: LiFePO4 + BMS 4S + XY-MOS + TB-1504 + 2×BTS7960',
+      specs: '480 × 340 × 125 мм • Приточная сетка + кулер 40мм • Термопрокладки 2мм',
+      desc: 'Радиолюбительский силовой отсек с низким ЦТ: АКБ LiFePO4 с платой BMS 4S 40A и упорами, силовой MOSFET-ключ XY-MOS под E-Stop, клеммники TB-1504 на 3 мотора борта, разъёмы XT30/JST-SM, ферритовые EMI-клипсы, мини-вольтметр 0.28" и приточный пылевой фильтр.',
       live: () => `АКБ LiFePO4: ${sim.voltage.toFixed(2)} В (-${(sim.vOcv - sim.voltage).toFixed(2)} В) • ${sim.current.toFixed(1)} А • BTS L/R: ${sim.temp.btsL.toFixed(0)}°/${sim.temp.btsR.toFixed(0)}°`
+    },
+    bayclimate: {
+      title: 'Климат и аудит отсека: DHT22 + 2× NTC 10K + RTC DS3231',
+      specs: 'DHT22 (±0.5°C, %RH) + 2× NTC 10K B3950 + DS3231 (±2 ppm, CR2032) • ~240 грн',
+      desc: 'Датчик DHT22 контролирует температуру и влажность внутри корпуса в потоке от приточной сетки к кулеру 40мм. Два термистора NTC 10K прикручены к радиаторам BTS7960, а модуль часов DS3231 с батарейкой CR2032 ставит энергонезависимые метки времени в журнал холодовой цепи.',
+      live: () => {
+        const d = sim.sensors && sim.sensors.dht22;
+        const n = sim.sensors && sim.sensors.ntcBts;
+        const r = sim.sensors && sim.sensors.rtcDs3231;
+        if (!d || !n || !r) return 'Отсек 24.8°C • 45% RH';
+        return `DHT22: ${d.tempC.toFixed(1)}°C / ${d.rhPct.toFixed(0)}% RH (роса ${d.dewPointC.toFixed(1)}°C) • NTC: ${n.kOhmL.toFixed(1)}/${n.kOhmR.toFixed(1)} кОм • DS3231: ${r.batV}В (#${r.logCount})`;
+      }
+    },
+    medlock: {
+      title: 'Электрозамок медбокса: Соленоид 12V LY-03 + MOSFET IRF520',
+      specs: 'LY-03 12В/0.6А (27×29×18 мм) + модуль IRF520 (24×24 мм) • ~140 грн',
+      desc: 'Бюджетный электромагнитный замок с подпружиненным латунным язычком физически блокирует крышку с вакцинами в коридоре. Открывается кратковременным импульсом 12В через плату MOSFET IRF520 по команде «Відкрий бокс» или клавише O.',
+      live: () => {
+        const lk = sim.sensors && sim.sensors.medLock;
+        if (!lk) return 'ЗАБЛОКИРОВАН';
+        return `${lk.locked ? 'ЗАБЛОКИРОВАН (защёлка в пазу)' : 'РАЗБЛОКИРОВАН (язычок втянут)'} • Циклов: ${lk.cycles}`;
+      }
+    },
+    audio: {
+      title: 'Акустика: Динамик Ø40 мм 3Вт + MAX98357A + Buzzer 5V',
+      specs: 'Динамик Ø40мм 4Ω/3Вт + I²S MAX98357A + активный Buzzer Ø12мм • ~150 грн',
+      desc: 'Голосовые уведомления робота воспроизводятся с Raspberry Pi 5 через I²S-усилитель MAX98357A на динамик Ø40 мм за перфорацией золотого борта. Активная пищалка Buzzer 5V у ESP32 подаёт звуковой сигнал заднего хода и аварии холодовой цепи.',
+      live: () => `I²S MAX98357A: ГОТОВ • Buzzer 5V: ${(sim.vFwd < -0.05 || faults.fuseBlown) ? 'АКТИВЕН' : 'ОЖИДАНИЕ'}`
     },
     sonar: {
       title: '3× Ультразвуковые сонары HC-SR04 (Бампер ближней зоны)',

@@ -571,6 +571,20 @@
         sImuVal.textContent = `aZ ${im.azG.toFixed(2)}G (пик ${im.peakImpactG.toFixed(1)}G) · ${hil.encTicksL}/${hil.encTicksR}т`;
         sImuVal.style.color = im.azG > 1.8 ? '#ef4444' : '#a855f7';
       }
+
+      const sClimateVal = document.getElementById('sClimateVal');
+      const dht = sim.sensors.dht22, ntc = sim.sensors.ntcBts, rtc = sim.sensors.rtcDs3231;
+      if (sClimateVal && dht && ntc && rtc) {
+        sClimateVal.textContent = `${dht.tempC.toFixed(1)}°C · ${dht.rhPct.toFixed(0)}% RH · ${ntc.kOhmL.toFixed(1)}кОм · RTC #${rtc.logCount}`;
+        sClimateVal.style.color = dht.overheatWarn ? '#ef4444' : '#38bdf8';
+      }
+
+      const sLockVal = document.getElementById('sLockVal');
+      const lk = sim.sensors.medLock;
+      if (sLockVal && lk) {
+        sLockVal.textContent = `${lk.locked ? 'ЗАБЛОКИРОВАН' : 'РАЗБЛОКИРОВАН'} · Циклов: ${lk.cycles}`;
+        sLockVal.style.color = lk.locked ? '#22c55e' : '#f59e0b';
+      }
     }
 
     if (vs.selectedPartId) refreshInspector();
@@ -641,8 +655,8 @@
   document.getElementById('btnCloseIns').addEventListener('click', () => { vs.selectedPartId = null; refreshInspector(); });
   document.querySelectorAll('.sensor-pick').forEach(el => el.addEventListener('click', () => {
     const pid = el.dataset.inspect;
-    if (pid === 'ina226' || pid === 'imu') setCamMode('bay');
-    else if (pid === 'coldchain') { vs.camMode = 'orbit'; vs.yaw = 0.78; vs.pitch = 0.42; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
+    if (pid === 'ina226' || pid === 'imu' || pid === 'bayclimate') setCamMode('bay');
+    else if (pid === 'coldchain' || pid === 'medlock' || pid === 'audio') { vs.camMode = 'orbit'; vs.yaw = -0.68; vs.pitch = 0.42; vs.dist = 1.02; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     else if (pid === 'sonar') { vs.camMode = 'orbit'; vs.yaw = 0.35; vs.pitch = 0.25; vs.dist = 1.05; document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b.dataset.cam === 'orbit')); }
     vs.selectedPartId = pid;
     refreshInspector();

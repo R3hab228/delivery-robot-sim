@@ -559,7 +559,19 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
+        // Chromed wire finger-guard grille rings over rear 40mm exhaust fan
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2655, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2658, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2662, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2665, 0.06, 0.005, 0.015, 0.015, 0.0022, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
         queuePart(meshes.cyl, M.boxAt(mHull, -0.266, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+        // Front Intake Louver Slots + Black PVC Dust-Filter Mesh directly facing BTS7960 L/R & DC-DC!
+        for (const vy of [0.095, 0.0, -0.095]) {
+          queuePart(meshes.flatBox, M.boxAt(mHull, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(mHull, 0.2225, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
+        }
+        // Continuous Black EPDM Splash-Seal Gasket Cord along top steel hull rim (IP54 clinic mop protection)
+        for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(mHull, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
         // Rear anodized aluminum technical warning & port nameplate!
         queuePart(meshes.flatBox, M.boxAt(mHull, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
       } else {
@@ -576,11 +588,21 @@ window.MedBot = window.MedBot || {};
         }
         // In Cutaway (Разрез) mode, keep REAL 2.0 mm powder-coated black steel Front/Rear walls & framed Side Cutaway windows (never naked air!)
         if (exp <= 0.12) {
-          // Solid 2.0 mm powder-coated steel Front Wall (+X) and Rear Wall (-X) + Rear Nameplate + External Fan Grille
+          // Solid 2.0 mm powder-coated steel Front Wall (+X) and Rear Wall (-X) + Front PVC Dust-Filter Vents + Rear Wire Fan Grille
           queuePart(meshes.bevBox, M.boxAt(chM,  0.219, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
+          for (const vy of [0.095, 0.0, -0.095]) {
+            queuePart(meshes.flatBox, M.boxAt(chM, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
+            queuePart(meshes.flatBox, M.boxAt(chM, 0.2225, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
+            queuePart(meshes.flatBox, M.boxAt(chM, 0.2172, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
+          }
           queuePart(meshes.bevBox, M.boxAt(chM, -0.259, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
           queuePart(meshes.bevBox, M.boxAt(chM, -0.261, 0.06, 0.005, 0.006, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
+          queuePart(meshes.cyl, M.boxAt(chM, -0.2650, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
+          queuePart(meshes.cyl, M.boxAt(chM, -0.2654, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
+          queuePart(meshes.cyl, M.boxAt(chM, -0.2658, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
           queuePart(meshes.flatBox, M.boxAt(chM, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
+          // Black EPDM rubber splash-seal gasket cord around upper perimeter of black steel hull
+          for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
           // Left & Right 2.0 mm steel side walls with CNC-framed CAD inspection windows + M8 structural pillars!
           for (const s of [1, -1]) {
             const sy = s * 0.169;
@@ -623,11 +645,37 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042,  0.032, 0.041, 0.018, 0.018, 0.008), C_RED, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
         queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042, -0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042, -0.032, 0.041, 0.018, 0.018, 0.008), C_BLK, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
-        // Dual heavy-duty black nylon retention straps + aluminum tension buckles
+        // Dual heavy-duty black nylon retention straps + aluminum tension buckles + 2x Aluminum End-Stop L-Brackets (3.3G shock retention!)
         for (const sx of [batX - 0.042, batX + 0.012]) {
           queuePart(meshes.bevBox, M.boxAt(chM, sx, 0, -0.012, 0.018, 0.104, 0.090), [0.06,0.07,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, true, 'powerbay');
           queuePart(meshes.bevBox, M.boxAt(chM, sx, 0,  0.035, 0.022, 0.024, 0.006), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
         }
+        for (const [ex, fDir] of [[batX - 0.078, -1], [batX + 0.078, 1]]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, ex, 0, -0.050, 0.0032, 0.088, 0.020), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, ex + fDir*0.006, 0, -0.059, 0.014, 0.088, 0.0028), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'powerbay');
+          for (const byS of [-0.030, 0.030]) {
+            queuePart(meshes.hexNut, M.boxAt(chM, ex + fDir*0.007, byS, -0.0565, 0.006, 0.006, 0.003), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'powerbay');
+          }
+        }
+        // Green 4S 40A LiFePO4 BMS PCB (56×45 mm) + White JST-XH 5-Pin Balance Header + Balance Loom on top of battery!
+        queuePart(meshes.flatBox, M.boxAt(chM, batX - 0.028, 0, 0.0332, 0.056, 0.045, 0.0028), [1,1,1,1], 0.20, 0.40, sim.temp.battery+3, 0, tex.bms4s, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.003, 0.008, 0.0365, 0.008, 0.016, 0.007), C_WHT, 0.08, 0.36, sim.temp.battery+2, 0, null, false, 'powerbay');
+        queuePart(meshes.wireBmsBal, chM, [0.92,0.94,0.98,1], 0.06, 0.48, sim.temp.battery+2, 0, null, false, 'powerbay');
+
+        // 2× TB-1504 Black 4-Position Barrier Screw Terminal Strips (splits BTS7960 output -> 3 parallel motors per side!)
+        for (const s of [1, -1]) {
+          const ty = s * 0.132;
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.035, ty, -0.052, 0.054, 0.022, 0.015), [0.09,0.10,0.12,1], 0.12, 0.46, T_AMB+6, 0, null, true, 'powerbay');
+          for (let ti = 0; ti < 4; ti++) {
+            queuePart(meshes.cyl, M.boxAt(chM, -0.053 + ti * 0.012, ty, -0.044, 0.006, 0.006, 0.003), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'powerbay');
+          }
+          // Yellow/Black XT30 Quick-Disconnect Motor Plug + Black JST-SM 4-Pin Hall Plug near side walls!
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.082, s * 0.156, -0.020, 0.018, 0.010, 0.008), [0.95,0.78,0.08,1], 0.14, 0.36, T_AMB+6, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.152, s * 0.142, -0.044, 0.018, 0.008, 0.006), C_BLK, 0.14, 0.48, T_AMB+5, 0, null, false, 'powerbay');
+        }
+        // Live 0.28" 3-Digit Red LED Mini-Voltmeter inside cutaway bay ("13.2V")!
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.092, 0.157, -0.043, 0.032, 0.008, 0.015), C_BLK, 0.14, 0.42, T_AMB+4, 0, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.092, 0.1618, -0.043, 0.028, 0.0015, 0.012), [1,1,1,1], 0.06, 0.18, null, 0.92, tex.voltLed, false, 'powerbay');
 
         // 2. POWER DISTRIBUTION ZONE (x = +0.078): +12V & GND Brass Busbars + 30A Green Automotive Blade Fuse!
         for (const [by, bCol] of [[0.105, C_RED], [-0.105, C_BLK]]) {
@@ -675,10 +723,12 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(chM, ix, iy - 0.001, -0.0455, 0.005, 0.004, 0.002), C_BLK, 0.15, 0.45, T_AMB+10, 0, null, false, 'ina226');
         queuePart(meshes.flatBox, M.boxAt(chM, ix - 0.006, iy - 0.005, -0.0455, 0.003, 0.003, 0.002), inaWarn ? [1.0,0.16,0.16,1] : [0.16,0.94,0.88,1], 0.1, 0.2, T_AMB+8, 0.95, null, false, 'ina226');
 
-        // 3. FRONT HIGH-CURRENT DRIVE BAY (x = +0.155): 2× BTS7960 43A (50×50×40 mm exact 1:1!) + Waterproof DC-DC 12->5V 5A (64×56×22 mm)!
+        // 3. FRONT HIGH-CURRENT DRIVE BAY (x = +0.155): 2× BTS7960 43A (50×50×40 mm) + Blue 2mm Thermal Pads + NTC 10K + Waterproof DC-DC!
         const btsT = [sim.temp.btsL, sim.temp.btsR];
         [0.108, -0.108].forEach((yB, bi) => {
-          const bx = 0.155, bt = btsT[bi];
+          const bx = 0.155, bt = btsT[bi], inSign = bi === 0 ? -1 : 1;
+          // Sky-blue 2.0 mm silicone thermal pad (3.0 W/mK) conducting BTS7960 heatsink heat into 3.0 mm aluminum floor!
+          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.0565, 0.053, 0.053, 0.0055), [0.24,0.68,0.96,1], 0.06, 0.62, bt*0.85, 0, null, false, 'powerbay');
           // 4x M3 brass PCB standoffs
           for (const [ox, oy] of [[-0.021,-0.021],[0.021,-0.021],[-0.021,0.021],[0.021,0.021]]) {
             queuePart(meshes.cyl, M.boxAt(chM, bx+ox, yB+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, bt*0.6, 0, null, false, 'powerbay');
@@ -688,6 +738,10 @@ window.MedBot = window.MedBot || {};
           for (let fi = -4; fi <= 4; fi++) {
             queuePart(meshes.flatBox, M.boxAt(chM, bx + fi * 0.0056, yB, -0.034, 0.0020, 0.048, 0.022), C_ALU, 0.92, 0.22, bt, 0, null, true, 'powerbay');
           }
+          // REAL NTC 10K Ring-Lug Thermistor bolted to inner aluminum heatsink fin (clickable 'bayclimate'!)
+          addPickable('bayclimate', M.m4Pt(chM, [bx, yB + inSign*0.028, -0.036]), 0.028, 2);
+          queuePart(meshes.cyl, M.boxAt(chM, bx, yB + inSign*0.027, -0.036, 0.008, 0.008, 0.003, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, bt, 0, null, false, 'bayclimate');
+          queuePart(meshes.bevBox, M.boxAt(chM, bx - 0.006, yB + inSign*0.028, -0.036, 0.010, 0.004, 0.004), C_BLK, 0.12, 0.55, bt*0.8, 0, null, false, 'bayclimate');
           // Royal-blue IBT-2 BTS7960 43A PCB (50×50×2.5 mm) mounted cleanly on top of heatsink
           queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.021, 0.050, 0.050, 0.003), [1,1,1,1], 0.18, 0.42, bt, 0, tex.bts7960, true, 'powerbay');
           // Green 4-way high-current screw terminal block (B+, B-, M+, M-) with 4 silver screws
@@ -704,7 +758,8 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.flatBox, M.boxAt(chM, bx + 0.002, yB + 0.018, -0.019, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, bt, 0.95, null, false, 'powerbay');
         });
 
-        // Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter (64 × 56 × 22 mm exact 1:1!)
+        // Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter + Blue 2.0 mm Silicone Thermal Pad underneath!
+        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.059, 0.068, 0.060, 0.0026), [0.24,0.68,0.96,1], 0.06, 0.62, T_AMB+14, 0, null, false, 'powerbay');
         queuePart(meshes.bevBox, M.boxAt(chM, 0.155, 0, -0.047, 0.064, 0.056, 0.022), [0.78,0.82,0.87,1], 0.88, 0.26, T_AMB+16, 0, null, true, 'powerbay');
         queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.0355, 0.056, 0.048, 0.002), [1,1,1,1], 0.18, 0.36, T_AMB+16, 0, tex.dcdc, false, 'powerbay');
         for (const ey of [-0.034, 0.034]) {
@@ -729,11 +784,49 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY + 0.008, -0.044, 0.004, 0.004, 0.003), [0.18,0.65,1.0,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
         queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY - 0.008, -0.044, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
 
-        // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm exact 1:1!) mounted on centerline — CLICKABLE!
+        // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm) on 4 mm Dark EVA Anti-Vibration Foam Pad — CLICKABLE!
         addPickable('imu', M.m4Pt(chM, [-0.190, -0.015, -0.050]), 0.034, 2);
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.190, -0.015, -0.057, 0.025, 0.020, 0.0045), [0.09,0.10,0.13,1], 0.04, 0.92, T_AMB+3, 0, null, false, 'imu');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.053, 0.021, 0.016, 0.003), [0.10,0.34,0.84,1], 0.20, 0.42, T_AMB+6, 0, null, true, 'imu');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.190, -0.015, -0.050, 0.005, 0.005, 0.002), C_BLK, 0.15, 0.45, T_AMB+7, 0, null, false, 'imu');
         queuePart(meshes.flatBox, M.boxAt(chM, -0.184, -0.012, -0.050, 0.003, 0.003, 0.002), [0.22,1.0,0.42,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'imu');
+
+        // Active 5V Piezo Buzzer (Ø12 × 9.5 mm black cylinder + white seal dot) beside ESP32 — CLICKABLE 'audio'!
+        addPickable('audio', M.m4Pt(chM, [-0.155, 0.034, -0.053]), 0.024, 2);
+        queuePart(meshes.cyl, M.boxAt(chM, -0.155, 0.034, -0.053, 0.013, 0.013, 0.010), C_BLK, 0.14, 0.44, T_AMB+4, 0, null, true, 'audio');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.155, 0.034, -0.0475, 0.004, 0.004, 0.0015), C_WHT, 0.1, 0.5, T_AMB+4, 0, null, false, 'audio');
+
+        // Royal-Blue DS3231 RTC Module (38 × 22 mm) + Chrome CR2032 Lithium Coin Cell (Cold-Chain Audit Clock) — CLICKABLE 'bayclimate'!
+        addPickable('bayclimate', M.m4Pt(chM, [-0.195, -0.070, -0.049]), 0.036, 2);
+        for (const [ox, oy] of [[-0.015,-0.008],[0.015,-0.008],[-0.015,0.008],[0.015,0.008]]) {
+          queuePart(meshes.cyl, M.boxAt(chM, -0.195+ox, -0.070+oy, -0.056, 0.003, 0.003, 0.008), C_BRS, 0.92, 0.20, T_AMB+4, 0, null, false, 'bayclimate');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.195, -0.070, -0.051, 0.038, 0.022, 0.0028), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.ds3231, true, 'bayclimate');
+        // Black CR2032 battery clip + gleaming silver 3V CR2032 coin cell
+        queuePart(meshes.cyl, M.boxAt(chM, -0.186, -0.070, -0.047, 0.021, 0.021, 0.0045), [0.10,0.11,0.13,1], 0.14, 0.46, T_AMB+4, 0, null, false, 'bayclimate');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.186, -0.070, -0.045, 0.0185, 0.0185, 0.0032), C_STL, 0.96, 0.12, T_AMB+4, 0, null, true, 'bayclimate');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.209, -0.064, -0.049, 0.003, 0.003, 0.002), [1.0,0.22,0.18,1], 0.1, 0.2, T_AMB+5, 0.90, null, false, 'bayclimate');
+
+        // Iconic White DHT22 / AM2302 Bay Temp & Humidity Sensor (25 × 15 × 8 mm) in rear airflow stream — CLICKABLE 'bayclimate'!
+        addPickable('bayclimate', M.m4Pt(chM, [-0.215, -0.138, -0.038]), 0.034, 2);
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.215, -0.138, -0.038, 0.015, 0.009, 0.024), [1,1,1,1], 0.06, 0.42, T_AMB+5, 0, tex.dht22, true, 'bayclimate');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.215, -0.138, -0.053, 0.011, 0.005, 0.008), C_BLK, 0.12, 0.48, T_AMB+4, 0, null, false, 'bayclimate');
+
+        // Dark-Blue XY-MOS Dual-MOSFET Electronic E-Stop Power Switch Board (34 × 17 mm) + Green Terminals + Status LED!
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.126, -0.051, 0.034, 0.018, 0.0028), [1,1,1,1], 0.20, 0.40, T_AMB+8, 0, tex.xymos, true, 'powerbay');
+        for (const ox of [-0.013, 0.013]) {
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.168+ox, -0.126, -0.046, 0.007, 0.014, 0.008), [0.10,0.62,0.28,1], 0.12, 0.44, T_AMB+8, 0, null, false, 'powerbay');
+        }
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.120, -0.049, 0.0035, 0.0035, 0.002), P.faults.fuseBlown ? [1.0,0.18,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, T_AMB+8, 0.95, null, false, 'powerbay');
+
+        // 6× Self-Adhesive 18×18 mm Black Cable-Tie Anchor Pads + Nylon Zip-Ties neatly clamping floor wire corridors!
+        for (const [cx, cy] of [[-0.115,0.146],[0.015,0.148],[0.105,0.145],[-0.115,-0.146],[0.015,-0.148],[-0.085,-0.116]]) {
+          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.0585, 0.016, 0.016, 0.003), [0.12,0.14,0.17,1], 0.10, 0.56, T_AMB+3, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.053, 0.004, 0.018, 0.009), [0.05,0.06,0.07,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'powerbay');
+        }
+        // 2× Clip-on Black Cylindrical Ferrite EMI Choke Beads on ESP32 USB-C & DC-DC 5V Rail!
+        queuePart(meshes.cyl, M.boxAt(chM, 0.045, 0.098, 0.038, 0.013, 0.013, 0.022, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+6, 0, null, true, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(chM, 0.188, 0.046, 0.014, 0.012, 0.012, 0.020, 0.3, 0.1, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+8, 0, null, true, 'powerbay');
 
         // Rear 40×40×10 mm 12V Exhaust Brushless Fan + E-Stop Contact Block + XT60 Charge Port
         queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'powerbay');
@@ -793,6 +886,11 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.wireXt60Pos,  chM, C_RED, 0.08, 0.42, T_AMB+4, 0, null, false, 'powerbay');
         queuePart(meshes.wireXt60Neg,  chM, C_BLK, 0.08, 0.45, T_AMB+4, 0, null, false, 'powerbay');
         queuePart(meshes.wireFanPwr,   chM, [0.85,0.20,0.20,1], 0.08, 0.48, T_AMB+6, 0, null, false, 'powerbay');
+        // New Radio-Amateur Sensor Wires: 2× NTC 10K Heatsink Leads, DHT22 3-Wire, & DS3231 RTC I2C Ribbon!
+        queuePart(meshes.wireNtcL,     chM, [0.92,0.94,0.96,1], 0.08, 0.50, sim.temp.btsL*0.7, 0, null, false, 'bayclimate');
+        queuePart(meshes.wireNtcR,     chM, [0.92,0.94,0.96,1], 0.08, 0.50, sim.temp.btsR*0.7, 0, null, false, 'bayclimate');
+        queuePart(meshes.wireDht22,    chM, [0.16,0.82,0.88,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'bayclimate');
+        queuePart(meshes.wireRtcI2c,   chM, [0.96,0.74,0.14,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'bayclimate');
       }
 
       // Brushed Anodized Gold 3.0 mm Sheet-Metal Upper Deck + Folded Edge Flanges + 2.5 mm Bent Octagonal Tray Walls!
@@ -869,9 +967,31 @@ window.MedBot = window.MedBot || {};
         }
       }
       // REAL 2.5 mm Bent Anodized Gold Interior Partition Bulkheads (Separates 14L Cold Box from RPi 5 & Mast Bay!)
-      // 1) Transverse main bulkhead at x = +0.094 with 7 mm folded top mounting flange + twin side cable-pass notches!
+      // 1) Transverse main bulkhead at x = +0.094 with 7 mm folded top mounting flange + twin side cable-pass notches + RPi 5 airflow slots!
       queuePart(meshes.bevBox, M.boxAt(mDeck, 0.094, 0, 0.101, 0.0028, 0.308, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0975, 0, 0.134, 0.008, 0.308, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
+      for (let vi = 0; vi < 5; vi++) {
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0958, 0.042 + vi * 0.015, 0.104, 0.0014, 0.007, 0.036), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.6, 0, null, false);
+      }
+      // 7-hole laser-cut circular speaker grille pattern on front-right gold chamfer wall (sound exit for Ø40mm 3W speaker!)
+      for (const [dx, dz] of [[0,0],[0.012,0],[-0.012,0],[0.006,0.010],[-0.006,0.010],[0.006,-0.010],[-0.006,-0.010]]) {
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.203 + dx*0.71, -0.159 + dx*0.71, 0.101 + dz, 0.0045, 0.0045, 0.0045, Math.PI/2, 0, 0.78), [0.03,0.04,0.05,1], 0.1, 0.9, T_AMB+3, 0, null, false, 'audio');
+      }
+      // Ø40 mm 3W Round Speaker + Purple MAX98357A I2S Amp PCB inside front-right gold bay + IRF520 Lock MOSFET PCB!
+      addPickable('audio', M.m4Pt(mDeck, [0.186, -0.122, 0.094]), 0.040, 2);
+      queuePart(meshes.cyl, M.boxAt(mDeck, 0.186, -0.124, 0.094, 0.040, 0.040, 0.010, Math.PI/2, 0, 0.78), [0.09,0.10,0.12,1], 0.22, 0.45, T_AMB+6, 0, null, true, 'audio');
+      queuePart(meshes.cyl, M.boxAt(mDeck, 0.180, -0.118, 0.094, 0.018, 0.018, 0.012, Math.PI/2, 0, 0.78), C_STL, 0.92, 0.20, T_AMB+6, 0, null, false, 'audio');
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.158, -0.132, 0.074, 0.019, 0.018, 0.0028), [0.36,0.16,0.68,1], 0.20, 0.42, T_AMB+8, 0, null, true, 'audio');
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.158, -0.125, 0.078, 0.009, 0.005, 0.006), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+8, 0, null, false, 'audio');
+      queuePart(meshes.wireSpkI2s, mDeck, [0.18,0.64,0.96,1], 0.08, 0.48, T_AMB+5, 0, null, false, 'audio');
+      // Blue IRF520 MOSFET Driver PCB (24 × 24 mm) on gold shelf driving 12V LY-03 Medical Box Solenoid Lock!
+      const lockUnlocked = sim.sensors && sim.sensors.medLock && !sim.sensors.medLock.locked;
+      addPickable('medlock', M.m4Pt(mDeck, [0.114, -0.095, 0.076]), 0.032, 2);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.114, -0.095, 0.074, 0.024, 0.024, 0.0028), [0.10,0.34,0.82,1], 0.20, 0.42, T_AMB+6, 0, null, true, 'medlock');
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.114, -0.088, 0.079, 0.014, 0.007, 0.008), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+6, 0, null, false, 'medlock');
+      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.114, -0.100, 0.081, 0.010, 0.004, 0.010), C_BLK, 0.16, 0.44, T_AMB+8, 0, null, false, 'medlock');
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.106, -0.095, 0.076, 0.0035, 0.0035, 0.002), lockUnlocked ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, T_AMB+6, 0.95, null, false, 'medlock');
+      queuePart(meshes.wireLockPwr, mBox, [0.88,0.18,0.18,1], 0.08, 0.46, T_AMB+4, 0, null, false, 'medlock');
       for (const s of [1, -1]) {
         // Lower side webs under silicone harness pass-through notches + protective black EPDM edge-trim strip
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.094, s*0.174, 0.075, 0.0028, 0.040, 0.014), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
@@ -1117,6 +1237,17 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mBox, 0.094, -0.036, 0.232, 0.004, 0.005, 0.005), ccOk ? [0.14,0.88,1.0,1] : [1.0,0.18,0.18,1], 0.1, 0.2, T_AMB+2, 0.95, null, false, 'coldchain');
       queuePart(meshes.wireDs18b20, mBox, C_BLK, 0.08, 0.50, T_AMB+2, 0, null, false, 'coldchain');
 
+      // 4) 12V Mini-Solenoid Medical Box Lock (LY-03, 27×29×18 mm steel body + animated retracting brass latch bolt!)
+      const lkRetract = (sim.sensors && sim.sensors.medLock && !sim.sensors.medLock.locked) ? 0.008 : 0.0;
+      addPickable('medlock', M.m4Pt(mBox, [0.095, -0.092, 0.252]), 0.042, 2);
+      queuePart(meshes.bevBox, M.boxAt(mBox, 0.095, -0.092, 0.248, 0.018, 0.029, 0.027), C_STL, 0.88, 0.26, T_AMB+5, 0, null, true, 'medlock');
+      // Retracting brass/gold spring-loaded latch bolt (physically slides down when unlocked!)
+      queuePart(meshes.bevBox, M.boxAt(mBox, 0.095, -0.092, 0.266 - lkRetract, 0.009, 0.011, 0.012), C_BRS, 0.94, 0.18, T_AMB+5, 0, null, true, 'medlock');
+      // Matching steel U-strike catch bracket mounted on the moving foam lid (engages brass latch when lid is closed!)
+      queuePart(meshes.bevBox, M.boxAt(hingeM, 0.178 + 0.180, -0.092, 0.008, 0.006, 0.022, 0.018), C_STL, 0.92, 0.22, T_AMB+3, 0, null, false, 'medlock');
+      // Lock state LED on LY-03 body (Green = Locked safe / Red = Unlocked)
+      queuePart(meshes.flatBox, M.boxAt(mBox, 0.105, -0.092, 0.248, 0.0018, 0.004, 0.004), lkRetract > 0.001 ? [1.0,0.22,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, T_AMB+5, 0.95, null, false, 'medlock');
+
       queuePart(meshes.bevBox, M.boxAt(mBox, 0.098, 0.042, 0.232, 0.020, 0.074, 0.040), C_WHT, 0.08, 0.30, T_AMB+2, 0, null, true, 'box');
       queuePart(meshes.flatBox, M.boxAt(mBox, 0.109, 0.042, 0.232, 0.002, 0.068, 0.034), [1,1,1,1], 0.05, 0.18, null, 0.82, tex.w3230, false, 'box');
       queuePart(meshes.wireW3230Prb, mBox, C_BLK, 0.08, 0.55, T_AMB+2, 0, null, false, 'box');
@@ -1324,6 +1455,7 @@ window.MedBot = window.MedBot || {};
       const sim = MB.Physics.sim;
       assets.updateThermometerTex(sim.temp.boxCold);
       assets.updateOledTex(sim);
+      assets.updateVoltLedTex(sim.voltage, MB.Physics.faults.fuseBlown);
       if (MB.Physics.cfg.obsType === 'dyno') assets.updateDynoScreenTex(sim.dyno, MB.Physics.cfg.dynoLoadPct);
       buildDrawQueue();
 

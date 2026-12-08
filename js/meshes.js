@@ -278,7 +278,15 @@ window.MedBot = window.MedBot || {};
       wireEstopB:   buildTubeMesh(gl, [[-0.222,-0.086,0.006],[-0.198,-0.092,-0.048],[-0.128,-0.096,-0.054],[0.032,-0.070,-0.054],[0.072,0.038,-0.044]], 0.0034, 7),
       wireXt60Pos:  buildTubeMesh(gl, [[-0.220,0.152,-0.025],[-0.180,0.152,-0.025],[-0.115,0.154,-0.052],[0.030,0.152,-0.052],[0.078,0.124,-0.042]], 0.0030, 7),
       wireXt60Neg:  buildTubeMesh(gl, [[-0.220,0.145,-0.030],[-0.175,0.136,-0.054],[-0.128,-0.128,-0.054],[0.030,-0.134,-0.054],[0.078,-0.124,-0.042]], 0.0030, 7),
-      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.060,-0.012],[-0.228,0.092,-0.048],[-0.180,0.144,-0.030]], 0.0018, 6)
+      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.060,-0.012],[-0.228,0.092,-0.048],[-0.180,0.144,-0.030]], 0.0018, 6),
+      // New Radio-Amateur Interior Wiring (NTC 10K heatsinks, DHT22, DS3231 RTC, BMS balance, LY-03 Lock, MAX98357A Speaker!)
+      wireNtcL:     buildTubeMesh(gl, [[0.155,0.080,-0.036],[0.118,0.078,-0.052],[0.010,0.136,-0.054],[-0.120,0.134,-0.054],[-0.175,0.068,-0.042]], 0.0016, 6),
+      wireNtcR:     buildTubeMesh(gl, [[0.155,-0.080,-0.036],[0.118,-0.078,-0.052],[0.010,-0.140,-0.054],[-0.125,-0.135,-0.054],[-0.172,0.068,-0.042]], 0.0016, 6),
+      wireDht22:    buildTubeMesh(gl, [[-0.215,-0.132,-0.044],[-0.212,-0.055,-0.054],[-0.188,0.066,-0.042]], 0.0018, 6),
+      wireRtcI2c:   buildTubeMesh(gl, [[-0.195,-0.056,-0.048],[-0.195,0.005,-0.054],[-0.195,0.065,-0.042]], 0.0018, 6),
+      wireBmsBal:   buildTubeMesh(gl, [[-0.035,0.008,0.036],[-0.022,0.022,0.036],[-0.014,0.038,0.028]], 0.0024, 6),
+      wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.0018, 6),
+      wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.0020, 6)
     };
 
     const textures = {
@@ -691,8 +699,98 @@ window.MedBot = window.MedBot || {};
         ctx.fillText('IN+  IN-  SDA  SCL', w / 2, 224);
       }, false),
 
+      // Black PVC Dust-Filter Intake Mesh (cheap $0.5 radio-market fan filter mesh!)
+      ventMesh: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#1e2430'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.fillStyle = '#1d2430';
+        for (let y = 14; y < h - 10; y += 12) {
+          for (let x = 14 + ((y / 12) % 2) * 6; x < w - 10; x += 12) {
+            ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
+        for (let i = 8; i < w; i += 12) {
+          ctx.beginPath(); ctx.moveTo(i, 6); ctx.lineTo(i, h - 6); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(6, i); ctx.lineTo(w - 6, i); ctx.stroke();
+        }
+      }, false),
+
+      // Green 4S 40A LiFePO4 BMS PCB (mounted on top of battery pack with MOSFET bank & JST-XH balance header!)
+      bms4s: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0f5c36'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, w - 16, h - 16);
+        // 8x black power MOSFETs in two neat rows
+        ctx.fillStyle = '#111827';
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 4; c++) {
+            ctx.fillRect(26 + c * 46, 36 + r * 44, 34, 28);
+            ctx.fillStyle = '#cbd5e1'; ctx.fillRect(28 + c * 46, 64 + r * 44, 30, 5);
+            ctx.fillStyle = '#111827';
+          }
+        }
+        // Copper solder pads B- B1 B2 B3 B+
+        ctx.fillStyle = '#eab308';
+        for (let i = 0; i < 5; i++) ctx.fillRect(24 + i * 44, 152, 26, 22);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('4S 40A LiFePO4 BMS', w / 2, 210);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 15px monospace';
+        ctx.fillText('B-   B1   B2   B3   B+', w / 2, 236);
+      }, false),
+
+      // Iconic White DHT22 / AM2302 Digital Temp & Humidity Sensor Louver Grille!
+      dht22: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#f1f5f9'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // Classic 4x4 grid of air intake slots
+        ctx.fillStyle = '#334155';
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            ctx.fillRect(28 + c * 52, 68 + r * 36, 38, 22);
+          }
+        }
+        ctx.fillStyle = '#475569'; ctx.font = 'bold 28px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('AM2302 / DHT22', w / 2, 46);
+        ctx.fillStyle = '#64748b'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('TEMP • %RH', w / 2, 236);
+      }, false),
+
+      // Royal-Blue DS3231 AT24C32 High-Precision RTC PCB!
+      ds3231: makeCanvasTex(gl, 256, 160, (ctx, w, h) => {
+        ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 4; ctx.strokeRect(6, 6, w - 12, h - 12);
+        // DS3231 SOIC-16 IC chip
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(26, 44, 62, 72);
+        ctx.fillStyle = '#cbd5e1';
+        for (let p = 0; p < 8; p++) {
+          ctx.fillRect(16, 48 + p * 8, 10, 4);
+          ctx.fillRect(88, 48 + p * 8, 10, 4);
+        }
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 22px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('DS3231 RTC', 175, 42);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('CR2032 3V', 175, 136);
+      }, false),
+
+      // Dark-Blue XY-MOS Dual-MOSFET Electronic Switch Module (30A peak E-Stop switch!)
+      xymos: makeCanvasTex(gl, 256, 160, (ctx, w, h) => {
+        ctx.fillStyle = '#1e3a8a'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 4; ctx.strokeRect(6, 6, w - 12, h - 12);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(72, 24, 48, 46);
+        ctx.fillRect(136, 24, 48, 46);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(84, 70, 24, 14);
+        ctx.fillRect(148, 70, 24, 14);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('XY-MOS 400W', w / 2, 118);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 16px monospace';
+        ctx.fillText('TRIG • VIN • VOUT', w / 2, 144);
+      }, false),
+
       w3230: gl.createTexture(),
       oled: gl.createTexture(),
+      voltLed: gl.createTexture(),
       dynoScreen: gl.createTexture()
     };
 
@@ -812,7 +910,31 @@ window.MedBot = window.MedBot || {};
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
 
-    return { meshes, textures, updateThermometerTex, updateDynoScreenTex, updateOledTex };
+    // Live 0.28" 3-Digit Red LED Mini-Voltmeter inside Power Bay ("13.2V")
+    const vLedCanvas = document.createElement('canvas');
+    vLedCanvas.width = 192; vLedCanvas.height = 96;
+    const vLedCtx = vLedCanvas.getContext('2d');
+    let lastVLedStr = '';
+    function updateVoltLedTex(voltage, fuseBlown) {
+      const s = fuseBlown ? 'ERR' : voltage.toFixed(1);
+      if (s === lastVLedStr) return;
+      lastVLedStr = s;
+      vLedCtx.fillStyle = '#07080c'; vLedCtx.fillRect(0, 0, 192, 96);
+      vLedCtx.strokeStyle = '#334155'; vLedCtx.lineWidth = 4; vLedCtx.strokeRect(3, 3, 186, 90);
+      vLedCtx.shadowColor = '#ff2222'; vLedCtx.shadowBlur = 14;
+      vLedCtx.fillStyle = '#ff3b30';
+      vLedCtx.font = 'bold 58px monospace'; vLedCtx.textAlign = 'center';
+      vLedCtx.fillText(s, 96, 68);
+      vLedCtx.shadowBlur = 0;
+      gl.bindTexture(gl.TEXTURE_2D, textures.voltLed);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vLedCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    return { meshes, textures, updateThermometerTex, updateDynoScreenTex, updateOledTex, updateVoltLedTex };
   }
 
   MB.Assets = { initAssets };
