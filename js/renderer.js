@@ -544,8 +544,18 @@ window.MedBot = window.MedBot || {};
         }
       }
 
-      // Lower Black Powder-Coated 2.0 mm Sheet-Metal Power Bay (Real Bent Steel/Aluminum + M4 Rivets + Nameplate!)
-      addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17);
+      // Lower Black Powder-Coated 2.0 mm Sheet-Metal Power Bay (Real Bent Steel/Aluminum + M4 Rivets + Interactive Hardware!)
+      const pwrOn = P.hw ? P.hw.mainPower : true;
+      const estopOn = P.hw ? P.hw.estopPressed : false;
+      const chgOn = P.hw ? P.hw.chargerPlugged : false;
+      const rearFanSpin = pwrOn && (!P.hw || P.hw.rearFanOn);
+      const estopX = estopOn ? -0.258 : -0.266; // Physically depresses 8 mm inward when pressed!
+      const swTilt = pwrOn ? 0.22 : -0.22;      // Red rocker physically flips between ON / OFF!
+      addPickable('powerbay', M.m4Pt(chM, [-0.02, 0, -0.005]), 0.17, 0);
+      addPickable('estop', M.m4Pt(mHull, [estopX, -0.08, 0.015]), 0.032, 4);
+      addPickable('powerSwitch', M.m4Pt(mHull, [-0.180, 0.172, -0.025]), 0.026, 4);
+      addPickable('xt60', M.m4Pt(mHull, [-0.220, 0.172, -0.025]), 0.026, 4);
+      addPickable('fanRear', M.m4Pt(mHull, [-0.256, 0.060, 0.005]), 0.034, 3);
       if (!showInt) {
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.02, 0, -0.005, 0.48, 0.34, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
         for (const side of [1, -1]) {
@@ -556,15 +566,19 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.cyl, M.boxAt(mHull, gx, side*0.173, -0.018, 0.014, 0.014, 0.008, Math.PI/2, 0, 0), [0.10,0.12,0.15,1], 0.10, 0.72, T_AMB+3, 0, null, false, 'powerbay');
           }
         }
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.172, -0.025, 0.022, 0.010, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'xt60');
+        if (chgOn) {
+          queuePart(meshes.bevBox, M.boxAt(mHull, -0.22, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
+          queuePart(meshes.wireCharger, mHull, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+        }
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
+        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'fanRear');
         // Chromed wire finger-guard grille rings over rear 40mm exhaust fan
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2655, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2658, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2662, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2665, 0.06, 0.005, 0.015, 0.015, 0.0022, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.266, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, 0, null, true, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2655, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2658, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2662, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(mHull, -0.2665, 0.06, 0.005, 0.015, 0.015, 0.0022, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(mHull, estopX, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
         // Front Intake Louver Slots + Black PVC Dust-Filter Mesh directly facing BTS7960 L/R & DC-DC!
         for (const vy of [0.095, 0.0, -0.095]) {
           queuePart(meshes.flatBox, M.boxAt(mHull, 0.2212, vy, -0.014, 0.0022, 0.068, 0.048), [0.07,0.08,0.10,1], 0.55, 0.42, T_AMB+5, 0, null, false, 'powerbay');
@@ -623,72 +637,84 @@ window.MedBot = window.MedBot || {};
           }
           // Left steel mounting boss ear holding main red power rocker switch at x = -0.180 + external XT60/switch faces
           queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.169, -0.028, 0.026, 0.0028, 0.036), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, false, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.172, -0.025, 0.022, 0.008, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.172, -0.025, 0.016, 0.008, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.172, -0.025, 0.022, 0.008, 0.014), [0.95,0.78,0.08,1], 0.12, 0.35, T_AMB+3, 0, null, false, 'xt60');
+          if (chgOn) {
+            queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
+            queuePart(meshes.wireCharger, chM, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+          }
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
         } else {
           // Exploded view: keep slim 16 mm perimeter stiffening lip on the tray so internals stay 100% open
           for (const sy of [0.168, -0.168]) {
             queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, -0.054, 0.48, 0.0025, 0.016), [0.18,0.20,0.24,1], 0.82, 0.30, T_AMB+3, 0, null, false, 'powerbay');
           }
+          if (chgOn) {
+            queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.184, -0.025, 0.020, 0.016, 0.013), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+5, 0.18, null, false, 'xt60');
+            queuePart(meshes.wireCharger, chM, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
+          }
         }
 
-        // 1. REAL 1:1 12.8V 12Ah LiFePO4 4S BATTERY PACK (151 × 98 × 84 mm) — sits cleanly BETWEEN the two M8 rods!
+        // 1. REAL 1:1 12.8V 12Ah LiFePO4 4S BATTERY PACK (151 × 98 × 84 mm) — INDIVIDUALLY CLICKABLE 'battery'!
         const batX = -0.038;
+        addPickable('battery', M.m4Pt(chM, [batX, 0, -0.010]), 0.084, 2);
         // Rubber anti-vibration tray pad under battery
-        queuePart(meshes.flatBox, M.boxAt(chM, batX, 0, -0.056, 0.160, 0.108, 0.005), [0.05,0.06,0.07,1], 0.05, 0.90, T_AMB+2, 0, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, batX, 0, -0.056, 0.160, 0.108, 0.005), [0.05,0.06,0.07,1], 0.05, 0.90, T_AMB+2, 0, null, false, 'battery');
         // Main blue LiFePO4 cell block (151×98×78 mm) + crisp printed spec label
-        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0, -0.014, 0.151, 0.098, 0.078), [1,1,1,1], 0.14, 0.36, sim.temp.battery, 0, tex.lifepo4, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0, -0.014, 0.151, 0.098, 0.078), [1,1,1,1], 0.14, 0.36, sim.temp.battery, 0, tex.lifepo4, true, 'battery');
         // Top black protective BMS cover plate (151×98×7 mm)
-        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0,  0.028, 0.152, 0.099, 0.007), [0.08,0.09,0.11,1], 0.18, 0.45, sim.temp.battery, 0, null, true, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX, 0,  0.028, 0.152, 0.099, 0.007), [0.08,0.09,0.11,1], 0.18, 0.45, sim.temp.battery, 0, null, true, 'battery');
         // Dual M5 brass battery terminals with Red (+12V) & Black (GND) silicone boots
-        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042,  0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042,  0.032, 0.041, 0.018, 0.018, 0.008), C_RED, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042, -0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042, -0.032, 0.041, 0.018, 0.018, 0.008), C_BLK, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'powerbay');
+        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042,  0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'battery');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042,  0.032, 0.041, 0.018, 0.018, 0.008), C_RED, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'battery');
+        queuePart(meshes.cyl, M.boxAt(chM, batX + 0.042, -0.032, 0.036, 0.014, 0.014, 0.014), C_BRS, 0.92, 0.20, sim.temp.battery+2, 0, null, true, 'battery');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.042, -0.032, 0.041, 0.018, 0.018, 0.008), C_BLK, 0.10, 0.40, sim.temp.battery+2, 0, null, false, 'battery');
         // Dual heavy-duty black nylon retention straps + aluminum tension buckles + 2x Aluminum End-Stop L-Brackets (3.3G shock retention!)
         for (const sx of [batX - 0.042, batX + 0.012]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0, -0.012, 0.018, 0.104, 0.090), [0.06,0.07,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, true, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0,  0.035, 0.022, 0.024, 0.006), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0, -0.012, 0.018, 0.104, 0.090), [0.06,0.07,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, true, 'battery');
+          queuePart(meshes.bevBox, M.boxAt(chM, sx, 0,  0.035, 0.022, 0.024, 0.006), C_ALU, 0.88, 0.24, T_AMB+2, 0, null, false, 'battery');
         }
         for (const [ex, fDir] of [[batX - 0.078, -1], [batX + 0.078, 1]]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, ex, 0, -0.050, 0.0032, 0.088, 0.020), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'powerbay');
-          queuePart(meshes.flatBox, M.boxAt(chM, ex + fDir*0.006, 0, -0.059, 0.014, 0.088, 0.0028), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, ex, 0, -0.050, 0.0032, 0.088, 0.020), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'battery');
+          queuePart(meshes.flatBox, M.boxAt(chM, ex + fDir*0.006, 0, -0.059, 0.014, 0.088, 0.0028), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false, 'battery');
           for (const byS of [-0.030, 0.030]) {
-            queuePart(meshes.hexNut, M.boxAt(chM, ex + fDir*0.007, byS, -0.0565, 0.006, 0.006, 0.003), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'powerbay');
+            queuePart(meshes.hexNut, M.boxAt(chM, ex + fDir*0.007, byS, -0.0565, 0.006, 0.006, 0.003), C_STL, 0.95, 0.16, T_AMB+2, 0, null, false, 'battery');
           }
         }
         // Green 4S 40A LiFePO4 BMS PCB (56×45 mm) + White JST-XH 5-Pin Balance Header + Balance Loom on top of battery!
-        queuePart(meshes.flatBox, M.boxAt(chM, batX - 0.028, 0, 0.0332, 0.056, 0.045, 0.0028), [1,1,1,1], 0.20, 0.40, sim.temp.battery+3, 0, tex.bms4s, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.003, 0.008, 0.0365, 0.008, 0.016, 0.007), C_WHT, 0.08, 0.36, sim.temp.battery+2, 0, null, false, 'powerbay');
-        queuePart(meshes.wireBmsBal, chM, [0.92,0.94,0.98,1], 0.06, 0.48, sim.temp.battery+2, 0, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, batX - 0.028, 0, 0.0332, 0.056, 0.045, 0.0028), [1,1,1,1], 0.20, 0.40, sim.temp.battery+3, 0, tex.bms4s, true, 'battery');
+        queuePart(meshes.bevBox, M.boxAt(chM, batX + 0.003, 0.008, 0.0365, 0.008, 0.016, 0.007), C_WHT, 0.08, 0.36, sim.temp.battery+2, 0, null, false, 'battery');
+        queuePart(meshes.wireBmsBal, chM, [0.92,0.94,0.98,1], 0.06, 0.48, sim.temp.battery+2, 0, null, false, 'battery');
 
-        // 2× TB-1504 Black 4-Position Barrier Screw Terminal Strips (splits BTS7960 output -> 3 parallel motors per side!)
+        // 2× TB-1504 Black 4-Position Barrier Screw Terminal Strips + XT30 + JST-SM — CLICKABLE 'terminals'!
         for (const s of [1, -1]) {
           const ty = s * 0.132;
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.035, ty, -0.052, 0.054, 0.022, 0.015), [0.09,0.10,0.12,1], 0.12, 0.46, T_AMB+6, 0, null, true, 'powerbay');
+          addPickable('terminals', M.m4Pt(chM, [-0.035, ty, -0.048]), 0.032, 2);
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.035, ty, -0.052, 0.054, 0.022, 0.015), [0.09,0.10,0.12,1], 0.12, 0.46, T_AMB+6, 0, null, true, 'terminals');
           for (let ti = 0; ti < 4; ti++) {
-            queuePart(meshes.cyl, M.boxAt(chM, -0.053 + ti * 0.012, ty, -0.044, 0.006, 0.006, 0.003), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(chM, -0.053 + ti * 0.012, ty, -0.044, 0.006, 0.006, 0.003), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'terminals');
           }
-          // Yellow/Black XT30 Quick-Disconnect Motor Plug + Black JST-SM 4-Pin Hall Plug near side walls!
-          queuePart(meshes.bevBox, M.boxAt(chM, 0.082, s * 0.156, -0.020, 0.018, 0.010, 0.008), [0.95,0.78,0.08,1], 0.14, 0.36, T_AMB+6, 0, null, false, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.152, s * 0.142, -0.044, 0.018, 0.008, 0.006), C_BLK, 0.14, 0.48, T_AMB+5, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.082, s * 0.156, -0.020, 0.016, 0.009, 0.007), [0.95,0.78,0.08,1], 0.14, 0.36, T_AMB+6, 0, null, false, 'terminals');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.152, s * 0.142, -0.044, 0.016, 0.007, 0.005), C_BLK, 0.14, 0.48, T_AMB+5, 0, null, false, 'terminals');
         }
-        // Live 0.28" 3-Digit Red LED Mini-Voltmeter inside cutaway bay ("13.2V")!
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.092, 0.157, -0.043, 0.032, 0.008, 0.015), C_BLK, 0.14, 0.42, T_AMB+4, 0, null, false, 'powerbay');
-        queuePart(meshes.flatBox, M.boxAt(chM, -0.092, 0.1618, -0.043, 0.028, 0.0015, 0.012), [1,1,1,1], 0.06, 0.18, null, 0.92, tex.voltLed, false, 'powerbay');
+        // Live 0.28" 3-Digit Red LED Mini-Voltmeter inside cutaway bay — CLICKABLE 'voltmeter'!
+        addPickable('voltmeter', M.m4Pt(chM, [-0.092, 0.157, -0.043]), 0.026, 3);
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.092, 0.157, -0.043, 0.032, 0.008, 0.015), C_BLK, 0.14, 0.42, T_AMB+4, 0, null, false, 'voltmeter');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.092, 0.1618, -0.043, 0.028, 0.0015, 0.012), [1,1,1,1], 0.06, 0.18, null, pwrOn ? 0.92 : 0.0, tex.voltLed, false, 'voltmeter');
 
-        // 2. POWER DISTRIBUTION ZONE (x = +0.078): +12V & GND Brass Busbars + 30A Green Automotive Blade Fuse!
+        // 2. POWER DISTRIBUTION ZONE (x = +0.078): +12V & GND Brass Busbars ('terminals') + 30A Fuse ('fuse30a')!
         for (const [by, bCol] of [[0.105, C_RED], [-0.105, C_BLK]]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, 0.078, by, -0.052, 0.018, 0.054, 0.012), bCol, 0.15, 0.45, T_AMB+5, 0, null, true, 'powerbay');
-          queuePart(meshes.flatBox, M.boxAt(chM, 0.078, by, -0.045, 0.010, 0.046, 0.003), C_BRS, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
+          addPickable('terminals', M.m4Pt(chM, [0.078, by, -0.046]), 0.028, 2);
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.078, by, -0.052, 0.018, 0.054, 0.012), bCol, 0.15, 0.45, T_AMB+5, 0, null, true, 'terminals');
+          queuePart(meshes.flatBox, M.boxAt(chM, 0.078, by, -0.045, 0.010, 0.046, 0.003), C_BRS, 0.94, 0.18, T_AMB+6, 0, null, false, 'terminals');
           for (let si = 0; si < 4; si++) {
-            queuePart(meshes.hexNut, M.boxAt(chM, 0.078, by - 0.018 + si * 0.012, -0.041, 0.007, 0.007, 0.007), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'powerbay');
+            queuePart(meshes.hexNut, M.boxAt(chM, 0.078, by - 0.018 + si * 0.012, -0.041, 0.007, 0.007, 0.007), C_STL, 0.94, 0.16, T_AMB+6, 0, null, false, 'terminals');
           }
         }
-        // 30A Blade Fuse Holder + Translucent Green 30A Fuse (turns charred dark if BLOWN!)
-        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.047, 0.018, 0.036, 0.022), [0.10,0.11,0.13,1], 0.12, 0.48, T_AMB+7, 0, null, true, 'powerbay');
+        // 30A Fuse Holder + Translucent Green 30A Fuse (turns charred dark if BLOWN!) — CLICKABLE 'fuse30a'!
+        addPickable('fuse30a', M.m4Pt(chM, [0.076, 0.028, -0.040]), 0.028, 3);
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.047, 0.018, 0.036, 0.022), [0.10,0.11,0.13,1], 0.12, 0.48, T_AMB+7, 0, null, true, 'fuse30a');
         const fuseCol = P.faults.fuseBlown ? [0.22,0.18,0.18,1] : [0.14,0.82,0.36,1];
-        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.032, 0.014, 0.022, 0.014), fuseCol, 0.10, 0.25, T_AMB+8, P.faults.fuseBlown ? 0 : 0.22, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.076, 0.028, -0.032, 0.014, 0.022, 0.014), fuseCol, 0.10, 0.25, T_AMB+8, P.faults.fuseBlown ? 0 : 0.22, null, false, 'fuse30a');
 
         // 2b. REAL 1:1 50A/75mV HIGH-CURRENT BRASS SHUNT (FL-2, 58×20×16 mm) + INA226 16-BIT I2C MONITOR (20×19 mm)!
         const shT = T_AMB + 4 + sim.current * 0.48;
@@ -723,66 +749,69 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(chM, ix, iy - 0.001, -0.0455, 0.005, 0.004, 0.002), C_BLK, 0.15, 0.45, T_AMB+10, 0, null, false, 'ina226');
         queuePart(meshes.flatBox, M.boxAt(chM, ix - 0.006, iy - 0.005, -0.0455, 0.003, 0.003, 0.002), inaWarn ? [1.0,0.16,0.16,1] : [0.16,0.94,0.88,1], 0.1, 0.2, T_AMB+8, 0.95, null, false, 'ina226');
 
-        // 3. FRONT HIGH-CURRENT DRIVE BAY (x = +0.155): 2× BTS7960 43A (50×50×40 mm) + Blue 2mm Thermal Pads + NTC 10K + Waterproof DC-DC!
+        // 3. FRONT HIGH-CURRENT DRIVE BAY (x = +0.155): 2× BTS7960 43A ('btsL'/'btsR') + DC-DC ('dcdc') — INDIVIDUALLY CLICKABLE!
         const btsT = [sim.temp.btsL, sim.temp.btsR];
+        const btsIds = ['btsL', 'btsR'];
         [0.108, -0.108].forEach((yB, bi) => {
-          const bx = 0.155, bt = btsT[bi], inSign = bi === 0 ? -1 : 1;
+          const bx = 0.155, bt = btsT[bi], inSign = bi === 0 ? -1 : 1, bid = btsIds[bi];
+          addPickable(bid, M.m4Pt(chM, [bx, yB, -0.032]), 0.042, 3);
           // Sky-blue 2.0 mm silicone thermal pad (3.0 W/mK) conducting BTS7960 heatsink heat into 3.0 mm aluminum floor!
-          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.0565, 0.053, 0.053, 0.0055), [0.24,0.68,0.96,1], 0.06, 0.62, bt*0.85, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.0565, 0.053, 0.053, 0.0055), [0.24,0.68,0.96,1], 0.06, 0.62, bt*0.85, 0, null, false, bid);
           // 4x M3 brass PCB standoffs
           for (const [ox, oy] of [[-0.021,-0.021],[0.021,-0.021],[-0.021,0.021],[0.021,0.021]]) {
-            queuePart(meshes.cyl, M.boxAt(chM, bx+ox, yB+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, bt*0.6, 0, null, false, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(chM, bx+ox, yB+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, bt*0.6, 0, null, false, bid);
           }
           // Extruded 9-fin aluminum heatsink base (50×50×24 mm) underneath PCB
-          queuePart(meshes.bevBox, M.boxAt(chM, bx, yB, -0.047, 0.050, 0.050, 0.005), C_ALU, 0.92, 0.24, bt, 0, null, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, bx, yB, -0.047, 0.050, 0.050, 0.005), C_ALU, 0.92, 0.24, bt, 0, null, true, bid);
           for (let fi = -4; fi <= 4; fi++) {
-            queuePart(meshes.flatBox, M.boxAt(chM, bx + fi * 0.0056, yB, -0.034, 0.0020, 0.048, 0.022), C_ALU, 0.92, 0.22, bt, 0, null, true, 'powerbay');
+            queuePart(meshes.flatBox, M.boxAt(chM, bx + fi * 0.0056, yB, -0.034, 0.0020, 0.048, 0.022), C_ALU, 0.92, 0.22, bt, 0, null, true, bid);
           }
           // REAL NTC 10K Ring-Lug Thermistor bolted to inner aluminum heatsink fin (clickable 'bayclimate'!)
-          addPickable('bayclimate', M.m4Pt(chM, [bx, yB + inSign*0.028, -0.036]), 0.028, 2);
+          addPickable('bayclimate', M.m4Pt(chM, [bx, yB + inSign*0.028, -0.036]), 0.022, 3);
           queuePart(meshes.cyl, M.boxAt(chM, bx, yB + inSign*0.027, -0.036, 0.008, 0.008, 0.003, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, bt, 0, null, false, 'bayclimate');
           queuePart(meshes.bevBox, M.boxAt(chM, bx - 0.006, yB + inSign*0.028, -0.036, 0.010, 0.004, 0.004), C_BLK, 0.12, 0.55, bt*0.8, 0, null, false, 'bayclimate');
           // Royal-blue IBT-2 BTS7960 43A PCB (50×50×2.5 mm) mounted cleanly on top of heatsink
-          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.021, 0.050, 0.050, 0.003), [1,1,1,1], 0.18, 0.42, bt, 0, tex.bts7960, true, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, bx, yB, -0.021, 0.050, 0.050, 0.003), [1,1,1,1], 0.18, 0.42, bt, 0, tex.bts7960, true, bid);
           // Green 4-way high-current screw terminal block (B+, B-, M+, M-) with 4 silver screws
-          queuePart(meshes.bevBox, M.boxAt(chM, bx - 0.019, yB, -0.014, 0.011, 0.040, 0.012), [0.10,0.62,0.28,1], 0.10, 0.45, bt*0.9, 0, null, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, bx - 0.019, yB, -0.014, 0.011, 0.040, 0.012), [0.10,0.62,0.28,1], 0.10, 0.45, bt*0.9, 0, null, true, bid);
           for (let ti = 0; ti < 4; ti++) {
-            queuePart(meshes.cyl, M.boxAt(chM, bx - 0.019, yB - 0.015 + ti * 0.010, -0.007, 0.005, 0.005, 0.003), C_STL, 0.94, 0.18, bt*0.85, 0, null, false, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(chM, bx - 0.019, yB - 0.015 + ti * 0.010, -0.007, 0.005, 0.005, 0.003), C_STL, 0.94, 0.18, bt*0.85, 0, null, false, bid);
           }
           // 2x Tall black 470uF electrolytic capacitors with shiny aluminum tops
           for (const cyC of [-0.012, 0.012]) {
-            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.011, 0.010, 0.010, 0.016), [0.07,0.08,0.10,1], 0.22, 0.35, bt*0.85, 0, null, true, 'powerbay');
-            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.002, 0.009, 0.009, 0.002), C_ALU, 0.94, 0.18, bt*0.85, 0, null, false, 'powerbay');
+            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.011, 0.010, 0.010, 0.016), [0.07,0.08,0.10,1], 0.22, 0.35, bt*0.85, 0, null, true, bid);
+            queuePart(meshes.cyl, M.boxAt(chM, bx + 0.016, yB + cyC, -0.002, 0.009, 0.009, 0.002), C_ALU, 0.94, 0.18, bt*0.85, 0, null, false, bid);
           }
-          // Glowing red power LED on BTS7960 PCB
-          queuePart(meshes.flatBox, M.boxAt(chM, bx + 0.002, yB + 0.018, -0.019, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, bt, 0.95, null, false, 'powerbay');
+          // Glowing red power LED on BTS7960 PCB (off when E-Stop / main power cut!)
+          const btsOn = pwrOn && !estopOn && !P.faults.fuseBlown;
+          queuePart(meshes.flatBox, M.boxAt(chM, bx + 0.002, yB + 0.018, -0.019, 0.004, 0.004, 0.003), btsOn ? [1.0,0.22,0.18,1] : [0.22,0.06,0.06,1], 0.1, 0.2, bt, btsOn ? 0.95 : 0, null, false, bid);
         });
 
-        // Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter + Blue 2.0 mm Silicone Thermal Pad underneath!
-        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.059, 0.068, 0.060, 0.0026), [0.24,0.68,0.96,1], 0.06, 0.62, T_AMB+14, 0, null, false, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, 0.155, 0, -0.047, 0.064, 0.056, 0.022), [0.78,0.82,0.87,1], 0.88, 0.26, T_AMB+16, 0, null, true, 'powerbay');
-        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.0355, 0.056, 0.048, 0.002), [1,1,1,1], 0.18, 0.36, T_AMB+16, 0, tex.dcdc, false, 'powerbay');
+        // Waterproof Aluminum DC-DC 12V -> 5V 5A (25W) Converter + Blue 2.0 mm Silicone Thermal Pad — CLICKABLE 'dcdc'!
+        addPickable('dcdc', M.m4Pt(chM, [0.155, 0, -0.044]), 0.040, 3);
+        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.059, 0.068, 0.060, 0.0026), [0.24,0.68,0.96,1], 0.06, 0.62, T_AMB+14, 0, null, false, 'dcdc');
+        queuePart(meshes.bevBox, M.boxAt(chM, 0.155, 0, -0.047, 0.064, 0.056, 0.022), [0.78,0.82,0.87,1], 0.88, 0.26, T_AMB+16, 0, null, true, 'dcdc');
+        queuePart(meshes.flatBox, M.boxAt(chM, 0.155, 0, -0.0355, 0.056, 0.048, 0.002), [1,1,1,1], 0.18, 0.36, T_AMB+16, 0, tex.dcdc, false, 'dcdc');
         for (const ey of [-0.034, 0.034]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, 0.155, ey, -0.056, 0.014, 0.014, 0.005), C_ALU, 0.88, 0.28, T_AMB+14, 0, null, false, 'powerbay');
-          queuePart(meshes.hexNut, M.boxAt(chM, 0.155, ey, -0.052, 0.007, 0.007, 0.004), C_STL, 0.94, 0.18, T_AMB+14, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, 0.155, ey, -0.056, 0.014, 0.014, 0.005), C_ALU, 0.88, 0.28, T_AMB+14, 0, null, false, 'dcdc');
+          queuePart(meshes.hexNut, M.boxAt(chM, 0.155, ey, -0.052, 0.007, 0.007, 0.004), C_STL, 0.94, 0.18, T_AMB+14, 0, null, false, 'dcdc');
         }
 
-        // 4. REAR CLEAN LOGIC & IMU ZONE (x = -0.195, EMI-isolated behind rear M8 cross-rod!)
-        // ESP32-WROOM-32 DevKitC on Green Screw-Terminal Breakout Shield (78 × 54 × 18 mm exact 1:1!)
+        // 4. REAR CLEAN LOGIC & IMU ZONE: ESP32-WROOM-32 ('esp32') — INDIVIDUALLY CLICKABLE!
         const espX = -0.195, espY = 0.088;
+        addPickable('esp32', M.m4Pt(chM, [espX, espY, -0.044]), 0.046, 3);
         for (const [ox, oy] of [[-0.034,-0.022],[0.034,-0.022],[-0.034,0.022],[0.034,0.022]]) {
-          queuePart(meshes.cyl, M.boxAt(chM, espX+ox, espY+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, T_AMB+8, 0, null, false, 'powerbay');
+          queuePart(meshes.cyl, M.boxAt(chM, espX+ox, espY+oy, -0.054, 0.005, 0.005, 0.010), C_BRS, 0.92, 0.20, T_AMB+8, 0, null, false, 'esp32');
         }
-        queuePart(meshes.flatBox, M.boxAt(chM, espX, espY, -0.048, 0.078, 0.054, 0.003), [1,1,1,1], 0.18, 0.42, T_AMB+12, 0, tex.esp32, true, 'powerbay');
-        // Twin green screw-terminal rows along edges of ESP32 breakout shield
+        queuePart(meshes.flatBox, M.boxAt(chM, espX, espY, -0.048, 0.078, 0.054, 0.003), [1,1,1,1], 0.18, 0.42, T_AMB+12, 0, tex.esp32, true, 'esp32');
         for (const ty of [-0.023, 0.023]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, espX, espY + ty, -0.042, 0.068, 0.008, 0.009), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+10, 0, null, true, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, espX, espY + ty, -0.042, 0.068, 0.008, 0.009), [0.10,0.62,0.28,1], 0.12, 0.45, T_AMB+10, 0, null, true, 'esp32');
         }
-        // Raised ESP32-WROOM-32 RF metal shield can + USB-C port + glowing blue/red LEDs
-        queuePart(meshes.bevBox, M.boxAt(chM, espX - 0.014, espY, -0.042, 0.018, 0.016, 0.005), C_STL, 0.94, 0.18, T_AMB+14, 0, null, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, espX + 0.028, espY, -0.042, 0.008, 0.010, 0.005), C_STL, 0.94, 0.18, T_AMB+12, 0, null, false, 'powerbay');
-        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY + 0.008, -0.044, 0.004, 0.004, 0.003), [0.18,0.65,1.0,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
-        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY - 0.008, -0.044, 0.004, 0.004, 0.003), [1.0,0.22,0.18,1], 0.1, 0.2, T_AMB+12, 0.95, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, espX - 0.014, espY, -0.042, 0.018, 0.016, 0.005), C_STL, 0.94, 0.18, T_AMB+14, 0, null, true, 'esp32');
+        queuePart(meshes.bevBox, M.boxAt(chM, espX + 0.028, espY, -0.042, 0.008, 0.010, 0.005), C_STL, 0.94, 0.18, T_AMB+12, 0, null, false, 'esp32');
+        const espLed = pwrOn && !(P.hw && P.hw.espRebootT > 0);
+        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY + 0.008, -0.044, 0.004, 0.004, 0.003), espLed ? [0.18,0.65,1.0,1] : [0.06,0.10,0.16,1], 0.1, 0.2, T_AMB+12, espLed ? 0.95 : 0, null, false, 'esp32');
+        queuePart(meshes.flatBox, M.boxAt(chM, espX + 0.018, espY - 0.008, -0.044, 0.004, 0.004, 0.003), pwrOn ? [1.0,0.22,0.18,1] : [0.16,0.05,0.05,1], 0.1, 0.2, T_AMB+12, pwrOn ? 0.95 : 0, null, false, 'esp32');
 
         // GY-521 (MPU-6050) 6-Axis IMU Module (21 × 16 × 4 mm) on 4 mm Dark EVA Anti-Vibration Foam Pad — CLICKABLE!
         addPickable('imu', M.m4Pt(chM, [-0.190, -0.015, -0.050]), 0.034, 2);
@@ -812,33 +841,36 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.bevBox, M.boxAt(chM, -0.215, -0.138, -0.038, 0.015, 0.009, 0.024), [1,1,1,1], 0.06, 0.42, T_AMB+5, 0, tex.dht22, true, 'bayclimate');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.215, -0.138, -0.053, 0.011, 0.005, 0.008), C_BLK, 0.12, 0.48, T_AMB+4, 0, null, false, 'bayclimate');
 
-        // Dark-Blue XY-MOS Dual-MOSFET Electronic E-Stop Power Switch Board (34 × 17 mm) + Green Terminals + Status LED!
-        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.126, -0.051, 0.034, 0.018, 0.0028), [1,1,1,1], 0.20, 0.40, T_AMB+8, 0, tex.xymos, true, 'powerbay');
+        // Dark-Blue XY-MOS Dual-MOSFET Electronic E-Stop Power Switch Board (34 × 17 mm) — CLICKABLE 'xymos'!
+        addPickable('xymos', M.m4Pt(chM, [-0.168, -0.126, -0.048]), 0.028, 3);
+        const xyActive = pwrOn && !estopOn && !P.faults.fuseBlown;
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.126, -0.051, 0.034, 0.018, 0.0028), [1,1,1,1], 0.20, 0.40, T_AMB+8, 0, tex.xymos, true, 'xymos');
         for (const ox of [-0.013, 0.013]) {
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.168+ox, -0.126, -0.046, 0.007, 0.014, 0.008), [0.10,0.62,0.28,1], 0.12, 0.44, T_AMB+8, 0, null, false, 'powerbay');
+          queuePart(meshes.bevBox, M.boxAt(chM, -0.168+ox, -0.126, -0.046, 0.007, 0.014, 0.008), [0.10,0.62,0.28,1], 0.12, 0.44, T_AMB+8, 0, null, false, 'xymos');
         }
-        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.120, -0.049, 0.0035, 0.0035, 0.002), P.faults.fuseBlown ? [1.0,0.18,0.18,1] : [0.14,0.96,0.48,1], 0.1, 0.2, T_AMB+8, 0.95, null, false, 'powerbay');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.168, -0.120, -0.049, 0.0035, 0.0035, 0.002), !pwrOn ? [0.12,0.14,0.16,1] : (xyActive ? [0.14,0.96,0.48,1] : [1.0,0.18,0.18,1]), 0.1, 0.2, T_AMB+8, pwrOn ? 0.95 : 0, null, false, 'xymos');
 
         // 6× Self-Adhesive 18×18 mm Black Cable-Tie Anchor Pads + Nylon Zip-Ties neatly clamping floor wire corridors!
         for (const [cx, cy] of [[-0.115,0.146],[0.015,0.148],[0.105,0.145],[-0.115,-0.146],[0.015,-0.148],[-0.085,-0.116]]) {
-          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.0585, 0.016, 0.016, 0.003), [0.12,0.14,0.17,1], 0.10, 0.56, T_AMB+3, 0, null, false, 'powerbay');
-          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.053, 0.004, 0.018, 0.009), [0.05,0.06,0.07,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'powerbay');
+          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.0585, 0.016, 0.016, 0.003), [0.12,0.14,0.17,1], 0.10, 0.56, T_AMB+3, 0, null, false, 'terminals');
+          queuePart(meshes.flatBox, M.boxAt(chM, cx, cy, -0.053, 0.004, 0.018, 0.009), [0.05,0.06,0.07,1], 0.08, 0.52, T_AMB+3, 0, null, false, 'terminals');
         }
-        // 2× Clip-on Black Cylindrical Ferrite EMI Choke Beads on ESP32 USB-C & DC-DC 5V Rail!
-        queuePart(meshes.cyl, M.boxAt(chM, 0.045, 0.098, 0.038, 0.013, 0.013, 0.022, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+6, 0, null, true, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(chM, 0.188, 0.046, 0.014, 0.012, 0.012, 0.020, 0.3, 0.1, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+8, 0, null, true, 'powerbay');
+        // 2× True-Scale Clip-on Black Cylindrical Ferrite EMI Choke Beads (Ø8.5 × 15 mm) on ESP32 USB-C & DC-DC 5V Rail!
+        queuePart(meshes.cyl, M.boxAt(chM, 0.045, 0.098, 0.038, 0.0085, 0.0085, 0.015, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+6, 0, null, true, 'terminals');
+        queuePart(meshes.cyl, M.boxAt(chM, 0.188, 0.046, 0.014, 0.0082, 0.0082, 0.014, 0.3, 0.1, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+8, 0, null, true, 'terminals');
 
-        // Rear 40×40×10 mm 12V Exhaust Brushless Fan + E-Stop Contact Block + XT60 Charge Port
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(chM, -0.245, 0.060, 0.005, 0.016, 0.016, 0.011, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.20, 0.42, T_AMB+8, 0, null, false, 'powerbay');
+        // Rear 40×40×10 mm 12V Exhaust Brushless Fan ('fanRear') + E-Stop ('estop') + XT60 ('xt60') + Main Switch ('powerSwitch')!
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(chM, -0.245, 0.060, 0.005, 0.016, 0.016, 0.011, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.20, 0.42, T_AMB+8, 0, null, false, 'fanRear');
+        const fanAngle = rearFanSpin ? sim.lidarRot * 1.6 : 0.4;
         for (let fb = 0; fb < 5; fb++) {
-          const ba = sim.lidarRot * 1.4 + (fb / 5) * Math.PI * 2;
-          queuePart(meshes.flatBox, M.boxAt(chM, -0.245, 0.060 + Math.cos(ba)*0.011, 0.005 + Math.sin(ba)*0.011, 0.004, 0.012, 0.005, ba, 0, 0), [0.18,0.20,0.24,1], 0.15, 0.50, T_AMB+8, 0, null, false, 'powerbay');
+          const ba = fanAngle + (fb / 5) * Math.PI * 2;
+          queuePart(meshes.flatBox, M.boxAt(chM, -0.245, 0.060 + Math.cos(ba)*0.011, 0.005 + Math.sin(ba)*0.011, 0.004, 0.012, 0.005, ba, 0, 0), [0.18,0.20,0.24,1], 0.15, 0.50, T_AMB+8, 0, null, false, 'fanRear');
         }
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.080, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'powerbay');
-        queuePart(meshes.cyl, M.boxAt(chM, -0.266, -0.080, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, 0, null, true, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'powerbay');
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022), C_RED, 0.10, 0.35, T_AMB+3, 0.45, null, false, 'powerbay');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.080, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'estop');
+        queuePart(meshes.cyl, M.boxAt(chM, estopX, -0.080, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'xt60');
+        queuePart(meshes.bevBox, M.boxAt(chM, -0.180, 0.158, -0.025, 0.016, 0.016, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
 
         // 5. 2× STRUCTURAL THREADED M8 STEEL CROSS-RODS + CNC ALUMINUM PILLOW BLOCKS + M8 HEX NUTS!
         for (const rx of [0.060, -0.135]) {
@@ -913,17 +945,18 @@ window.MedBot = window.MedBot || {};
       // Live Addressable WS2812B Status LED Strips in Aluminum Diffuser Channels (Front + Rear: Turn Signals, Brake, Status!)
       const ledBlink = Math.sin(sim.simTime * 11.0) > 0;
       const ledBreath = 0.55 + 0.35 * Math.sin(sim.simTime * 2.6);
-      const hasAlert = P.faults.fuseBlown || P.faults.lidarFault || sim.tipped || (sim.sensors && !sim.sensors.ds18b20.coldChainOk);
-      const turnL = P.input.steer > 0.15 || sim.vyaw > 0.35;
-      const turnR = P.input.steer < -0.15 || sim.vyaw < -0.35;
-      const isBraking = P.input.brake || (P.input.throttle < -0.05 && sim.vFwd > 0.08);
-      // Front 10-segment WS2812B bar on front sheet-metal lip (x=0.326, z=0.059)
+      const hasAlert = P.faults.fuseBlown || P.faults.lidarFault || estopOn || sim.tipped || (sim.sensors && !sim.sensors.ds18b20.coldChainOk);
+      const turnL = pwrOn && (P.input.steer > 0.15 || sim.vyaw > 0.35);
+      const turnR = pwrOn && (P.input.steer < -0.15 || sim.vyaw < -0.35);
+      const isBraking = pwrOn && (P.input.brake || (P.input.throttle < -0.05 && sim.vFwd > 0.08));
+      // Front 10-segment WS2812B bar on front sheet-metal lip (x=0.326, z=0.059) — goes DARK when Main Power OFF!
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.3258, 0, 0.059, 0.003, 0.33, 0.008), [0.12,0.14,0.17,1], 0.7, 0.3, T_AMB+2, 0, null, false);
       for (let li = 0; li < 10; li++) {
         const ly = -0.145 + li * 0.0322;
-        let lc = [0.10 * ledBreath, 0.76 * ledBreath, 1.0 * ledBreath, 1], le = 0.85;
-        if (hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.22, 0.04, 0.04, 1]; le = ledBlink ? 1.0 : 0.2; }
-        else if (sim.cleared) { lc = [0.12, 0.96, 0.45, 1]; le = 0.95; }
+        let lc = pwrOn ? [0.10 * ledBreath, 0.76 * ledBreath, 1.0 * ledBreath, 1] : [0.06, 0.07, 0.09, 1], le = pwrOn ? 0.85 : 0.0;
+        if (pwrOn && chgOn) { lc = [0.10 * ledBreath, 0.94 * ledBreath, 0.38 * ledBreath, 1]; le = 0.90; }
+        else if (pwrOn && hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.22, 0.04, 0.04, 1]; le = ledBlink ? 1.0 : 0.2; }
+        else if (pwrOn && sim.cleared) { lc = [0.12, 0.96, 0.45, 1]; le = 0.95; }
         else if (turnL && li >= 7) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.25, 0.16, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
         else if (turnR && li <= 2) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.25, 0.16, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.3275, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
@@ -932,8 +965,8 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2958, 0, 0.059, 0.003, 0.28, 0.008), [0.12,0.14,0.17,1], 0.7, 0.3, T_AMB+2, 0, null, false);
       for (let li = 0; li < 8; li++) {
         const ly = -0.115 + li * 0.0328;
-        let lc = isBraking ? [1.0, 0.08, 0.08, 1] : [0.45, 0.06, 0.06, 1], le = isBraking ? 1.0 : 0.45;
-        if (hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.18, 0.03, 0.03, 1]; le = ledBlink ? 1.0 : 0.15; }
+        let lc = !pwrOn ? [0.07, 0.06, 0.07, 1] : (isBraking ? [1.0, 0.08, 0.08, 1] : [0.45, 0.06, 0.06, 1]), le = !pwrOn ? 0.0 : (isBraking ? 1.0 : 0.45);
+        if (pwrOn && hasAlert) { lc = ledBlink ? [1.0, 0.12, 0.12, 1] : [0.18, 0.03, 0.03, 1]; le = ledBlink ? 1.0 : 0.15; }
         else if (turnL && li >= 6) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.22, 0.14, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
         else if (turnR && li <= 1) { lc = ledBlink ? [1.0, 0.68, 0.05, 1] : [0.22, 0.14, 0.02, 1]; le = ledBlink ? 1.0 : 0.15; }
         queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2975, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
@@ -1548,9 +1581,10 @@ window.MedBot = window.MedBot || {};
 
     function renderFrame() {
       const sim = MB.Physics.sim;
+      const hw = MB.Physics.hw || { mainPower: true, estopPressed: false, chargerPlugged: false };
       assets.updateThermometerTex(sim.temp.boxCold);
-      assets.updateOledTex(sim);
-      assets.updateVoltLedTex(sim.voltage, MB.Physics.faults.fuseBlown);
+      assets.updateOledTex(sim, !hw.mainPower);
+      assets.updateVoltLedTex(sim.voltage, MB.Physics.faults.fuseBlown, !hw.mainPower, hw.estopPressed, hw.chargerPlugged);
       if (MB.Physics.cfg.obsType === 'dyno') assets.updateDynoScreenTex(sim.dyno, MB.Physics.cfg.dynoLoadPct);
       buildDrawQueue();
 

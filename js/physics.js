@@ -126,6 +126,17 @@ window.MedBot = window.MedBot || {};
     lidarFault: false
   };
 
+  // Interactive Physical Hardware Switches & Test Controls (clickable directly in 3D & Inspector!)
+  const hw = {
+    mainPower: true,       // Left-side red main power rocker switch
+    estopPressed: false,   // Rear red E-Stop mushroom button (latched push/release -> cuts XY-MOS!)
+    chargerPlugged: false, // Left-side XT60 14.6V 4A LiFePO4 smart charger
+    rearFanOn: true,       // Rear 40x40x10 mm 12V exhaust fan toggle
+    testPulseL: 0,         // 1-second bench test pulse for Left BTS7960
+    testPulseR: 0,         // 1-second bench test pulse for Right BTS7960
+    espRebootT: 0          // 1.4-second ESP32 reboot sequence timer
+  };
+
   // Living Clinic HRI Characters (Active in 'clinic' mode only when cfg.showPeople is toggled ON!)
   const people = [
     { id: 'nurse',   role: 'nurse',   name: 'Медсестра Анна', x: 2.04, y: 0.44, z: 0.125, yaw: -2.4, walkPhase: 0, dir: 1, active: false },
@@ -1034,7 +1045,17 @@ window.MedBot = window.MedBot || {};
     }
 
     let rawDutyL = 0, rawDutyR = 0;
-    if (activeBrake || sim.tipped) {
+    if (hw.testPulseL > 0) hw.testPulseL = Math.max(0, hw.testPulseL - dt);
+    if (hw.testPulseR > 0) hw.testPulseR = Math.max(0, hw.testPulseR - dt);
+    if (hw.espRebootT > 0) hw.espRebootT = Math.max(0, hw.espRebootT - dt);
+    const hwDriveCut = !hw.mainPower || hw.estopPressed || hw.chargerPlugged || hw.espRebootT > 0;
+    if (hwDriveCut || sim.tipped) {
+      sim.pidIntL = 0; sim.pidIntR = 0;
+    } else if (hw.testPulseL > 0 || hw.testPulseR > 0) {
+      sim.pidIntL = 0; sim.pidIntR = 0;
+      rawDutyL = hw.testPulseL > 0 ? 0.50 : 0;
+      rawDutyR = hw.testPulseR > 0 ? 0.50 : 0;
+    } else if (activeBrake) {
       sim.pidIntL = 0; sim.pidIntR = 0;
     } else if (dyno.locked && dyno.sweepActive) {
       sim.pidIntL = 0; sim.pidIntR = 0;
@@ -1047,7 +1068,7 @@ window.MedBot = window.MedBot || {};
       rawDutyL = clamp((cmdThr - cmdSteer * 1.0) * effPwmCap, -1.0, 1.0);
       rawDutyR = clamp((cmdThr + cmdSteer * 1.0) * effPwmCap, -1.0, 1.0);
     }
-    const maxSlew = (activeBrake ? 12.0 : 4.6) * dt;
+    const maxSlew = ((activeBrake || hwDriveCut) ? 14.0 : 4.6) * dt;
     sim.dutyL += clamp(rawDutyL - sim.dutyL, -maxSlew, maxSlew);
     sim.dutyR += clamp(rawDutyR - sim.dutyR, -maxSlew, maxSlew);
 
@@ -1163,7 +1184,7 @@ window.MedBot = window.MedBot || {};
       const derate = w.derated ? 0.55 : 1.0;
       const sideDuty = w.side === 0 ? sim.dutyL : sim.dutyR;
       const vBusSide = w.side === 0 ? vBusL : vBusR;
-      const motorOffline = faults.motorDead[i] || faults.fuseBlown;
+      const motorOffline = faults.motorDead[i] || faults.fuseBlown || !hw.mainPower || hw.estopPressed || hw.chargerPlugged || hw.espRebootT > 0;
       const vArm = (activeBrake || sim.tipped || motorOffline) ? 0 : (vBusSide * sideDuty * derate);
 
       const alphaL = dt / CONST.MOTOR_L;
@@ -1628,8 +1649,9 @@ window.MedBot = window.MedBot || {};
       faults.fuseOverloadT = Math.max(0, faults.fuseOverloadT - dt * 2);
     }
 
-    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - CONST.T_AMB) / 5.5) / 8.5) * dt;
-    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - CONST.T_AMB) / 5.5) / 8.5) * dt;
+    const btsRth = (hw.mainPower && hw.rearFanOn) ? 5.2 : 8.8;
+    sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - CONST.T_AMB) / btsRth) / 8.5) * dt;
+    sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - CONST.T_AMB) / btsRth) / 8.5) * dt;
 
     const openMult = 1.0 + sim.lidOpen * 5.2;
     const qLeak = Math.max(0, (CONST.T_AMB - sim.temp.boxCold) * 0.38 * openMult);
@@ -1641,12 +1663,31 @@ window.MedBot = window.MedBot || {};
       sim.temp.boxCold += (CONST.T_AMB - sim.temp.boxCold) * (0.015 * openMult) * dt;
     }
 
-    sim.current = (sim.rpiPowerW / 0.88 + 3.6) / vEff + iL + iR;
-    sim.powerW = sim.voltage * sim.current;
-    sim.temp.battery += (((sim.current * sim.current * rBat) - (sim.temp.battery - CONST.T_AMB) / 1.8) / 28.0) * dt;
-    const iPeukert = sim.current > 2.0 ? sim.current * Math.pow(sim.current / 2.0, 0.04) : sim.current;
-    sim.soc = Math.max(0, sim.soc - (iPeukert * dt / 3600) / CONST.BAT_AH * 100);
-    sim.lidarRot += dt * 14.0;
+    if (!hw.mainPower) {
+      sim.cpuPct = 0; sim.rpiPowerW = 0; sim.fanRpm = 0;
+      sim.temp.rpi += ((CONST.T_AMB - sim.temp.rpi) / 14.0) * dt;
+      sim.current = hw.chargerPlugged ? -4.0 : 0.0;
+      sim.voltage = hw.chargerPlugged ? Math.min(14.55, vOcv + 0.58) : vOcv;
+      sim.powerW = Math.abs(sim.voltage * sim.current);
+      if (hw.chargerPlugged) {
+        sim.soc = Math.min(100.0, sim.soc + ((4.0 * dt / 3600) / CONST.BAT_AH) * 100 * 60.0);
+      }
+    } else {
+      const fanDraw = hw.rearFanOn ? 1.8 : 0.0;
+      sim.current = (sim.rpiPowerW / 0.88 + 2.4 + fanDraw) / vEff + iL + iR;
+      if (hw.chargerPlugged) {
+        sim.voltage = Math.min(14.55, vOcv + 0.52);
+        sim.soc = Math.min(100.0, sim.soc + ((4.0 * dt / 3600) / CONST.BAT_AH) * 100 * 60.0);
+        sim.current = Math.max(0.2, sim.current) - 4.0;
+      }
+      sim.powerW = sim.voltage * Math.abs(sim.current);
+      sim.temp.battery += (((sim.current * sim.current * rBat) - (sim.temp.battery - CONST.T_AMB) / 1.8) / 28.0) * dt;
+      if (!hw.chargerPlugged) {
+        const iPeukert = sim.current > 2.0 ? sim.current * Math.pow(sim.current / 2.0, 0.04) : sim.current;
+        sim.soc = Math.max(0, sim.soc - (iPeukert * dt / 3600) / CONST.BAT_AH * 100);
+      }
+      if (!faults.lidarFault) sim.lidarRot += dt * 14.0;
+    }
 
     // 11b. Live Instrumentation Sensors: INA226 (50A/75mV Shunt), DS18B20 (12-bit 1-Wire), MC-38 Magnetic Reed Switch!
     if (sim.sensors) {
@@ -1770,7 +1811,11 @@ window.MedBot = window.MedBot || {};
     const maxM = Math.max(...sim.temp.motors);
     const maxDutyPct = Math.round(Math.max(Math.abs(sim.dutyL), Math.abs(sim.dutyR)) * 100);
 
-    if (sim.tipped) emitStatus('ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
+    if (!hw.mainPower) emitStatus(hw.chargerPlugged ? 'ПИТАНИЕ ВЫКЛ • ЗАРЯДКА XT60 (14.6В)' : 'ПИТАНИЕ ВЫКЛЮЧЕНО (ТУМБЛЕР)', hw.chargerPlugged ? '#22c55e' : '#94a3b8');
+    else if (hw.estopPressed) emitStatus('E-STOP НАЖАТ! XY-MOS ОБЕСТОЧЕН', '#ef4444');
+    else if (hw.chargerPlugged) emitStatus(`ЗАРЯДКА XT60: 14.6В / 4.0А (${sim.soc.toFixed(0)}%)`, '#22c55e');
+    else if (hw.espRebootT > 0) emitStatus('ПЕРЕЗАГРУЗКА ESP32-WROOM-32...', '#38bdf8');
+    else if (sim.tipped) emitStatus('ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
     else if (faults.fuseBlown) emitStatus('АВАРИЯ: ПРЕДОХРАНИТЕЛЬ 30A!', '#ef4444');
     else if (faults.lidarFault) emitStatus('АВАРИЯ: ПОТЕРЯ RPLIDAR C1', '#ef4444');
     else if (sim.hri.yielding) emitStatus('HRI: УСТУПАЮ ПАЦИЕНТУ', '#facc15');
@@ -1846,10 +1891,101 @@ window.MedBot = window.MedBot || {};
       live: () => `Боги L/R: ${(sim.bogieAng[0]*180/Math.PI).toFixed(1)}°/${(sim.bogieAng[1]*180/Math.PI).toFixed(1)}° • Поворот: ${(sim.vyaw*180/Math.PI).toFixed(0)}°/с • Бок. трение: ${Math.round(sim.scrubPowerW)} Вт`
     },
     powerbay: {
-      title: 'Силовой отсек: LiFePO4 + BMS 4S + XY-MOS + TB-1504 + 2×BTS7960',
-      specs: '480 × 340 × 125 мм • Приточная сетка + кулер 40мм • Термопрокладки 2мм',
-      desc: 'Радиолюбительский силовой отсек с низким ЦТ: АКБ LiFePO4 с платой BMS 4S 40A и упорами, силовой MOSFET-ключ XY-MOS под E-Stop, клеммники TB-1504 на 3 мотора борта, разъёмы XT30/JST-SM, ферритовые EMI-клипсы, мини-вольтметр 0.28" и приточный пылевой фильтр.',
-      live: () => `АКБ LiFePO4: ${sim.voltage.toFixed(2)} В (-${(sim.vOcv - sim.voltage).toFixed(2)} В) • ${sim.current.toFixed(1)} А • BTS L/R: ${sim.temp.btsL.toFixed(0)}°/${sim.temp.btsR.toFixed(0)}°`
+      title: 'Стальной корпус силового отсека (2.0 мм + дно 3.0 мм Al)',
+      specs: '480 × 340 × 125 мм • Порошковая сталь + ПВХ пылевой фильтр + EPDM IP54',
+      desc: 'Несущий стальной корпус с приточной вентиляционной сеткой напротив BTS7960/DC-DC, уплотнителем IP54 и двумя несущими шпильками M8. Кликни по любому модулю внутри (АКБ, BTS7960, ESP32, XY-MOS, E-Stop, тумблер, вольтметр) для отдельного осмотра и управления!',
+      live: () => `Питание: ${hw.mainPower ? 'ВКЛ' : 'ВЫКЛ'} • E-Stop: ${hw.estopPressed ? 'НАЖАТ' : 'НОРМА'} • Отсек: ${sim.sensors && sim.sensors.dht22 ? sim.sensors.dht22.tempC.toFixed(1) : '24.8'}°C`
+    },
+    battery: {
+      title: 'АКБ LiFePO4 4S 12.8V 12Ah + Плата BMS 4S 40A (JST-XH)',
+      specs: '151 × 98 × 84 мм • 1.55 кг • 4S LiFePO4 + BMS 40A + алюм. упоры M4',
+      desc: 'Тяговая литий-железо-фосфатная батарея (безопасная для клиник, до 3000 циклов) со встроенной платой балансировки BMS 4S 40A и 5-пиновым разъёмом JST-XH. Удерживается нейлоновыми ремнями и алюминиевыми упорами при ударах 3.3G.',
+      live: () => {
+        const c = (sim.vOcv / 4).toFixed(2);
+        return `${sim.voltage.toFixed(2)}В (ячейки ${c}×4) • SoC ${sim.soc.toFixed(1)}% • T=${sim.temp.battery.toFixed(1)}°C${hw.chargerPlugged ? ' • ЗАРЯД +4A' : ''}`;
+      },
+      actions: [{ id: 'chargeToggle', label: () => hw.chargerPlugged ? 'Отключить зарядку XT60' : 'Зарядить через XT60 (14.6В)' }, { id: 'bat100', label: 'Заряд 100%' }, { id: 'batLow', label: 'Разряд 6.5%' }]
+    },
+    btsL: {
+      title: 'Драйвер моторов BTS7960 43A — ЛЕВЫЙ БОРТ (W1–W3)',
+      specs: '50 × 50 × 40 мм • 43А пик • Термопрокладка 2мм + NTC 10K • ~220 грн',
+      desc: 'Мощный полумостовой H-мост IBT-2 на двух чипах BTN7960B управляет тремя левыми моторами JGB37-520 в параллель. Отводит тепло через голубую силиконовую термопрокладку 2мм прямо в 3.0 мм алюминиевое днище.',
+      live: () => `Ток L: ${sim.iSideL.toFixed(2)} А • ШИМ: ${Math.round(sim.dutyL*100)}% • Радиатор NTC: ${sim.temp.btsL.toFixed(1)}°C`,
+      actions: [{ id: 'testBtsL', label: 'Тест-импульс левого борта (1с)' }]
+    },
+    btsR: {
+      title: 'Драйвер моторов BTS7960 43A — ПРАВЫЙ БОРТ (W4–W6)',
+      specs: '50 × 50 × 40 мм • 43А пик • Термопрокладка 2мм + NTC 10K • ~220 грн',
+      desc: 'Мощный H-мост IBT-2 для правого борта (W4–W6). Независимое управление бортами обеспечивает танковый разворот 6×6 на месте и точное удержание курса по ПИД-регулятору ESP32.',
+      live: () => `Ток R: ${sim.iSideR.toFixed(2)} А • ШИМ: ${Math.round(sim.dutyR*100)}% • Радиатор NTC: ${sim.temp.btsR.toFixed(1)}°C`,
+      actions: [{ id: 'testBtsR', label: 'Тест-импульс правого борта (1с)' }]
+    },
+    dcdc: {
+      title: 'Водонепроницаемый DC-DC 12V → 5V 5A (25 Вт)',
+      specs: '64 × 56 × 22 мм • КПД 88% • IP67 алюминиевый корпус + термопрокладка • ~180 грн',
+      desc: 'Стабилизированный импульсный понижающий преобразователь питает Raspberry Pi 5 (5.1В / до 5А) с защитой от просадки напряжения АКБ при пиковых пусковых токах моторов.',
+      live: () => `Вход: ${sim.voltage.toFixed(2)}В → Выход: ${hw.mainPower ? '5.08В' : '0.00В'} • Нагрузка RPi 5: ${sim.rpiPowerW.toFixed(1)} Вт (${(sim.rpiPowerW/5.08).toFixed(2)} А)`
+    },
+    esp32: {
+      title: 'Контроллер ESP32-WROOM-32 + Screw Breakout Shield',
+      specs: '78 × 54 × 18 мм • 240 МГц Dual-Core • ПИД 50 Гц + I²C + 6× Hall • ~260 грн',
+      desc: 'Нижнеуровневый контроллер реального времени: читает энкодеры Холла (616 тиков/об), IMU MPU-6050, INA226, DHT22, NTC и DS3231, крутит 50 Гц ПИД-петлю и обменивается пакетами с Raspberry Pi 5 по USB-C.',
+      live: () => `Статус: ${!hw.mainPower ? 'ОБЕСТОЧЕН' : (hw.espRebootT > 0 ? 'ПЕРЕЗАГРУЗКА...' : '50 Гц HIL OK')} • Тики L/R: ${sim.hil.encTicksL}/${sim.hil.encTicksR}`,
+      actions: [{ id: 'beepTest', label: 'Тест Buzzer 5V' }, { id: 'espReboot', label: 'Перезагрузить ESP32' }]
+    },
+    fuse30a: {
+      title: 'Силовой предохранитель 30A (Главный +12V)',
+      specs: '30А (срабатывание >28.5А за 1.5 с) • Главная цепь АКБ → Шина +12V',
+      desc: 'Защищает силовую проводку 12 AWG и драйверы BTS7960 от короткого замыкания и длительного клина колёс. Можно нажать и проверить аварийный обрыв прямо в симуляторе!',
+      live: () => `Состояние: ${faults.fuseBlown ? 'ПЕРЕГОРЕЛ (ОБРЫВ!)' : 'ЦЕЛ (OK)'} • Ток цепи: ${Math.max(0, sim.current).toFixed(1)} А / 30.0 А`,
+      actions: [{ id: 'toggleFuse', label: () => faults.fuseBlown ? 'Заменить предохранитель 30A' : 'Имитировать обрыв 30A' }]
+    },
+    xymos: {
+      title: 'Силовой MOSFET-ключ XY-MOS 400W (E-Stop контроллер)',
+      specs: '34 × 17 мм • 2× AOD4184 (15А пост. / 30А пик) • Управление от E-Stop • ~65 грн',
+      desc: 'Электронный твердотельный ключ на двух N-канальных MOSFET-транзисторах: кнопка E-Stop управляет его слаботочным входом TRIG, мягко и без искр обесточивая силовую линию.',
+      live: () => `Затвор MOSFET: ${(!hw.mainPower || hw.estopPressed || faults.fuseBlown) ? 'ЗАКРЫТ (0В на моторы)' : 'ОТКРЫТ (12V OK)'}`,
+      actions: [{ id: 'toggleEstop', label: () => hw.estopPressed ? 'Отжать E-Stop (Открыть ключ)' : 'Активировать E-Stop (Закрыть ключ)' }]
+    },
+    estop: {
+      title: 'Аварийный грибок E-STOP (Нажимаемый в 3D!)',
+      specs: 'Ø28 мм NC-контакт с фиксацией • Задняя стальная стенка • ~85 грн',
+      desc: 'Механическая кнопка аварийного останова с фиксацией: при нажатии физически утапливается на 8 мм, размыкает цепь управления XY-MOS и мгновенно обесточивает все 6 моторов!',
+      live: () => `Грибок E-STOP: ${hw.estopPressed ? 'НАЖАТ (АВАРИЙНЫЙ СТОП!)' : 'ОТЖАТ (РАБОТА РАЗРЕШЕНА)'}`,
+      actions: [{ id: 'toggleEstop', label: () => hw.estopPressed ? 'Повернуть и отжать E-STOP' : 'НАЖАТЬ E-STOP!' }]
+    },
+    powerSwitch: {
+      title: 'Главный красный тумблер питания 12V (Переключаемый в 3D!)',
+      specs: 'KCD1 16A/250V с красной подсветкой • Левый борт • ~35 грн',
+      desc: 'Главный выключатель бортовой электроники: полностью обесточивает RPi 5, ESP32, RPLIDAR, LED-ленты, OLED и вольтметр. При включении воспроизводится двойной писк загрузки Buzzer 5V!',
+      live: () => `Тумблер: ${hw.mainPower ? 'ВКЛ (12V ПОДАНО)' : 'ВЫКЛ (РОБОТ ОБЕСТОЧЕН)'}`,
+      actions: [{ id: 'togglePower', label: () => hw.mainPower ? 'Выключить питание (OFF)' : 'Включить питание (ON)' }]
+    },
+    xt60: {
+      title: 'Зарядный разъём XT60 (Вход зарядки LiFePO4 14.6V)',
+      specs: 'XT60E-M панельный (60А, позолоч. латунь) • Левый борт • ~55 грн',
+      desc: 'Силовой разъём для подключения сетевого зарядного устройства LiFePO4 14.6В / 4А. Во время зарядки программно блокирует движение моторов, чтобы не оторвать кабель!',
+      live: () => `Порт XT60: ${hw.chargerPlugged ? 'ПОДКЛЮЧЕНА ЗАРЯДКА 14.6В (+4.0А)' : 'СВОБОДЕН'} • АКБ: ${sim.soc.toFixed(1)}%`,
+      actions: [{ id: 'chargeToggle', label: () => hw.chargerPlugged ? 'Выдернуть вилку XT60' : 'Подключить зарядку 14.6В 4А' }]
+    },
+    fanRear: {
+      title: 'Вытяжной кулер 40×40×10 мм 12V + проволочный гриль',
+      specs: '40 × 40 × 10 мм • 12В / 0.12А • ~6500 об/мин • ~70 грн',
+      desc: 'Протягивает холодный воздух через переднюю ПВХ-сетку сквозь радиаторы BTS7960 и DC-DC наружу. При выключении температура драйверов и датчика DHT22 начинает расти быстрее!',
+      live: () => `Кулер 40мм: ${(hw.mainPower && hw.rearFanOn) ? 'КРУТИТСЯ (6500 об/м)' : 'ОСТАНОВЛЕН'} • T отсека: ${sim.sensors && sim.sensors.dht22 ? sim.sensors.dht22.tempC.toFixed(1) : '24.8'}°C`,
+      actions: [{ id: 'toggleRearFan', label: () => hw.rearFanOn ? 'Выключить вытяжной кулер' : 'Включить вытяжной кулер' }]
+    },
+    voltmeter: {
+      title: 'Цифровой мини-вольтметр 0.28" Red LED',
+      specs: '30 × 12 × 8 мм • 3 разряда • 4.5–30В • ~45 грн',
+      desc: 'Компактный 7-сегментный LED-индикатор в окне отсека: позволяет мгновенно оценить напряжение АКБ, просадку под нагрузкой, срабатывание E-Stop (STP) или режим зарядки (C14.x).',
+      live: () => `Экран 0.28": ${!hw.mainPower ? 'ПОГАШЕН' : (hw.estopPressed ? 'STP' : (faults.fuseBlown ? 'ERR' : sim.voltage.toFixed(2) + ' В'))}`
+    },
+    terminals: {
+      title: 'Клеммники TB-1504 + шины +12V/GND + разъёмы XT30/JST-SM',
+      specs: '2× TB-1504 (15А/600В) + латунные шины + XT30 + 6× клипс + 2× EMI-феррита',
+      desc: 'Аккуратная радиолюбительская коммутация: латунные шины распределяют питание 12 AWG, барьерные колодки TB-1504 разветвляют BTS7960 на 3 мотора борта, а XT30 и JST-SM позволяют снимать ноги без паяльника.',
+      live: () => `Ток шины L/R: ${sim.iSideL.toFixed(1)} А / ${sim.iSideR.toFixed(1)} А • Общий: ${Math.max(0, sim.current).toFixed(1)} А`
     },
     bayclimate: {
       title: 'Климат и аудит отсека: DHT22 + 2× NTC 10K + RTC DS3231',
@@ -1866,18 +2002,20 @@ window.MedBot = window.MedBot || {};
     medlock: {
       title: 'Электрозамок медбокса: Соленоид 12V LY-03 + MOSFET IRF520',
       specs: 'LY-03 12В/0.6А (27×29×18 мм) + модуль IRF520 (24×24 мм) • ~140 грн',
-      desc: 'Бюджетный электромагнитный замок с подпружиненным латунным язычком физически блокирует крышку с вакцинами в коридоре. Открывается кратковременным импульсом 12В через плату MOSFET IRF520 по команде «Відкрий бокс» или клавише O.',
+      desc: 'Бюджетный электромагнитный замок с подпружиненным латунным язычком физически блокирует крышку с вакцинами в коридоре. Открывается кратковременным импульсом 12В через плату MOSFET IRF520 по команде «Відкрий бокс» или кнопке MANUAL UNLOCK.',
       live: () => {
         const lk = sim.sensors && sim.sensors.medLock;
         if (!lk) return 'ЗАБЛОКИРОВАН';
         return `${lk.locked ? 'ЗАБЛОКИРОВАН (защёлка в пазу)' : 'РАЗБЛОКИРОВАН (язычок втянут)'} • Циклов: ${lk.cycles}`;
-      }
+      },
+      actions: [{ id: 'manualUnlock', label: () => cfg.lidTargetOpen ? 'Закрыть и заблокировать бокс' : 'Щёлкнуть соленоид (Открыть)' }]
     },
     audio: {
       title: 'Акустика: Динамик Ø40 мм 3Вт + MAX98357A + Buzzer 5V',
       specs: 'Динамик Ø40мм 4Ω/3Вт + I²S MAX98357A + активный Buzzer Ø12мм • ~150 грн',
       desc: 'Голосовые уведомления робота воспроизводятся с Raspberry Pi 5 через I²S-усилитель MAX98357A на динамик Ø40 мм за перфорацией золотого борта. Активная пищалка Buzzer 5V у ESP32 подаёт звуковой сигнал заднего хода и аварии холодовой цепи.',
-      live: () => `I²S MAX98357A: ГОТОВ • Buzzer 5V: ${(sim.vFwd < -0.05 || faults.fuseBlown) ? 'АКТИВЕН' : 'ОЖИДАНИЕ'}`
+      live: () => `I²S MAX98357A: ${hw.mainPower ? 'ГОТОВ' : 'ВЫКЛ'} • Buzzer 5V: ${(sim.vFwd < -0.05 || faults.fuseBlown || hw.estopPressed) ? 'АКТИВЕН' : 'ОЖИДАНИЕ'}`,
+      actions: [{ id: 'beepTest', label: 'Тестовый писк Buzzer 5V' }]
     },
     sideTof: {
       title: '2× Боковые лазерные ToF-датчики стен VL53L0X (GY-530)',
@@ -1896,9 +2034,10 @@ window.MedBot = window.MedBot || {};
       desc: 'Установлена в правом кармане под наклоном 22° для удобного доступа сверху. Позволяет подключить флешку/клавиатуру к Raspberry Pi 5 без разборки корпуса, вручную разблокировать замок LY-03 кнопкой MANUAL UNLOCK и видеть статус Wi-Fi / ROS 2.',
       live: () => {
         const lk = sim.sensors && sim.sensors.medLock;
-        const ros = faults.lidarFault ? 'WARN (LiDAR)' : 'ROS2 ONLINE';
-        return `USB 3.0: READY • UNLOCK: ${lk && !lk.locked ? 'ОТКРЫТ' : 'ЗАКРЫТ'} • Wi-Fi: -54dBm • ${ros}`;
-      }
+        const ros = !hw.mainPower ? 'OFF' : (faults.lidarFault ? 'WARN (LiDAR)' : 'ROS2 ONLINE');
+        return `USB 3.0: ${hw.mainPower ? 'READY' : 'OFF'} • UNLOCK: ${lk && !lk.locked ? 'ОТКРЫТ' : 'ЗАКРЫТ'} • ${ros}`;
+      },
+      actions: [{ id: 'manualUnlock', label: () => cfg.lidTargetOpen ? 'MANUAL LOCK (Закрыть бокс)' : 'НАЖАТЬ MANUAL UNLOCK' }]
     },
     cableDuct: {
       title: 'Боковые кабель-каналы с защитными съёмными крышками (26 × 22 мм)',
@@ -1956,7 +2095,7 @@ window.MedBot = window.MedBot || {};
 
   MB.Physics = {
     CONST, DYNO_GEO, WET_PATCH, ARENA_BOUNDS, CLINIC_WALLS, CLINIC_PROPS, PART_INFO,
-    cfg, input, faults, people,
+    cfg, input, faults, hw, people,
     get sim() { return sim; },
     get lidarHits() { return lidarHits; },
     get navTarget() { return navTarget; },

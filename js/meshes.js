@@ -149,17 +149,44 @@ window.MedBot = window.MedBot || {};
     ], segs || 30);
   }
 
-  function buildTubeMesh(gl, pts, radius, radSegs) {
+  function buildTubeMesh(gl, rawPts, radius, radSegs) {
     radSegs = radSegs || 8;
+    // Smooth Catmull-Rom spline subdivision -> realistic curved silicone wires with zero sharp kinks!
+    let pts = rawPts;
+    if (rawPts.length >= 3) {
+      pts = [];
+      const sub = 5;
+      for (let i = 0; i < rawPts.length - 1; i++) {
+        const p0 = rawPts[Math.max(0, i - 1)];
+        const p1 = rawPts[i];
+        const p2 = rawPts[i + 1];
+        const p3 = rawPts[Math.min(rawPts.length - 1, i + 2)];
+        for (let s = 0; s < sub; s++) {
+          const t = s / sub, t2 = t * t, t3 = t2 * t;
+          const x = 0.5 * ((2*p1[0]) + (-p0[0]+p2[0])*t + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2 + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3);
+          const y = 0.5 * ((2*p1[1]) + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3);
+          const z = 0.5 * ((2*p1[2]) + (-p0[2]+p2[2])*t + (2*p0[2]-5*p1[2]+4*p2[2]-p3[2])*t2 + (-p0[2]+3*p1[2]-3*p2[2]+p3[2])*t3);
+          pts.push([x, y, z]);
+        }
+      }
+      pts.push(rawPts[rawPts.length - 1]);
+    }
     const p = [], n = [], u = [], idx = [];
+    // Parallel-transport frame prevents sudden twisting on 90-degree vertical bends!
+    let bx = 0, by = 0, bz = 1;
     for (let i = 0; i < pts.length; i++) {
       const cur = pts[i], prev = pts[Math.max(0, i-1)], next = pts[Math.min(pts.length-1, i+1)];
       let tx = next[0]-prev[0], ty = next[1]-prev[1], tz = next[2]-prev[2];
       const tl = Math.hypot(tx, ty, tz) || 1;
       tx /= tl; ty /= tl; tz /= tl;
-      let rx = 0, ry = 0, rz = 1;
-      if (Math.abs(tz) > 0.9) { rx = 1; ry = 0; rz = 0; }
-      let bx = ty*rz - tz*ry, by = tz*rx - tx*rz, bz = tx*ry - ty*rx;
+      if (i === 0) {
+        let rx = 0, ry = 0, rz = 1;
+        if (Math.abs(tz) > 0.88) { rx = 1; ry = 0; rz = 0; }
+        bx = ty*rz - tz*ry; by = tz*rx - tx*rz; bz = tx*ry - ty*rx;
+      } else {
+        const dot = bx*tx + by*ty + bz*tz;
+        bx -= tx*dot; by -= ty*dot; bz -= tz*dot;
+      }
       const bl = Math.hypot(bx, by, bz) || 1;
       bx /= bl; by /= bl; bz /= bl;
       const nx = by*tz - bz*ty, ny = bz*tx - bx*tz, nz = bx*ty - by*tx;
@@ -218,80 +245,77 @@ window.MedBot = window.MedBot || {};
         [0,0, 26,0, 26,22, 0,22],
         [0,1,2, 0,2,3]
       ),
-      // ==================== UPPER DECK & EXTERNAL SENSOR WIRING (ZERO FLOATING ENDS!) ====================
-      // RPLIDAR C1 USB cable -> hugs gold mast through both zip-ties -> plugs straight into RPi 5 USB 2.0 port!
-      cableLidar:   buildTubeMesh(gl, [[0.148,-0.055,0.405],[0.145,-0.046,0.340],[0.148,-0.044,0.250],[0.148,-0.044,0.165],[0.156,-0.032,0.084],[0.194,0.015,0.082],[0.198,0.056,0.085],[0.184,0.056,0.085]], 0.0040, 8),
-      // Logitech C270 USB cable -> hugs gold mast through both zip-ties -> plugs straight into RPi 5 USB 3.0 blue port!
-      cableCam:     buildTubeMesh(gl, [[0.178,-0.040,0.342],[0.152,-0.032,0.295],[0.150,-0.036,0.250],[0.150,-0.036,0.165],[0.162,-0.015,0.082],[0.200,0.038,0.082],[0.200,0.075,0.085],[0.184,0.075,0.085]], 0.0038, 8),
-      // Iconic front tray silicone power/data harness loops -> enter & exit through real black rubber deck grommets (z=0.064)!
-      cableRedLoop: buildTubeMesh(gl, [[0.035,0.170,0.064],[0.038,0.174,0.086],[0.160,0.176,0.098],[0.208,0.136,0.100],[0.214,0.040,0.098],[0.210,-0.090,0.098],[0.176,-0.166,0.098],[0.038,-0.174,0.086],[0.035,-0.170,0.064]], 0.0054, 8),
-      cableRedLoop2:buildTubeMesh(gl, [[0.048,0.168,0.064],[0.052,0.170,0.096],[0.155,0.171,0.110],[0.202,0.130,0.110],[0.208,0.040,0.108],[0.204,-0.088,0.108],[0.170,-0.160,0.108],[0.052,-0.170,0.096],[0.048,-0.168,0.064]], 0.0044, 8),
-      cableBlueLoop:buildTubeMesh(gl, [[0.022,0.164,0.064],[0.026,0.165,0.084],[0.155,0.165,0.092],[0.196,0.125,0.094],[0.202,0.040,0.092],[0.198,-0.085,0.092],[0.165,-0.155,0.092],[0.026,-0.165,0.084],[0.022,-0.164,0.064]], 0.0050, 8),
-      // MC-38 magnetic reed switch twin white wire -> hugs side of box cleanly down onto deck & into rubber grommet!
-      wireReedMc38: buildTubeMesh(gl, [[0.036,0.129,0.256],[0.026,0.131,0.244],[0.024,0.131,0.165],[0.024,0.132,0.082],[0.040,0.148,0.072],[0.058,0.156,0.071],[0.058,0.156,0.062]], 0.0018, 6),
-      // DS18B20 waterproof 1-Wire probe cable -> exits PG7 gland -> hugs box front down into deck rubber grommet!
-      wireDs18b20:  buildTubeMesh(gl, [[0.099,-0.052,0.232],[0.114,-0.054,0.222],[0.116,-0.060,0.155],[0.112,-0.072,0.082],[0.112,-0.102,0.072],[0.112,-0.105,0.062]], 0.0026, 7),
-      // W3230 digital thermometer NTC probe curve into box rim + power cable down front face into deck grommet!
-      wireW3230Prb: buildTubeMesh(gl, [[0.095,0.042,0.250],[0.094,0.042,0.264],[0.082,0.042,0.267],[0.068,0.042,0.254]], 0.0018, 6),
-      wireW3230Pwr: buildTubeMesh(gl, [[0.096,0.042,0.214],[0.100,0.042,0.150],[0.102,0.042,0.080],[0.102,0.042,0.062]], 0.0018, 6),
-      // 3× HC-SR04 4-wire ribbons -> run flat on deck surface straight into 3 front rubber deck grommets!
-      wireSonarL:   buildTubeMesh(gl, [[0.273,0.164,0.074],[0.260,0.157,0.071],[0.246,0.148,0.071],[0.246,0.148,0.062]], 0.0020, 6),
-      wireSonarC:   buildTubeMesh(gl, [[0.290,0.000,0.074],[0.272,0.000,0.071],[0.252,0.000,0.071],[0.252,0.000,0.062]], 0.0020, 6),
-      wireSonarR:   buildTubeMesh(gl, [[0.273,-0.164,0.074],[0.260,-0.157,0.071],[0.246,-0.148,0.071],[0.246,-0.148,0.062]], 0.0020, 6),
-      // Rear Wi-Fi SMA antenna RG174 black coax -> hugs inner left tray wall cleanly down into deck grommet!
-      wireWifiCoax: buildTubeMesh(gl, [[-0.264,0.184,0.115],[-0.250,0.176,0.110],[-0.248,0.175,0.074],[-0.165,0.172,0.072],[-0.160,0.168,0.062]], 0.0022, 6),
+      // ==================== UPPER DECK & EXTERNAL SENSOR WIRING (TRUE 1:1 REAL AWG SCALE + SMOOTH SPLINES!) ====================
+      // Shielded USB cables (Ø3.0 mm -> r=0.00150): RPLIDAR C1 & Logitech C270 -> RPi 5 USB ports
+      cableLidar:   buildTubeMesh(gl, [[0.148,-0.055,0.405],[0.145,-0.046,0.340],[0.148,-0.044,0.250],[0.148,-0.044,0.165],[0.156,-0.032,0.084],[0.194,0.015,0.082],[0.198,0.056,0.085],[0.184,0.056,0.085]], 0.00155, 8),
+      cableCam:     buildTubeMesh(gl, [[0.178,-0.040,0.342],[0.152,-0.032,0.295],[0.150,-0.036,0.250],[0.150,-0.036,0.165],[0.162,-0.015,0.082],[0.200,0.038,0.082],[0.200,0.075,0.085],[0.184,0.075,0.085]], 0.00145, 8),
+      // Front tray braided silicone power/data harness loops (Ø5.0 / 4.2 / 4.6 mm -> true real harness scale!)
+      cableRedLoop: buildTubeMesh(gl, [[0.035,0.170,0.064],[0.038,0.174,0.086],[0.160,0.176,0.098],[0.208,0.136,0.100],[0.214,0.040,0.098],[0.210,-0.090,0.098],[0.176,-0.166,0.098],[0.038,-0.174,0.086],[0.035,-0.170,0.064]], 0.00255, 8),
+      cableRedLoop2:buildTubeMesh(gl, [[0.048,0.168,0.064],[0.052,0.170,0.096],[0.155,0.171,0.110],[0.202,0.130,0.110],[0.208,0.040,0.108],[0.204,-0.088,0.108],[0.170,-0.160,0.108],[0.052,-0.170,0.096],[0.048,-0.168,0.064]], 0.00210, 8),
+      cableBlueLoop:buildTubeMesh(gl, [[0.022,0.164,0.064],[0.026,0.165,0.084],[0.155,0.165,0.092],[0.196,0.125,0.094],[0.202,0.040,0.092],[0.198,-0.085,0.092],[0.165,-0.155,0.092],[0.026,-0.165,0.084],[0.022,-0.164,0.064]], 0.00235, 8),
+      // Fine 26 AWG MC-38 twin white lead (Ø1.4 mm), 20 AWG DS18B20 PVC probe (Ø2.8 mm), 26 AWG W3230 NTC/pwr (Ø1.4 mm)
+      wireReedMc38: buildTubeMesh(gl, [[0.036,0.129,0.256],[0.026,0.131,0.244],[0.024,0.131,0.165],[0.024,0.132,0.082],[0.040,0.148,0.072],[0.058,0.156,0.071],[0.058,0.156,0.062]], 0.00072, 6),
+      wireDs18b20:  buildTubeMesh(gl, [[0.099,-0.052,0.232],[0.114,-0.054,0.222],[0.116,-0.060,0.155],[0.112,-0.072,0.082],[0.112,-0.102,0.072],[0.112,-0.105,0.062]], 0.00140, 7),
+      wireW3230Prb: buildTubeMesh(gl, [[0.095,0.042,0.250],[0.094,0.042,0.264],[0.082,0.042,0.267],[0.068,0.042,0.254]], 0.00072, 6),
+      wireW3230Pwr: buildTubeMesh(gl, [[0.096,0.042,0.214],[0.100,0.042,0.150],[0.102,0.042,0.080],[0.102,0.042,0.062]], 0.00078, 6),
+      // 24 AWG 4-wire HC-SR04 ribbons (Ø1.8 mm) & RG174 Wi-Fi coax (Ø2.4 mm)
+      wireSonarL:   buildTubeMesh(gl, [[0.273,0.164,0.074],[0.260,0.157,0.071],[0.246,0.148,0.071],[0.246,0.148,0.062]], 0.00090, 6),
+      wireSonarC:   buildTubeMesh(gl, [[0.290,0.000,0.074],[0.272,0.000,0.071],[0.252,0.000,0.071],[0.252,0.000,0.062]], 0.00090, 6),
+      wireSonarR:   buildTubeMesh(gl, [[0.273,-0.164,0.074],[0.260,-0.157,0.071],[0.246,-0.148,0.071],[0.246,-0.148,0.062]], 0.00090, 6),
+      wireWifiCoax: buildTubeMesh(gl, [[-0.264,0.184,0.115],[-0.250,0.176,0.110],[-0.248,0.175,0.074],[-0.165,0.172,0.072],[-0.160,0.168,0.062]], 0.00120, 6),
 
-      // ==================== 1:1 INTERNAL POWER BAY WIRING (100% POINT-TO-POINT ELECTRICALLY TRUE!) ====================
-      // Main +12V chain: Battery +12V -> 30A Blade Fuse -> +12V Brass Busbar!
-      wireBatPos:   buildTubeMesh(gl, [[0.004,0.032,0.038],[0.036,0.032,0.026],[0.058,0.024,-0.010],[0.076,0.018,-0.038]], 0.0042, 8),
-      wireFuseBus:  buildTubeMesh(gl, [[0.076,0.038,-0.038],[0.077,0.068,-0.044],[0.078,0.095,-0.042]], 0.0042, 8),
-      // Main GND chain: Battery GND -> 50A/75mV Shunt (Battery M6) -> Shunt (Load M6) -> GND Brass Busbar!
-      wireBatNeg:   buildTubeMesh(gl, [[0.004,-0.032,0.038],[0.036,-0.032,0.024],[0.058,-0.024,-0.010],[0.076,-0.020,-0.037]], 0.0042, 8),
-      wireShuntGnd: buildTubeMesh(gl, [[0.076,-0.060,-0.037],[0.077,-0.082,-0.042],[0.078,-0.095,-0.042]], 0.0042, 8),
-      // INA226 4-wire Kelvin differential sense pair + I2C bus to ESP32!
-      wireInaSensA: buildTubeMesh(gl, [[0.068,-0.027,-0.043],[0.056,-0.048,-0.046],[0.047,-0.080,-0.043]], 0.0018, 6),
-      wireInaSensB: buildTubeMesh(gl, [[0.068,-0.053,-0.043],[0.058,-0.068,-0.046],[0.042,-0.080,-0.043]], 0.0018, 6),
-      wireInaI2c:   buildTubeMesh(gl, [[0.032,-0.088,-0.046],[-0.015,-0.118,-0.052],[-0.118,-0.116,-0.052],[-0.155,-0.020,-0.052],[-0.172,0.066,-0.042]], 0.0022, 6),
-      // BOTH +12V (Red) & GND (Black) 12AWG Power Feeds to BOTH BTS7960 Left & BTS7960 Right!
-      wireBusBtsLP: buildTubeMesh(gl, [[0.078,0.117,-0.042],[0.108,0.126,-0.042],[0.136,0.123,-0.014]], 0.0036, 7),
-      wireBusBtsLN: buildTubeMesh(gl, [[0.078,-0.105,-0.042],[0.102,-0.070,-0.055],[0.102,0.055,-0.055],[0.115,0.108,-0.040],[0.136,0.113,-0.014]], 0.0034, 7),
-      wireBusBtsRP: buildTubeMesh(gl, [[0.078,0.105,-0.042],[0.108,0.065,-0.053],[0.108,-0.065,-0.053],[0.118,-0.095,-0.038],[0.136,-0.093,-0.014]], 0.0034, 7),
-      wireBusBtsRN: buildTubeMesh(gl, [[0.078,-0.117,-0.042],[0.108,-0.126,-0.042],[0.136,-0.103,-0.014]], 0.0036, 7),
-      // Motor Output M+/M- Heavy Pairs: BTS7960 L/R -> Left & Right Hull Side Pass-Through Grommets!
-      wireMotOutL1: buildTubeMesh(gl, [[0.136,0.103,-0.014],[0.122,0.146,-0.022],[0.090,0.160,-0.022],[0.060,0.168,-0.018]], 0.0032, 7),
-      wireMotOutL2: buildTubeMesh(gl, [[0.136,0.093,-0.014],[0.118,0.140,-0.028],[0.088,0.156,-0.026],[0.060,0.168,-0.022]], 0.0032, 7),
-      wireMotOutR1: buildTubeMesh(gl, [[0.136,-0.113,-0.014],[0.122,-0.146,-0.022],[0.090,-0.160,-0.022],[0.060,-0.168,-0.018]], 0.0032, 7),
-      wireMotOutR2: buildTubeMesh(gl, [[0.136,-0.123,-0.014],[0.118,-0.140,-0.028],[0.088,-0.156,-0.026],[0.060,-0.168,-0.022]], 0.0032, 7),
-      // DC-DC 12V->5V Input & 5V Regulated Rail directly up into RPi 5 USB-C Power Port!
-      wireBusDcdcR: buildTubeMesh(gl, [[0.078,0.095,-0.042],[0.104,0.048,-0.048],[0.123,0.014,-0.046]], 0.0030, 7),
-      wireBusDcdcB: buildTubeMesh(gl, [[0.078,-0.095,-0.042],[0.104,-0.048,-0.048],[0.123,-0.014,-0.046]], 0.0030, 7),
-      wireDcdcRpi:  buildTubeMesh(gl, [[0.186,0.014,-0.044],[0.194,0.036,-0.012],[0.182,0.056,0.040],[0.162,0.056,0.075]], 0.0032, 7),
-      // ESP32 PWM L/R Control Harnesses, USB-C Data to RPi 5, MPU-6050 I2C & Hall Encoder Bundles!
-      wireEspPwm:   buildTubeMesh(gl, [[-0.165,0.110,-0.042],[-0.118,0.142,-0.048],[0.010,0.150,-0.050],[0.108,0.148,-0.044],[0.168,0.112,-0.019]], 0.0026, 7),
-      wireEspPwmR:  buildTubeMesh(gl, [[-0.165,0.066,-0.042],[-0.138,-0.072,-0.052],[0.010,-0.148,-0.052],[0.112,-0.146,-0.044],[0.168,-0.112,-0.019]], 0.0026, 7),
-      wireEspUsb:   buildTubeMesh(gl, [[-0.167,0.088,-0.042],[-0.125,0.098,-0.020],[0.045,0.098,0.038],[0.145,0.094,0.078],[0.180,0.094,0.082]], 0.0028, 7),
-      wireImuI2c:   buildTubeMesh(gl, [[-0.190,-0.007,-0.051],[-0.190,0.025,-0.053],[-0.190,0.065,-0.042]], 0.0020, 6),
-      wireHallL:    buildTubeMesh(gl, [[-0.135,0.168,-0.018],[-0.142,0.148,-0.042],[-0.180,0.111,-0.042]], 0.0024, 6),
-      wireHallR:    buildTubeMesh(gl, [[-0.135,-0.168,-0.018],[-0.145,-0.135,-0.050],[-0.168,-0.045,-0.052],[-0.182,0.065,-0.042]], 0.0024, 6),
-      // Rear Panel Safety & Auxiliary Wiring: E-Stop Loop, XT60 Charge Port + Switch, & 40mm Exhaust Fan!
-      wireEstopA:   buildTubeMesh(gl, [[-0.222,-0.076,0.006],[-0.195,-0.076,-0.048],[-0.128,-0.082,-0.054],[0.035,-0.060,-0.054],[0.070,0.018,-0.044]], 0.0034, 7),
-      wireEstopB:   buildTubeMesh(gl, [[-0.222,-0.086,0.006],[-0.198,-0.092,-0.048],[-0.128,-0.096,-0.054],[0.032,-0.070,-0.054],[0.072,0.038,-0.044]], 0.0034, 7),
-      wireXt60Pos:  buildTubeMesh(gl, [[-0.220,0.152,-0.025],[-0.180,0.152,-0.025],[-0.115,0.154,-0.052],[0.030,0.152,-0.052],[0.078,0.124,-0.042]], 0.0030, 7),
-      wireXt60Neg:  buildTubeMesh(gl, [[-0.220,0.145,-0.030],[-0.175,0.136,-0.054],[-0.128,-0.128,-0.054],[0.030,-0.134,-0.054],[0.078,-0.124,-0.042]], 0.0030, 7),
-      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.060,-0.012],[-0.228,0.092,-0.048],[-0.180,0.144,-0.030]], 0.0018, 6),
-      // New Radio-Amateur Interior Wiring (NTC 10K heatsinks, DHT22, DS3231 RTC, BMS balance, LY-03 Lock, MAX98357A Speaker!)
-      wireNtcL:     buildTubeMesh(gl, [[0.155,0.080,-0.036],[0.118,0.078,-0.052],[0.010,0.136,-0.054],[-0.120,0.134,-0.054],[-0.175,0.068,-0.042]], 0.0016, 6),
-      wireNtcR:     buildTubeMesh(gl, [[0.155,-0.080,-0.036],[0.118,-0.078,-0.052],[0.010,-0.140,-0.054],[-0.125,-0.135,-0.054],[-0.172,0.068,-0.042]], 0.0016, 6),
-      wireDht22:    buildTubeMesh(gl, [[-0.215,-0.132,-0.044],[-0.212,-0.055,-0.054],[-0.188,0.066,-0.042]], 0.0018, 6),
-      wireRtcI2c:   buildTubeMesh(gl, [[-0.195,-0.056,-0.048],[-0.195,0.005,-0.054],[-0.195,0.065,-0.042]], 0.0018, 6),
-      wireBmsBal:   buildTubeMesh(gl, [[-0.035,0.008,0.036],[-0.022,0.022,0.036],[-0.014,0.038,0.028]], 0.0024, 6),
-      wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.0018, 6),
-      wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.0020, 6),
-      // Side Pocket Upgrades: Service Panel USB 3.0 & Control Harness + 2× Side VL53L0X ToF I2C Leads (all routed inside side cable ducts!)
-      wireSrvUsb:   buildTubeMesh(gl, [[-0.036,-0.145,0.106],[-0.036,-0.172,0.082],[0.030,-0.172,0.082],[0.094,-0.172,0.088],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.0032, 7),
-      wireSrvCtrl:  buildTubeMesh(gl, [[0.012,-0.145,0.106],[0.012,-0.172,0.080],[0.035,-0.168,0.074],[0.035,-0.168,0.063]], 0.0020, 6),
-      wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.0018, 6),
-      wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.0018, 6)
+      // ==================== 1:1 INTERNAL POWER BAY WIRING (TRUE AWG SILICONE GAUGES!) ====================
+      // 12 AWG (4.0 mm², Ø4.3 mm -> r=0.00215) Main Battery +12V & GND High-Current Bus Feeds
+      wireBatPos:   buildTubeMesh(gl, [[0.004,0.032,0.038],[0.036,0.032,0.026],[0.058,0.024,-0.010],[0.076,0.018,-0.038]], 0.00220, 8),
+      wireFuseBus:  buildTubeMesh(gl, [[0.076,0.038,-0.038],[0.077,0.068,-0.044],[0.078,0.095,-0.042]], 0.00220, 8),
+      wireBatNeg:   buildTubeMesh(gl, [[0.004,-0.032,0.038],[0.036,-0.032,0.024],[0.058,-0.024,-0.010],[0.076,-0.020,-0.037]], 0.00220, 8),
+      wireShuntGnd: buildTubeMesh(gl, [[0.076,-0.060,-0.037],[0.077,-0.082,-0.042],[0.078,-0.095,-0.042]], 0.00220, 8),
+      // 26 AWG (Ø1.3 mm -> r=0.00065) INA226 Kelvin sense leads & I2C ribbon
+      wireInaSensA: buildTubeMesh(gl, [[0.068,-0.027,-0.043],[0.056,-0.048,-0.046],[0.047,-0.080,-0.043]], 0.00065, 6),
+      wireInaSensB: buildTubeMesh(gl, [[0.068,-0.053,-0.043],[0.058,-0.068,-0.046],[0.042,-0.080,-0.043]], 0.00065, 6),
+      wireInaI2c:   buildTubeMesh(gl, [[0.032,-0.088,-0.046],[-0.015,-0.118,-0.052],[-0.118,-0.116,-0.052],[-0.155,-0.020,-0.052],[-0.172,0.066,-0.042]], 0.00078, 6),
+      // 12-14 AWG (Ø3.8 mm -> r=0.00190) BTS7960 B+/B- Power Feeds
+      wireBusBtsLP: buildTubeMesh(gl, [[0.078,0.117,-0.042],[0.108,0.126,-0.042],[0.136,0.123,-0.014]], 0.00195, 7),
+      wireBusBtsLN: buildTubeMesh(gl, [[0.078,-0.105,-0.042],[0.102,-0.070,-0.055],[0.102,0.055,-0.055],[0.115,0.108,-0.040],[0.136,0.113,-0.014]], 0.00185, 7),
+      wireBusBtsRP: buildTubeMesh(gl, [[0.078,0.105,-0.042],[0.108,0.065,-0.053],[0.108,-0.065,-0.053],[0.118,-0.095,-0.038],[0.136,-0.093,-0.014]], 0.00185, 7),
+      wireBusBtsRN: buildTubeMesh(gl, [[0.078,-0.117,-0.042],[0.108,-0.126,-0.042],[0.136,-0.103,-0.014]], 0.00195, 7),
+      // 14 AWG (Ø3.4 mm -> r=0.00170) Motor Output M+/M- Pairs -> Side Grommets
+      wireMotOutL1: buildTubeMesh(gl, [[0.136,0.103,-0.014],[0.122,0.146,-0.022],[0.090,0.160,-0.022],[0.060,0.168,-0.018]], 0.00170, 7),
+      wireMotOutL2: buildTubeMesh(gl, [[0.136,0.093,-0.014],[0.118,0.140,-0.028],[0.088,0.156,-0.026],[0.060,0.168,-0.022]], 0.00170, 7),
+      wireMotOutR1: buildTubeMesh(gl, [[0.136,-0.113,-0.014],[0.122,-0.146,-0.022],[0.090,-0.160,-0.022],[0.060,-0.168,-0.018]], 0.00170, 7),
+      wireMotOutR2: buildTubeMesh(gl, [[0.136,-0.123,-0.014],[0.118,-0.140,-0.028],[0.088,-0.156,-0.026],[0.060,-0.168,-0.022]], 0.00170, 7),
+      // 18 AWG (Ø2.6 mm -> r=0.00135) DC-DC 12V->5V Input & Regulated 5V Rail -> RPi 5
+      wireBusDcdcR: buildTubeMesh(gl, [[0.078,0.095,-0.042],[0.104,0.048,-0.048],[0.123,0.014,-0.046]], 0.00140, 7),
+      wireBusDcdcB: buildTubeMesh(gl, [[0.078,-0.095,-0.042],[0.104,-0.048,-0.048],[0.123,-0.014,-0.046]], 0.00140, 7),
+      wireDcdcRpi:  buildTubeMesh(gl, [[0.186,0.014,-0.044],[0.194,0.036,-0.012],[0.182,0.056,0.040],[0.162,0.056,0.075]], 0.00145, 7),
+      // 22 AWG Signal Looms (Ø1.9 mm -> r=0.00095) & Shielded USB-C (Ø2.8 mm -> r=0.00140)
+      wireEspPwm:   buildTubeMesh(gl, [[-0.165,0.110,-0.042],[-0.118,0.142,-0.048],[0.010,0.150,-0.050],[0.108,0.148,-0.044],[0.168,0.112,-0.019]], 0.00100, 7),
+      wireEspPwmR:  buildTubeMesh(gl, [[-0.165,0.066,-0.042],[-0.138,-0.072,-0.052],[0.010,-0.148,-0.052],[0.112,-0.146,-0.044],[0.168,-0.112,-0.019]], 0.00100, 7),
+      wireEspUsb:   buildTubeMesh(gl, [[-0.167,0.088,-0.042],[-0.125,0.098,-0.020],[0.045,0.098,0.038],[0.145,0.094,0.078],[0.180,0.094,0.082]], 0.00140, 7),
+      wireImuI2c:   buildTubeMesh(gl, [[-0.190,-0.007,-0.051],[-0.190,0.025,-0.053],[-0.190,0.065,-0.042]], 0.00072, 6),
+      wireHallL:    buildTubeMesh(gl, [[-0.135,0.168,-0.018],[-0.142,0.148,-0.042],[-0.180,0.111,-0.042]], 0.00095, 6),
+      wireHallR:    buildTubeMesh(gl, [[-0.135,-0.168,-0.018],[-0.145,-0.135,-0.050],[-0.168,-0.045,-0.052],[-0.182,0.065,-0.042]], 0.00095, 6),
+      // 14 AWG Safety & Charge Lines (Ø3.2 mm -> r=0.00160) & 24 AWG Fan Lead (Ø1.4 mm -> r=0.00070)
+      wireEstopA:   buildTubeMesh(gl, [[-0.222,-0.076,0.006],[-0.195,-0.076,-0.048],[-0.128,-0.082,-0.054],[0.035,-0.060,-0.054],[0.070,0.018,-0.044]], 0.00165, 7),
+      wireEstopB:   buildTubeMesh(gl, [[-0.222,-0.086,0.006],[-0.198,-0.092,-0.048],[-0.128,-0.096,-0.054],[0.032,-0.070,-0.054],[0.072,0.038,-0.044]], 0.00165, 7),
+      wireXt60Pos:  buildTubeMesh(gl, [[-0.220,0.152,-0.025],[-0.180,0.152,-0.025],[-0.115,0.154,-0.052],[0.030,0.152,-0.052],[0.078,0.124,-0.042]], 0.00155, 7),
+      wireXt60Neg:  buildTubeMesh(gl, [[-0.220,0.145,-0.030],[-0.175,0.136,-0.054],[-0.128,-0.128,-0.054],[0.030,-0.134,-0.054],[0.078,-0.124,-0.042]], 0.00155, 7),
+      wireFanPwr:   buildTubeMesh(gl, [[-0.242,0.060,-0.012],[-0.228,0.092,-0.048],[-0.180,0.144,-0.030]], 0.00072, 6),
+      // 26 AWG Sensor Leads (NTC 10K, DHT22, DS3231, BMS Balance, LY-03 Lock, MAX98357A Speaker)
+      wireNtcL:     buildTubeMesh(gl, [[0.155,0.080,-0.036],[0.118,0.078,-0.052],[0.010,0.136,-0.054],[-0.120,0.134,-0.054],[-0.175,0.068,-0.042]], 0.00062, 6),
+      wireNtcR:     buildTubeMesh(gl, [[0.155,-0.080,-0.036],[0.118,-0.078,-0.052],[0.010,-0.140,-0.054],[-0.125,-0.135,-0.054],[-0.172,0.068,-0.042]], 0.00062, 6),
+      wireDht22:    buildTubeMesh(gl, [[-0.215,-0.132,-0.044],[-0.212,-0.055,-0.054],[-0.188,0.066,-0.042]], 0.00070, 6),
+      wireRtcI2c:   buildTubeMesh(gl, [[-0.195,-0.056,-0.048],[-0.195,0.005,-0.054],[-0.195,0.065,-0.042]], 0.00070, 6),
+      wireBmsBal:   buildTubeMesh(gl, [[-0.035,0.008,0.036],[-0.022,0.022,0.036],[-0.014,0.038,0.028]], 0.00105, 6),
+      wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.00080, 6),
+      wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.00082, 6),
+      // Side Pocket Wiring: Shielded USB 3.0 (Ø3.1 mm -> r=0.00155), Control Loom, & 2× Side VL53L0X ToF I2C Leads
+      wireSrvUsb:   buildTubeMesh(gl, [[-0.036,-0.145,0.106],[-0.036,-0.172,0.082],[0.030,-0.172,0.082],[0.094,-0.172,0.088],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.00155, 7),
+      wireSrvCtrl:  buildTubeMesh(gl, [[0.012,-0.145,0.106],[0.012,-0.172,0.080],[0.035,-0.168,0.074],[0.035,-0.168,0.063]], 0.00085, 6),
+      wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
+      wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
+      // External 14.6V 4A LiFePO4 Charger Cable plugged into XT60 port when charging!
+      wireCharger:  buildTubeMesh(gl, [[-0.220,0.184,-0.025],[-0.225,0.235,-0.038],[-0.255,0.285,-0.095],[-0.310,0.340,-0.165]], 0.00220, 7)
     };
 
     const textures = {
@@ -933,31 +957,33 @@ window.MedBot = window.MedBot || {};
     oledCanvas.width = 256; oledCanvas.height = 128;
     const oledCtx = oledCanvas.getContext('2d');
     let lastOledStr = '';
-    function updateOledTex(sim) {
+    function updateOledTex(sim, powerOff) {
       if (!sim) return;
       const sn = sim.sensors ? sim.sensors.sonar : null;
       const cCm = sn ? sn[1].cm : 120;
       const lidOk = !sim.sensors || sim.sensors.reedMc38.closed;
-      const key = `${Math.round(sim.soc)}_${sim.voltage.toFixed(1)}_${sim.current.toFixed(1)}_${Math.round(cCm/5)}_${lidOk?1:0}`;
+      const key = powerOff ? 'OFF' : `${Math.round(sim.soc)}_${sim.voltage.toFixed(1)}_${sim.current.toFixed(1)}_${Math.round(cCm/5)}_${lidOk?1:0}`;
       if (key === lastOledStr) return;
       lastOledStr = key;
       oledCtx.fillStyle = '#03060c'; oledCtx.fillRect(0, 0, 256, 128);
-      // Top yellow OLED pixel band (classic SSD1306 yellow/blue dual-zone OLED!)
-      oledCtx.fillStyle = '#fde047';
-      oledCtx.font = 'bold 22px monospace'; oledCtx.textAlign = 'left';
-      oledCtx.fillText(`ROS2 OK`, 10, 26);
-      oledCtx.textAlign = 'right';
-      oledCtx.fillText(`${Math.round(sim.soc)}%`, 246, 26);
-      oledCtx.fillStyle = '#1e293b'; oledCtx.fillRect(0, 34, 256, 3);
-      // Bottom glowing cyan OLED pixel band
-      oledCtx.fillStyle = '#38bdf8'; oledCtx.textAlign = 'left';
-      oledCtx.font = 'bold 26px monospace';
-      oledCtx.fillText(`${sim.voltage.toFixed(1)}V ${sim.current.toFixed(1)}A`, 10, 72);
-      oledCtx.font = 'bold 20px monospace';
-      oledCtx.fillText(`SON:${cCm}cm`, 10, 110);
-      oledCtx.textAlign = 'right';
-      oledCtx.fillStyle = lidOk ? '#38bdf8' : '#ef4444';
-      oledCtx.fillText(lidOk ? 'LID:OK' : 'LID:OPN', 246, 110);
+      if (!powerOff) {
+        // Top yellow OLED pixel band (classic SSD1306 yellow/blue dual-zone OLED!)
+        oledCtx.fillStyle = '#fde047';
+        oledCtx.font = 'bold 22px monospace'; oledCtx.textAlign = 'left';
+        oledCtx.fillText(`ROS2 OK`, 10, 26);
+        oledCtx.textAlign = 'right';
+        oledCtx.fillText(`${Math.round(sim.soc)}%`, 246, 26);
+        oledCtx.fillStyle = '#1e293b'; oledCtx.fillRect(0, 34, 256, 3);
+        // Bottom glowing cyan OLED pixel band
+        oledCtx.fillStyle = '#38bdf8'; oledCtx.textAlign = 'left';
+        oledCtx.font = 'bold 26px monospace';
+        oledCtx.fillText(`${sim.voltage.toFixed(1)}V ${sim.current.toFixed(1)}A`, 10, 72);
+        oledCtx.font = 'bold 20px monospace';
+        oledCtx.fillText(`SON:${cCm}cm`, 10, 110);
+        oledCtx.textAlign = 'right';
+        oledCtx.fillStyle = lidOk ? '#38bdf8' : '#ef4444';
+        oledCtx.fillText(lidOk ? 'LID:OK' : 'LID:OPN', 246, 110);
+      }
 
       gl.bindTexture(gl.TEXTURE_2D, textures.oled);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, oledCanvas);
@@ -972,17 +998,19 @@ window.MedBot = window.MedBot || {};
     vLedCanvas.width = 192; vLedCanvas.height = 96;
     const vLedCtx = vLedCanvas.getContext('2d');
     let lastVLedStr = '';
-    function updateVoltLedTex(voltage, fuseBlown) {
-      const s = fuseBlown ? 'ERR' : voltage.toFixed(1);
+    function updateVoltLedTex(voltage, fuseBlown, powerOff, estop, charging) {
+      const s = powerOff ? 'OFF' : (estop ? 'STP' : (fuseBlown ? 'ERR' : (charging ? 'C' + voltage.toFixed(1) : voltage.toFixed(1))));
       if (s === lastVLedStr) return;
       lastVLedStr = s;
       vLedCtx.fillStyle = '#07080c'; vLedCtx.fillRect(0, 0, 192, 96);
       vLedCtx.strokeStyle = '#334155'; vLedCtx.lineWidth = 4; vLedCtx.strokeRect(3, 3, 186, 90);
-      vLedCtx.shadowColor = '#ff2222'; vLedCtx.shadowBlur = 14;
-      vLedCtx.fillStyle = '#ff3b30';
-      vLedCtx.font = 'bold 58px monospace'; vLedCtx.textAlign = 'center';
-      vLedCtx.fillText(s, 96, 68);
-      vLedCtx.shadowBlur = 0;
+      if (!powerOff) {
+        vLedCtx.shadowColor = charging ? '#22c55e' : '#ff2222'; vLedCtx.shadowBlur = 14;
+        vLedCtx.fillStyle = charging ? '#4ade80' : '#ff3b30';
+        vLedCtx.font = 'bold 54px monospace'; vLedCtx.textAlign = 'center';
+        vLedCtx.fillText(s, 96, 68);
+        vLedCtx.shadowBlur = 0;
+      }
       gl.bindTexture(gl.TEXTURE_2D, textures.voltLed);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vLedCanvas);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);

@@ -49,12 +49,82 @@
   }
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
+  // ==================== INTERACTIVE HARDWARE ACTIONS (REAL LOGIC + SOUND!) ====================
+  function runHardwareAction(actId) {
+    const hw = P.hw;
+    if (!hw) return;
+    if (actId === 'toggleEstop') {
+      hw.estopPressed = !hw.estopPressed;
+      A.playEstopClick(hw.estopPressed);
+      if (hw.estopPressed) { P.clearNavTarget(); A.playBuzzerAlert(2); }
+      appendLog(hw.estopPressed
+        ? '[E-STOP] ГРИБОК НАЖАТ! XY-MOS закрыт — все 6 моторов экстренно обесточены!'
+        : '[E-STOP] Грибок отжат (поворот-возврат) — силовая шина XY-MOS восстановлена.');
+    } else if (actId === 'togglePower') {
+      hw.mainPower = !hw.mainPower;
+      A.playSwitchToggle(hw.mainPower);
+      if (hw.mainPower) {
+        A.playBootBeep();
+        appendLog('[POWER] Главный тумблер ВКЛ → DC-DC 5.08В OK → ESP32 + Raspberry Pi 5 запущены.');
+      } else {
+        P.clearNavTarget();
+        appendLog('[POWER] Главный тумблер ВЫКЛ → бортовая электроника и моторы обесточены.');
+      }
+    } else if (actId === 'chargeToggle') {
+      hw.chargerPlugged = !hw.chargerPlugged;
+      A.playSwitchToggle(hw.chargerPlugged);
+      if (hw.chargerPlugged) {
+        P.clearNavTarget();
+        appendLog('[XT60] Подключено ЗУ LiFePO4 14.6В / 4.0А (движение заблокировано на время зарядки).');
+      } else {
+        appendLog('[XT60] Вилка зарядки отключена — робот готов к выезду.');
+      }
+    } else if (actId === 'bat100') {
+      P.sim.soc = 100.0;
+      A.playBootBeep();
+      appendLog('[BMS 4S] АКБ LiFePO4 заряжена и отбалансирована до 100% (13.38 В).');
+    } else if (actId === 'batLow') {
+      P.injectLowBattery();
+      A.playBuzzerAlert(2);
+    } else if (actId === 'toggleFuse') {
+      P.faults.fuseBlown = !P.faults.fuseBlown;
+      if (P.faults.fuseBlown) A.playFusePop(); else A.playSwitchToggle(true);
+      appendLog(`[FUSE:30A] Предохранитель 30A: ${P.faults.fuseBlown ? 'ПЕРЕГОРЕЛ (цепь разорвана!)' : 'заменён на новый'}`);
+    } else if (actId === 'toggleRearFan') {
+      hw.rearFanOn = !hw.rearFanOn;
+      A.playSwitchToggle(hw.rearFanOn);
+      appendLog(`[FAN:40mm] Вытяжной кулер отсека: ${hw.rearFanOn ? 'ВКЛ (6500 об/мин)' : 'ВЫКЛ (температура BTS7960/DHT22 растёт!)'}`);
+    } else if (actId === 'testBtsL') {
+      if (!hw.mainPower || hw.estopPressed || P.faults.fuseBlown) { A.playBuzzerAlert(1); appendLog('[BTS7960:L] Тест невозможен — питание моторов отключено!'); }
+      else { hw.testPulseL = 1.0; A.playSwitchToggle(true); appendLog('[BTS7960:L] Тест-импульс 50% ШИМ на левый борт (W1–W3, 1.0 с)...'); }
+    } else if (actId === 'testBtsR') {
+      if (!hw.mainPower || hw.estopPressed || P.faults.fuseBlown) { A.playBuzzerAlert(1); appendLog('[BTS7960:R] Тест невозможен — питание моторов отключено!'); }
+      else { hw.testPulseR = 1.0; A.playSwitchToggle(true); appendLog('[BTS7960:R] Тест-импульс 50% ШИМ на правый борт (W4–W6, 1.0 с)...'); }
+    } else if (actId === 'beepTest') {
+      A.playBuzzerAlert(3);
+      appendLog('[BUZZER:5V] Тест активной пьезо-пищалки (2750 Гц × 3 импульса) — OK.');
+    } else if (actId === 'espReboot') {
+      hw.espRebootT = 1.4;
+      P.clearNavTarget();
+      A.playBootBeep();
+      appendLog('[ESP32] Аппаратный сброс ESP32-WROOM-32 → реинициализация I²C, Hall-энкодеров и PID 50 Гц...');
+    } else if (actId === 'manualUnlock') {
+      const nextOpen = !P.cfg.lidTargetOpen;
+      A.playSwitchToggle(true);
+      A.playSolenoidSnap(nextOpen);
+      setLidOpen(nextOpen);
+    }
+    refreshInspector(true);
+  }
+
   // ==================== INSPECTOR CARD ====================
-  function refreshInspector() {
+  let lastInsPartId = null;
+  function refreshInspector(forceRebuildBtns) {
     const card = document.getElementById('inspectCard');
     const id = vs.selectedPartId;
     if (!id || !P.PART_INFO[id]) {
       card.classList.add('hidden');
+      lastInsPartId = null;
       return;
     }
     const info = P.PART_INFO[id];
@@ -62,6 +132,20 @@
     document.getElementById('insSpecs').textContent = info.specs;
     document.getElementById('insLive').textContent = info.live();
     document.getElementById('insDesc').textContent = info.desc;
+    const actBox = document.getElementById('insActions');
+    if (actBox && (forceRebuildBtns || lastInsPartId !== id)) {
+      lastInsPartId = id;
+      actBox.innerHTML = '';
+      if (info.actions && info.actions.length) {
+        info.actions.forEach(act => {
+          const btn = document.createElement('button');
+          btn.className = 'btn sm';
+          btn.textContent = typeof act.label === 'function' ? act.label() : act.label;
+          btn.addEventListener('click', () => runHardwareAction(act.id));
+          actBox.appendChild(btn);
+        });
+      }
+    }
     card.classList.remove('hidden');
   }
 
@@ -80,6 +164,7 @@
   }
 
   function setLidOpen(open) {
+    if (P.cfg.lidTargetOpen !== open) A.playSolenoidSnap(open);
     P.cfg.lidTargetOpen = open;
     const btn = document.getElementById('btnLid');
     const lbl = document.getElementById('lblLid');
@@ -778,9 +863,16 @@
   });
   canvas.addEventListener('pointerup', e => {
     if (drag && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
-      R.pickPartAt(e.clientX, e.clientY);
-      refreshInspector();
-      if (vs.selectedPartId) A.playClick(700);
+      const prevId = vs.selectedPartId;
+      const picked = R.pickPartAt(e.clientX, e.clientY);
+      // Direct physical 3D switch & button clicks!
+      if (picked === 'estop') runHardwareAction('toggleEstop');
+      else if (picked === 'powerSwitch') runHardwareAction('togglePower');
+      else if (picked === 'servicePanel' && prevId === 'servicePanel') runHardwareAction('manualUnlock');
+      else {
+        refreshInspector(true);
+        if (picked) A.playClick(700);
+      }
     }
     drag = false;
   });

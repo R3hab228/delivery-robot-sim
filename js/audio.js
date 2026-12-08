@@ -119,6 +119,12 @@ window.MedBot = window.MedBot || {};
     if (sim.lashClunk > 0.28) playClunk(sim.lashClunk);
   }
 
+  function ensureCtx() {
+    initAudio();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
   function playClick(pitch) {
     if (!enabled || !ctx) return;
     const o = ctx.createOscillator();
@@ -131,5 +137,108 @@ window.MedBot = window.MedBot || {};
     o.start(); o.stop(ctx.currentTime + 0.09);
   }
 
-  MB.Audio = { setEnabled, update, playClick, isEnabled: () => enabled };
+  // Heavy industrial E-Stop mushroom push / twist-release latch click!
+  function playEstopClick(pressed) {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(pressed ? 240 : 380, now);
+    o.frequency.exponentialRampToValueAtTime(pressed ? 62 : 130, now + 0.075);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    o.connect(g); g.connect(c.destination);
+    o.start(now); o.stop(now + 0.09);
+    // Secondary metallic latch snap
+    const o2 = c.createOscillator(), g2 = c.createGain();
+    o2.type = 'square';
+    o2.frequency.setValueAtTime(pressed ? 1180 : 1520, now + 0.015);
+    o2.frequency.exponentialRampToValueAtTime(420, now + 0.045);
+    g2.gain.setValueAtTime(0.06, now + 0.015);
+    g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    o2.connect(g2); g2.connect(c.destination);
+    o2.start(now + 0.015); o2.stop(now + 0.055);
+  }
+
+  // Crisp KCD1 red rocker switch snap!
+  function playSwitchToggle(on) {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(on ? 1650 : 1120, now);
+    o.frequency.exponentialRampToValueAtTime(on ? 540 : 360, now + 0.030);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.034);
+    o.connect(g); g.connect(c.destination);
+    o.start(now); o.stop(now + 0.038);
+  }
+
+  // Sharp metallic electromagnetic snap of 12V LY-03 solenoid lock!
+  function playSolenoidSnap(unlock) {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(unlock ? 1480 : 920, now);
+    o.frequency.exponentialRampToValueAtTime(unlock ? 310 : 220, now + 0.045);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+    o.connect(g); g.connect(c.destination);
+    o.start(now); o.stop(now + 0.055);
+  }
+
+  // Authentic active 5V piezo buzzer double-beep on ESP32 boot!
+  function playBootBeep() {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    [[0.04, 2400, 0.07], [0.15, 3150, 0.09]].forEach(([dt, freq, dur]) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(freq, now + dt);
+      g.gain.setValueAtTime(0.055, now + dt);
+      g.gain.setValueAtTime(0.055, now + dt + dur * 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(now + dt); o.stop(now + dt + dur + 0.01);
+    });
+  }
+
+  // Active 5V piezo buzzer alert / test chirp!
+  function playBuzzerAlert(count) {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const n = count || 2;
+    for (let i = 0; i < n; i++) {
+      const t0 = now + i * 0.13;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(2750, t0);
+      g.gain.setValueAtTime(0.06, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.085);
+      o.connect(g); g.connect(c.destination);
+      o.start(t0); o.stop(t0 + 0.09);
+    }
+  }
+
+  // Sharp electrical arc/pop when 30A fuse blows!
+  function playFusePop() {
+    const c = ensureCtx(); if (!c) return;
+    const now = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(2200, now);
+    o.frequency.exponentialRampToValueAtTime(95, now + 0.065);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
+    o.connect(g); g.connect(c.destination);
+    o.start(now); o.stop(now + 0.075);
+  }
+
+  MB.Audio = {
+    setEnabled, update, playClick,
+    playEstopClick, playSwitchToggle, playSolenoidSnap,
+    playBootBeep, playBuzzerAlert, playFusePop,
+    isEnabled: () => enabled
+  };
 })(window.MedBot);
