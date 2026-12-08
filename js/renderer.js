@@ -62,7 +62,11 @@ window.MedBot = window.MedBot || {};
       }
       void main() {
         vec3 base = uColor.rgb;
-        if (uUseTex > 0.5) base *= texture2D(uTex, vUv).rgb;
+        if (uUseTex > 0.5) {
+          vec4 tCol = texture2D(uTex, vUv);
+          if (tCol.a < 0.35) discard;
+          base *= tCol.rgb;
+        }
         vec3 N = normalize(vNorm), V = normalize(uCamPos - vWorldPos);
         if (uThermal > 0.5) {
           float rim = 0.65 + 0.35 * max(dot(N, V), 0.0);
@@ -1676,13 +1680,13 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.cyl, M.boxAt(cgM,  0.0036, -0.0165, -0.0012, 0.0044, 0.0044, 0.0012, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, T_AMB+1, 0, null, false);
         queuePart(meshes.cyl, M.boxAt(cgM, -0.0165,  0.0036, -0.0012, 0.0044, 0.0044, 0.0012, Math.PI/2, 0, 0), C_STL, 0.95, 0.16, T_AMB+1, 0, null, false);
       }
-      // Heavy-duty black anodized rear carrying grab handle (mounted cleanly above rear WS2812B brake bar on 2 bolted standoffs!)
-      queuePart(meshes.cyl, M.boxAt(mDeck, -0.312, 0, 0.086, 0.011, 0.011, 0.19, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
+      // Heavy-duty black anodized rear carrying grab handle (centered cleanly on unified rear gold wall z=0.068..0.134!)
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.312, 0, 0.098, 0.011, 0.011, 0.19, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
       for (const hy of [-0.088, 0.088]) {
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.290, hy, 0.086, 0.048, 0.014, 0.012), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, false);
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.268, hy, 0.086, 0.005, 0.024, 0.024), [0.12,0.14,0.18,1], 0.75, 0.28, T_AMB+1, 0, null, false);
-        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.094, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
-        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.078, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.290, hy, 0.098, 0.048, 0.014, 0.012), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, false);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.268, hy, 0.098, 0.005, 0.024, 0.024), [0.12,0.14,0.18,1], 0.75, 0.28, T_AMB+1, 0, null, false);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.106, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
+        queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, hy, 0.090, 0.0055, 0.0055, 0.003, 0, Math.PI/2, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false);
       }
       // 12× True-Scale Stainless M4 Socket-Head Deck Bolts (Top: DIN 125 Washer + Socket Head + Dark Allen Hex Recess | Bottom: Aluminum Stiffening Gusset Tab + Threaded Shank + Washer + Nyloc Hex Locknut!)
       for (const bxM of [-0.24, -0.13, -0.02, 0.09, 0.20, 0.29]) {
@@ -1732,25 +1736,23 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2975, ly, 0.059, 0.0015, 0.026, 0.0055), lc, 0.1, 0.2, null, le, null, false);
       }
 
-      // 2.5 mm Bent Anodized Gold Sheet-Metal Octagonal Tray Walls + Precision Mitered 45° Nose + Folded 7 mm Stiffening Hems!
-      // Main tall side walls around 14L medical box (x in [-0.265, +0.094], z top = 0.148)
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0855,  0.194, 0.108, 0.359, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0855, -0.194, 0.108, 0.359, 0.0032, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      // Folded 7 mm top inward stiffening hem along main side walls & rear wall
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0855,  0.1905, 0.148, 0.359, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0855, -0.1905, 0.148, 0.359, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      // Forward side-wall step-down (x in [0.094, 0.159], exact level top z = 0.134 matching front nose & CNC covers!)
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1265,  0.194, 0.100, 0.066, 0.0032, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1265, -0.194, 0.100, 0.066, 0.0032, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1265,  0.1905, 0.134, 0.066, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1265, -0.1905, 0.134, 0.066, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      // Side branding decal centered cleanly on tall medical-box side walls
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085,  0.1965, 0.108, 0.33, 0.0015, 0.068), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, -0.1965, 0.108, 0.33, 0.0015, 0.068), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, -0.265, 0, 0.108, 0.0032, 0.388, 0.080), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2615, 0, 0.148, 0.008, 0.388, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
-      // Front straight nose wall (x = 0.228, y in [-0.125, +0.125], z top = 0.134) + 7 mm top flange
-      queuePart(meshes.bevBox, M.boxAt(mDeck,  0.228, 0, 0.100, 0.0032, 0.252, 0.068), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      // 2.5 mm Bent Anodized Gold Sheet-Metal Octagonal Tray Walls — ONE UNIFIED FLUSH HEIGHT (z in [0.068, 0.134]) + Watertight 90°/45° Corners + Folded 7 mm Stiffening Hems!
+      // Continuous single-piece Left & Right side walls (x in [-0.2666, +0.159], z top = 0.134 — ZERO height step-down!)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0538,  0.194, 0.101, 0.4256, 0.0032, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0538, -0.194, 0.101, 0.4256, 0.0032, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      // Continuous folded 7 mm top inward stiffening hem along entire Left & Right side walls (supports side & front CNC covers at ONE level plane!)
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0538,  0.1905, 0.134, 0.4256, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.0538, -0.1905, 0.134, 0.4256, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      // Side branding decal centered cleanly on unified gold side walls
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085,  0.1962, 0.101, 0.33, 0.0012, 0.056), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, -0.1962, 0.101, 0.33, 0.0012, 0.056), [1,1,1,1], 0.10, 0.54, T_AMB+2, 0, tex.trayLabel, false);
+      // Watertight Rear Gold Wall (x = -0.265, full y span [-0.1956, +0.1956], z top = 0.134) + 7 mm top hem + smooth bent corner radius seams!
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.265, 0, 0.101, 0.0032, 0.3912, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, -0.2615, 0, 0.134, 0.008, 0.388, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.265,  0.194, 0.101, 0.0038, 0.0038, 0.066), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.265, -0.194, 0.101, 0.0038, 0.0038, 0.066), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
+      // Front straight nose wall (x = 0.228, y in [-0.126, +0.126], z top = 0.134) + 7 mm top flange
+      queuePart(meshes.flatBox, M.boxAt(mDeck,  0.228, 0, 0.101, 0.0032, 0.252, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck,  0.2245, 0, 0.134, 0.008, 0.252, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       // True-Scale Stainless M5 Nose Structural Bolts + Washers + Inner Backing Nuts (1:1 exact proportions!)
       for (const ny of [0.042, -0.042]) {
@@ -1759,8 +1761,8 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.hexNut, M.boxAt(mDeck, 0.2248, ny, 0.098, 0.0080, 0.0080, 0.0036, 0, Math.PI/2, 0), C_STL, 0.94, 0.16, T_AMB+2);
       }
       // Exact 45° Chamfer Walls seamlessly connecting (0.159, ±0.194) -> (0.228, ±0.125) + 7 mm folded top support flanges!
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1935,  0.1595, 0.100, 0.100, 0.0032, 0.068, 0, 0, -Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.1935, -0.1595, 0.100, 0.100, 0.0032, 0.068, 0, 0,  Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1935,  0.1595, 0.101, 0.100, 0.0032, 0.066, 0, 0, -Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1935, -0.1595, 0.101, 0.100, 0.0032, 0.066, 0, 0,  Math.PI/4), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1910,  0.1570, 0.134, 0.096, 0.008, 0.0028, 0, 0, -Math.PI/4), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.1910, -0.1570, 0.134, 0.096, 0.008, 0.0028, 0, 0,  Math.PI/4), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain);
       // CNC Brushed Aluminum Bent 135° Corner Gusset Plates (seamless bend radius + 8× M4 bolts with washers & inner locknuts on BOTH straight & 45° wings!)
@@ -1790,7 +1792,7 @@ window.MedBot = window.MedBot || {};
       }
       // REAL 2.5 mm Bent Anodized Gold Interior Partition Bulkheads (Separates 14L Cold Box from RPi 5 & Mast Bay!)
       // 1) Transverse main bulkhead at x = +0.094 with 7 mm folded top mounting flange + twin side cable-pass notches + RPi 5 airflow slots!
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.094, 0, 0.101, 0.0028, 0.308, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.094, 0, 0.101, 0.0028, 0.308, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0975, 0, 0.134, 0.008, 0.308, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
       for (let vi = 0; vi < 5; vi++) {
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.0958, 0.042 + vi * 0.015, 0.104, 0.0014, 0.007, 0.036), [0.03,0.04,0.05,1], 0.1, 0.9, sim.temp.rpi*0.6, 0, null, false);
@@ -1845,65 +1847,83 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.flatBox, M.boxAt(mDeck, 0.055, dy, 0.091, 0.004, 0.027, 0.004), [0.06,0.07,0.09,1], 0.06, 0.80, T_AMB+2, 0, null, false, 'cableDuct');
       }
 
-      // 2) REAL 1:1 BOLTED BRUSHED-GOLD 2.5 mm CNC SIDE POCKET COVER PLATES (Left & Right of 14L Box — matches RPi 5 CNC covers!)
-      //    + Modular Off-The-Shelf Individual Buyable Service Panel Components mounted directly into drilled holes on Right Cover!
-      // A) Fixed Inner Structural Support Rails (y=±0.137, z=0.1465) + 6× Vertical Tubular Standoffs down to Gold Deck + 12× Brass PEM Rivnuts!
+      // 2) REAL 1:1 COPLANAR BOLTED BRUSHED-GOLD 2.5 mm CNC SIDE POCKET COVERS (z = 0.1362 — 100% FLUSH WITH RPi 5 COVERS!)
+      //    + Real Physical Through-Cut Ventilation Slot Strips with Under-Mounted Black Dust-Filter Mesh Screens (Rear + Front Heat-Relief Zones!)
+      //    + 4 Off-The-Shelf Buyable Panel-Mount Service Components mounted directly into drilled holes on Right Cover!
+      // A) Fixed Inner Structural Support Rails (y=±0.137, z=0.1340 flush with outer wall hems!) + 6× Vertical Tubular Standoffs + 12× Brass PEM Rivnuts!
       for (const s of [1, -1]) {
-        // Longitudinal 2.0 mm bent aluminum inner support ledge rail (x in [-0.258, +0.090], 11 mm clear of 14L box!)
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.084, s * 0.137, 0.1468, 0.348, 0.011, 0.0024), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
+        // Longitudinal 2.0 mm bent aluminum inner support ledge rail (x in [-0.260, +0.092], 11 mm clear of 14L box!)
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.084, s * 0.137, 0.1340, 0.352, 0.011, 0.0024), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, false);
         for (const sxSt of [-0.246, -0.085, 0.085]) {
           // Vertical Ø7 mm aluminum standoff pillar + bottom flange & M3 deck bolt (cleanly avoids HX711 at x=0.062!)
-          queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, s * 0.137, 0.1075, 0.0070, 0.0070, 0.077), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, true);
+          queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, s * 0.137, 0.1010, 0.0070, 0.0070, 0.064), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, true);
           queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, s * 0.137, 0.0702, 0.0120, 0.0120, 0.0024), C_ALU, 0.90, 0.22, T_AMB+2, 0, null, false);
           // Inner & Outer Brass M3 PEM Threaded Rivnuts receiving the 6× M3 cover screws on each side!
           for (const syRv of [s * 0.137, s * 0.187]) {
-            queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, syRv, 0.1440, 0.0066, 0.0066, 0.0052), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false);
+            queuePart(meshes.cyl, M.boxAt(mDeck, sxSt, syRv, 0.1305, 0.0066, 0.0066, 0.0052), C_BRS, 0.92, 0.20, T_AMB+2, 0, null, false);
           }
         }
       }
-      // B) Removable 2.5 mm Gold CNC Side Cover Plates + 4 Individual Off-The-Shelf Panel-Mount Service Components (lifts on mPlates in Explode, hides in Cutaway!)
-      addPickable('servicePanel', M.m4Pt(mPlates, [-0.042, -0.162, 0.156]), 0.072, 3);
+      // Helper: Thin matte-black PETG dust-filter retainer frame + fine woven PVC/stainless dust-filter mesh seated under CNC vent slots!
+      const drawVentMesh = (cxM, cyM, wM, hM, tag) => {
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM, 0.1345, wM, hM, 0.0005), [1,1,1,1], 0.35, 0.55, T_AMB+2, 0, tex.ventMesh, false, tag);
+        const bw = 0.0024, fz = 0.1341;
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM + (hM - bw)*0.5, fz, wM, bw, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM, cyM - (hM - bw)*0.5, fz, wM, bw, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM + (wM - bw)*0.5, cyM, fz, bw, hM, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);
+        queuePart(meshes.flatBox, M.boxAt(mPlates, cxM - (wM - bw)*0.5, cyM, fz, bw, hM, 0.0010), [0.07,0.08,0.10,1], 0.10, 0.68, T_AMB+2, 0, null, false, tag);
+      };
+      // B) Removable 2.5 mm Slotted Gold CNC Side Cover Plates + Dust-Filter Meshes + 4 Buyable Service Components (lifts on mPlates in Explode, hides in Cutaway!)
+      addPickable('servicePanel', M.m4Pt(mPlates, [-0.060, -0.162, 0.142]), 0.072, 3);
       if (!cut || exp > 0.05) {
-        // Left & Right 2.5 mm Brushed Anodized Gold CNC Side Cover Plates (356 × 62 × 2.5 mm at z=0.1496) + Black EPDM Perimeter Gaskets + 12× M3 Socket Screws!
-        queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085,  0.162, 0.1496, 0.356, 0.062, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain,  true, 'cableDuct');
-        queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, -0.162, 0.1496, 0.356, 0.062, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.sideCoverR, true, 'servicePanel');
-        // Left Cover: Drilled Ø10 mm Black Rubber Pass-Through Grommet at (0.024, +0.137, 0.150) where MC-38 Reed Switch wire drops cleanly inside!
-        queuePart(meshes.cyl, M.boxAt(mPlates, 0.024, 0.137, 0.1502, 0.0105, 0.0105, 0.0042), [0.06,0.07,0.09,1], 0.08, 0.78, T_AMB+2, 0, null, false, 'coldchain');
+        const mSidePl = M.m4Mul(mPlates, M.m4Trans(0, 0, 0.1362));
+        // Left & Right 2.5 mm CNC Laser-Cut Slotted Brushed-Gold Side Covers (100% coplanar z = 0.1362 with RPi 5 nose covers!)
+        queuePart(meshes.sideCoverL, mSidePl, [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, true, 'cableDuct');
+        queuePart(meshes.sideCoverR, mSidePl, [1,1,1,1], 0.88, 0.22, T_AMB+2, 0, tex.goldGrain, true, 'servicePanel');
+        // Fine Black Dust-Filter Mesh Screens + PETG Retainer Frames mounted directly underneath ALL 4 side vent slot zones!
+        drawVentMesh(-0.202,  0.162, 0.064, 0.038, 'cableDuct');    // Rear-Left convective channel exhaust
+        drawVentMesh( 0.053,  0.162, 0.046, 0.038, 'cableDuct');    // Front-Left above HX711 & 12V grommet
+        drawVentMesh(-0.202, -0.162, 0.064, 0.038, 'servicePanel'); // Rear-Right symmetrical channel exhaust
+        drawVentMesh( 0.053, -0.162, 0.046, 0.038, 'servicePanel'); // Front-Right above 12V grommet & IRF520 bay
+        // Crisp Laser-Etched Brushed-Gold Legend Strip along outer margin of Right Cover beside the 4 buyable components!
+        queuePart(meshes.flatBox, M.boxAt(mPlates, -0.064, -0.1845, 0.1378, 0.184, 0.0095, 0.0004), [1,1,1,1], 0.82, 0.26, T_AMB+2, 0, tex.srvLabels, false, 'servicePanel');
+        // Left Cover: Drilled Ø10 mm Black Rubber Pass-Through Grommet at (0.024, +0.137, 0.1368) where MC-38 Reed Switch wire drops cleanly inside!
+        queuePart(meshes.cyl, M.boxAt(mPlates, 0.024, 0.137, 0.1368, 0.0105, 0.0105, 0.0042), [0.06,0.07,0.09,1], 0.08, 0.78, T_AMB+2, 0, null, false, 'coldchain');
         for (const s of [1, -1]) {
           // Black EPDM weather-seal gasket lip under cover perimeter
-          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, s * 0.191, 0.1480, 0.352, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
-          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.085, s * 0.133, 0.1480, 0.352, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
-          // 6× True-Scale Stainless M3 Socket-Head Cap Screws + DIN 125 Washers + Dark Allen Hex Recesses + Threaded Shanks!
+          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.0855, s * 0.191, 0.1344, 0.354, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
+          queuePart(meshes.flatBox, M.boxAt(mPlates, -0.0855, s * 0.133, 0.1344, 0.354, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
+          // 6× True-Scale Stainless M3 Socket-Head Cap Screws + DIN 125 Washers + Dark Allen Hex Recesses + Threaded Shanks (matching RPi 5 cover bolts!)
           for (const sxSc of [-0.246, -0.085, 0.085]) {
             for (const sySc of [s * 0.137, s * 0.187]) {
-              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1514, 0.0076, 0.0076, 0.0009), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false);
-              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1529, 0.0054, 0.0054, 0.0024), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false);
-              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1542, 0.0025, 0.0025, 0.0006), [0.06,0.07,0.09,1], 0.20, 0.75, T_AMB+2, 0, null, false);
-              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1460, 0.0030, 0.0030, 0.0058), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1379, 0.0076, 0.0076, 0.0009), C_ALU, 0.92, 0.20, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1394, 0.0054, 0.0054, 0.0024), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1407, 0.0025, 0.0025, 0.0006), [0.06,0.07,0.09,1], 0.20, 0.75, T_AMB+2, 0, null, false);
+              queuePart(meshes.cyl, M.boxAt(mPlates, sxSc, sySc, 0.1325, 0.0030, 0.0030, 0.0058), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false);
             }
           }
         }
 
-        // --- 4 REAL INDIVIDUAL OFF-THE-SHELF BUYABLE PANEL-MOUNT COMPONENTS MOUNTED DIRECTLY INTO DRILLED HOLES ON RIGHT GOLD COVER (y = -0.162, z = 0.1496)! ---
-        const spY = -0.162, spZ = 0.1510;
+        // --- 4 REAL INDIVIDUAL OFF-THE-SHELF BUYABLE PANEL-MOUNT COMPONENTS MOUNTED DIRECTLY INTO DRILLED HOLES ON RIGHT GOLD COVER (y = -0.162, z = 0.1362)! ---
+        const spY = -0.162, spZ = 0.1376;
         // 1) Off-the-Shelf Round Panel-Mount USB 3.0 Flush-Mount Cable (Ø22 mm drilled hole, M22 hex locknut underneath + tethered waterproof rubber cap!)
-        const usbX = -0.115;
+        const usbX = -0.118;
         // Above plate: EPDM gasket + round matte-black M22 bezel + recessed dark port + steel USB-A shield + bright blue USB 3.0 tongue!
         queuePart(meshes.cyl,     M.boxAt(mPlates, usbX, spY, spZ + 0.0002, 0.0285, 0.0285, 0.0014), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
         queuePart(meshes.cyl,     M.boxAt(mPlates, usbX, spY, spZ + 0.0020, 0.0265, 0.0265, 0.0032), [0.09,0.10,0.12,1], 0.16, 0.48, T_AMB+4, 0, null, true,  'servicePanel');
         queuePart(meshes.bevBox,  M.boxAt(mPlates, usbX, spY, spZ + 0.0034, 0.0155, 0.0082, 0.0020), C_STL, 0.94, 0.18, T_AMB+5, 0, null, false, 'servicePanel');
         queuePart(meshes.flatBox, M.boxAt(mPlates, usbX, spY, spZ + 0.0044, 0.0132, 0.0062, 0.0008), [0.03,0.04,0.06,1], 0.10, 0.90, T_AMB+5, 0, null, false, 'servicePanel');
         queuePart(meshes.flatBox, M.boxAt(mPlates, usbX, spY + 0.0016, spZ + 0.0047, 0.0124, 0.0022, 0.0010), [0.08,0.48,0.98,1], 0.15, 0.25, T_AMB+5, 0.28, null, false, 'servicePanel');
-        // Tethered black rubber IP65 USB dust cap resting cleanly beside the bezel
+        // Tethered black rubber IP65 USB dust cap resting cleanly beside the bezel (clear of Rear-Right vent slots!)
         queuePart(meshes.wireSrvUsbCap, mPlates, [0.06,0.07,0.09,1], 0.06, 0.82, T_AMB+3, 0, null, false, 'servicePanel');
-        queuePart(meshes.cyl, M.boxAt(mPlates, usbX - 0.032, spY, spZ + 0.0024, 0.0205, 0.0205, 0.0045), [0.07,0.08,0.10,1], 0.06, 0.84, T_AMB+3, 0, null, true, 'servicePanel');
+        queuePart(meshes.cyl, M.boxAt(mPlates, usbX - 0.030, spY, spZ + 0.0024, 0.0200, 0.0200, 0.0045), [0.07,0.08,0.10,1], 0.06, 0.84, T_AMB+3, 0, null, true, 'servicePanel');
         // Underneath plate (visible in Explode!): M22 threaded black barrel + large M22 hex locknut + strain-relief cable boot!
         queuePart(meshes.cyl,    M.boxAt(mPlates, usbX, spY, spZ - 0.0110, 0.0215, 0.0215, 0.0170), [0.08,0.09,0.11,1], 0.14, 0.56, T_AMB+4, 0, null, true,  'servicePanel');
         queuePart(meshes.hexNut, M.boxAt(mPlates, usbX, spY, spZ - 0.0056, 0.0275, 0.0275, 0.0048), [0.11,0.12,0.15,1], 0.16, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
         queuePart(meshes.cyl,    M.boxAt(mPlates, usbX, spY, spZ - 0.0215, 0.0085, 0.0085, 0.0070), [0.06,0.07,0.09,1], 0.08, 0.72, T_AMB+4, 0, null, false, 'servicePanel');
 
         // 2) Off-the-Shelf Anti-Vandal Stainless Steel 16 mm LED Pushbutton GQ16F-10E (Ø16 mm drilled hole, M16 hex nut underneath!) — MANUAL UNLOCK!
-        const btnX = -0.048;
+        const btnX = -0.060;
         // Above plate: black IP65 O-ring + machined stainless bezel + glowing LED ring (Green Locked / Red Unlocked!) + concave steel plunger!
         queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + 0.0003, 0.0196, 0.0196, 0.0012), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
         queuePart(meshes.cyl, M.boxAt(mPlates, btnX, spY, spZ + 0.0022, 0.0182, 0.0182, 0.0032), C_STL, 0.96, 0.14, T_AMB+4, 0, null, true,  'servicePanel');
@@ -1921,8 +1941,8 @@ window.MedBot = window.MedBot || {};
         const wifiBlink = wifiUp && Math.sin(sim.simTime * 8.5) > -0.35;
         const rosCol = !pwrOn ? [0.06,0.08,0.10,1] : (P.faults.lidarFault ? [1.0,0.18,0.18,1] : (sim.aiSpikeTimer > 0 ? [0.72,0.34,1.0,1] : [0.14,0.96,0.48,1]));
         for (const [lx, lCol, lEm] of [
-          [0.008, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.10,0.16,1], wifiBlink ? 0.96 : 0.0],
-          [0.040, rosCol, pwrOn ? 0.95 : 0.0]
+          [-0.016, wifiBlink ? [0.14,0.78,1.0,1] : [0.05,0.10,0.16,1], wifiBlink ? 0.96 : 0.0],
+          [ 0.012, rosCol, pwrOn ? 0.95 : 0.0]
         ]) {
           // Above plate: EPDM washer + machined chrome concave bezel (Ø11 mm) + glowing 5 mm LED dome!
           queuePart(meshes.cyl, M.boxAt(mPlates, lx, spY, spZ + 0.0003, 0.0118, 0.0118, 0.0010), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+3, 0, null, false, 'servicePanel');
@@ -1940,41 +1960,41 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.wireSrvCtrl, mDeck, [0.18,0.62,0.96,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
       queuePart(meshes.wireSrvLed2, mDeck, [0.16,0.82,0.44,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'servicePanel');
 
-      // 3) 2× REAL 1:1 Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) in Stepped Recessed PETG Optical Hood Bezels!
+      // 3) 2× REAL 1:1 Side Wall Laser ToF Sensors VL53L0X (GY-530, 940 nm) in Stepped Recessed PETG Optical Hood Bezels (centered at z=0.104 on unified walls!)
       for (let ti = 0; ti < 2; ti++) {
         const s = ti === 0 ? 1 : -1;
         const tf = sim.sensors && sim.sensors.sideTof ? sim.sensors.sideTof[ti] : null;
         const tfDist = tf ? tf.dist : 2.0;
         const yBase = s * 0.1958;
-        addPickable('sideTof', M.m4Pt(mDeck, [-0.085, s * 0.198, 0.114]), 0.042, 2);
+        addPickable('sideTof', M.m4Pt(mDeck, [-0.085, s * 0.198, 0.104]), 0.042, 2);
         // Black EPDM rubber dust/splash gasket seated flush against 2.5 mm gold side wall (clean dark border!)
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0005, 0.114, 0.029, 0.0010, 0.021), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, false, 'sideTof');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0005, 0.104, 0.029, 0.0010, 0.021), [0.05,0.06,0.08,1], 0.06, 0.85, T_AMB+2, 0, null, false, 'sideTof');
         // Stepped 4-wall Matte-Graphite PETG Protective Optical Hood Bezel (TRUE recessed center cavity 15×12 mm — shields SPAD from ceiling glare!)
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.1215, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.1065, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0955, yBase + s * 0.0026, 0.114, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0745, yBase + s * 0.0026, 0.114, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.1115, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0026, 0.0965, 0.027, 0.0042, 0.0036), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0955, yBase + s * 0.0026, 0.104, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.0745, yBase + s * 0.0026, 0.104, 0.0060, 0.0042, 0.0124), [0.14,0.16,0.19,1], 0.12, 0.54, T_AMB+3, 0, tex.petg, true, 'sideTof');
         // Real Purple GY-530 VL53L0X Breakout PCB visibly seated inside the optical recess (15×12 mm!)
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0014, 0.114, 0.0155, 0.0016, 0.0122), [1,1,1,1], 0.22, 0.36, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0014, 0.104, 0.0155, 0.0016, 0.0122), [1,1,1,1], 0.22, 0.36, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
         // Real Dark Optical LGA-12 VL53L0X Chip Package (7.6×4.6×1.6 mm) with glossy ruby bandpass window + central optical baffle!
-        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0028, 0.1145, 0.0086, 0.0018, 0.0052), [0.06,0.07,0.10,1], 0.32, 0.14, T_AMB+6, 0, null, false, 'sideTof');
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0038, 0.1145, 0.0010, 0.0008, 0.0042), C_ALU, 0.90, 0.20, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0028, 0.1045, 0.0086, 0.0018, 0.0052), [0.06,0.07,0.10,1], 0.32, 0.14, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, yBase + s * 0.0038, 0.1045, 0.0010, 0.0008, 0.0042), C_ALU, 0.90, 0.20, T_AMB+6, 0, null, false, 'sideTof');
         // Left Optical Aperture: 940 nm VCSEL Laser Emitter (gold-bronze emitter bezel Ø2.2 mm + ruby-crimson IR lens Ø1.5 mm!)
-        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0037, 0.1145, 0.0024, 0.0024, 0.0010, Math.PI/2, 0, 0), C_BRS, 0.92, 0.22, T_AMB+6, 0, null, false, 'sideTof');
-        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0041, 0.1145, 0.0016, 0.0016, 0.0008, Math.PI/2, 0, 0), pwrOn ? [0.68,0.06,0.12,1] : [0.16,0.04,0.06,1], 0.18, 0.06, T_AMB+6, pwrOn ? 0.45 : 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0037, 0.1045, 0.0024, 0.0024, 0.0010, Math.PI/2, 0, 0), C_BRS, 0.92, 0.22, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0872, yBase + s * 0.0041, 0.1045, 0.0016, 0.0016, 0.0008, Math.PI/2, 0, 0), pwrOn ? [0.68,0.06,0.12,1] : [0.16,0.04,0.06,1], 0.18, 0.06, T_AMB+6, pwrOn ? 0.45 : 0, null, false, 'sideTof');
         // Right Optical Aperture: SPAD Photodiode Receiver Array (chrome ring Ø2.8 mm + deep glossy sapphire collector lens Ø2.1 mm!)
-        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0037, 0.1145, 0.0029, 0.0029, 0.0010, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'sideTof');
-        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0041, 0.1145, 0.0021, 0.0021, 0.0008, Math.PI/2, 0, 0), [0.06,0.14,0.34,1], 0.20, 0.05, T_AMB+6, 0.14, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0037, 0.1045, 0.0029, 0.0029, 0.0010, Math.PI/2, 0, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.0825, yBase + s * 0.0041, 0.1045, 0.0021, 0.0021, 0.0008, Math.PI/2, 0, 0), [0.06,0.14,0.34,1], 0.20, 0.05, T_AMB+6, 0.14, null, false, 'sideTof');
         // 2× True-Scale Stainless M2.5 Socket-Head Bolts + Dark Hex Socket Recesses clamping left & right mounting ears!
         for (const ox of [-0.0105, 0.0105]) {
-          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0049, 0.114, 0.0036, 0.0036, 0.0015, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'sideTof');
-          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0057, 0.114, 0.0017, 0.0017, 0.0005, Math.PI/2, 0, 0), [0.05,0.06,0.08,1], 0.2, 0.75, T_AMB+3, 0, null, false, 'sideTof');
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0049, 0.104, 0.0036, 0.0036, 0.0015, Math.PI/2, 0, 0), C_STL, 0.96, 0.14, T_AMB+3, 0, null, false, 'sideTof');
+          queuePart(meshes.cyl, M.boxAt(mDeck, -0.085 + ox, yBase + s * 0.0057, 0.104, 0.0017, 0.0017, 0.0005, Math.PI/2, 0, 0), [0.05,0.06,0.08,1], 0.2, 0.75, T_AMB+3, 0, null, false, 'sideTof');
         }
         // Subtle 1.6 mm Recessed Status Micro-LED in lower bezel lip (Green = Clear, Amber <500 mm, Red <250 mm!)
         const tfLed = !pwrOn ? [0.06,0.08,0.09,1] : (tfDist < 0.25 ? [1.0,0.16,0.16,1] : (tfDist < 0.50 ? [0.98,0.72,0.12,1] : [0.14,0.92,0.48,1]));
-        queuePart(meshes.cyl, M.boxAt(mDeck, -0.085, yBase + s * 0.0047, 0.1066, 0.0018, 0.0018, 0.0008, Math.PI/2, 0, 0), tfLed, 0.12, 0.18, null, pwrOn ? 0.92 : 0, null, false, 'sideTof');
+        queuePart(meshes.cyl, M.boxAt(mDeck, -0.085, yBase + s * 0.0047, 0.0966, 0.0018, 0.0018, 0.0008, Math.PI/2, 0, 0), tfLed, 0.12, 0.18, null, pwrOn ? 0.92 : 0, null, false, 'sideTof');
         // Rear backing PCB & I2C header inside the gold tray wall
-        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s * 0.1905, 0.114, 0.0155, 0.0022, 0.0122), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, -0.085, s * 0.1905, 0.104, 0.0155, 0.0022, 0.0122), [1,1,1,1], 0.20, 0.40, T_AMB+5, 0, tex.vl53l0x, false, 'sideTof');
       }
       queuePart(meshes.wireTofL, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
       queuePart(meshes.wireTofR, mDeck, [0.68,0.32,0.96,1], 0.08, 0.50, T_AMB+3, 0, null, false, 'sideTof');
@@ -1987,10 +2007,10 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.hexNut, M.boxAt(mDeck, 0.102, s*0.105, 0.0725, 0.005, 0.005, 0.0025), C_STL, 0.94, 0.16, T_AMB+2, 0, null, false);
       }
       // 2) Longitudinal 2.5 mm divider wall at y = +0.012 separating RPi 5 compartment (y>0.012) from Mast bay (y<0.012), with USB cable arch!
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.135, 0.012, 0.101, 0.080, 0.0028, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.191, 0.012, 0.118, 0.032, 0.0028, 0.033), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.135, 0.012, 0.101, 0.080, 0.0028, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.191, 0.012, 0.118, 0.032, 0.0028, 0.032), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.191, 0.012, 0.101, 0.032, 0.0046, 0.0032), [0.07,0.08,0.10,1], 0.10, 0.72, T_AMB+3, 0, null, false);
-      queuePart(meshes.bevBox, M.boxAt(mDeck, 0.217, 0.012, 0.101, 0.020, 0.0028, 0.067), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
+      queuePart(meshes.flatBox, M.boxAt(mDeck, 0.217, 0.012, 0.101, 0.020, 0.0028, 0.066), [1,1,1,1], 0.86, 0.24, T_AMB+3, 0, tex.goldGrain);
       // Continuous 7 mm folded top support flange along divider wall (supports inner seam of both ventilated cover plates!)
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.161, 0.012, 0.134, 0.132, 0.008, 0.0028), [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain);
 
@@ -2085,10 +2105,12 @@ window.MedBot = window.MedBot || {};
       }
 
       if (!cut || exp > 0.05) {
-        // Exact 1:1 CNC Laser-Cut Octagonal-Chamfered Top Cover Plates WITH REAL PHYSICAL THROUGH-SLOTS (RPi 5 fins & fan visible right through!)
+        // Exact 1:1 CNC Laser-Cut Octagonal-Chamfered Top Cover Plates WITH REAL PHYSICAL THROUGH-SLOTS + Under-Mounted Dust-Filter Mesh Screens!
         const mPlZ = M.m4Mul(mPlates, M.m4Trans(0, 0, 0.1362));
         queuePart(meshes.coverPlateL, mPlZ, [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true, 'rpi5');
         queuePart(meshes.coverPlateR, mPlZ, [1,1,1,1], 0.88, 0.22, T_AMB+3, 0, tex.goldGrain, true);
+        drawVentMesh(0.151,  0.086, 0.078, 0.072, 'rpi5');  // Dust filter over RPi 5 Active Cooler
+        drawVentMesh(0.133, -0.131, 0.050, 0.054, 'audio'); // Dust filter over Audio / IRF520 bay
         // Black EPDM Perimeter Weather-Seal Gasket Lip seated underneath both CNC covers!
         queuePart(meshes.flatBox, M.boxAt(mPlates, 0.161,  0.012, 0.1344, 0.131, 0.0032, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
         queuePart(meshes.flatBox, M.boxAt(mPlates, 0.096,  0.000, 0.1344, 0.0032, 0.382, 0.0014), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false);
@@ -2114,9 +2136,11 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.cyl, M.boxAt(mPlates, sx, sy, 0.1325, 0.0030, 0.0030, 0.0060), C_STL, 0.94, 0.18, T_AMB+2, 0, null, false);
         }
       }
-      queuePart(meshes.hexNut, M.boxAt(mDeck, -0.272, 0.192, 0.115, 0.018, 0.018, 0.018), C_BRS, 0.92, 0.18, T_AMB+2);
-      queuePart(meshes.cyl, M.boxAt(mDeck, -0.276, 0.192, 0.135, 0.016, 0.016, 0.028), C_BLK, 0.14, 0.42, T_AMB+2);
-      queuePart(meshes.cyl, M.boxAt(mDeck, -0.284, 0.192, 0.245, 0.011, 0.011, 0.21, 0, -0.07, 0), C_BLK, 0.12, 0.46, T_AMB+2);
+      // Rear Dual-Band Wi-Fi 5 dBi Dipole Antenna — Brass RP-SMA Bulkhead bolted squarely onto Rear Gold Wall (x=-0.265, y=+0.168, z=0.105)!
+      queuePart(meshes.cyl,    M.boxAt(mDeck, -0.2675, 0.168, 0.105, 0.014, 0.014, 0.005, 0, Math.PI/2, 0), C_BRS, 0.92, 0.18, T_AMB+2);
+      queuePart(meshes.hexNut, M.boxAt(mDeck, -0.2715, 0.168, 0.105, 0.014, 0.014, 0.008, 0, Math.PI/2, 0), C_BRS, 0.92, 0.18, T_AMB+2);
+      queuePart(meshes.cyl,    M.boxAt(mDeck, -0.2760, 0.168, 0.118, 0.013, 0.013, 0.028), C_BLK, 0.14, 0.42, T_AMB+2);
+      queuePart(meshes.cyl,    M.boxAt(mDeck, -0.2835, 0.168, 0.228, 0.010, 0.010, 0.20, 0, -0.07, 0), C_BLK, 0.12, 0.46, T_AMB+2);
 
       // Front PVC Differential Crossbar (100% symmetrical centered pivot hub + steel shaft anchored into solid front steel wall flange!)
       const diffTwist = (sim.rockerAng[0] - sim.rockerAng[1]) * 0.45;
@@ -2276,9 +2300,9 @@ window.MedBot = window.MedBot || {};
       }
       queuePart(meshes.flatBox, M.boxAt(mBox, bx,  0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
       queuePart(meshes.flatBox, M.boxAt(mBox, bx, -0.126, 0.174, 0.31, 0.002, 0.086), [1,1,1,1], 0.04, 0.74, sim.temp.boxCold+4, 0, tex.blueTape, false, 'box');
-      // 4x Shiny Silver Aluminum Foil Corner Reinforcement Tape Strips along vertical edges of insulated box!
-      for (const [cx, cy] of [[bx+0.175,0.125],[bx+0.175,-0.125],[bx-0.175,0.125],[bx-0.175,-0.125]]) {
-        queuePart(meshes.flatBox, M.boxAt(mBox, cx, cy, bz, 0.014, 0.014, 0.184), [0.90,0.93,0.97,1], 0.94, 0.14, sim.temp.boxCold+3, 0, null, false, 'box');
+      // 4x Shiny Silver Aluminum Foil Corner Reinforcement Tape Strips seated flush along vertical edges of insulated box (zero rear wall clipping!)
+      for (const [cx, cy] of [[bx+0.1725,0.1225],[bx+0.1725,-0.1225],[bx-0.1725,0.1225],[bx-0.1725,-0.1225]]) {
+        queuePart(meshes.flatBox, M.boxAt(mBox, cx, cy, bz, 0.0065, 0.0065, 0.184), [0.90,0.93,0.97,1], 0.94, 0.14, sim.temp.boxCold+3, 0, null, false, 'box');
       }
       for (const hy of [-0.08, 0.08]) queuePart(meshes.cyl, M.boxAt(mBox, bx - 0.178, hy, 0.266, 0.012, 0.012, 0.036, Math.PI/2, 0, 0), C_STL, 0.92, 0.20, T_AMB);
 

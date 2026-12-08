@@ -357,6 +357,15 @@ window.MedBot = window.MedBot || {};
   // Multi-polygon extruded laser-cut CNC sheet-metal plate with REAL PHYSICAL THROUGH-SLOTS (light & internals visible through slots!)
   function buildMultiPolyPlate(gl, polys, thick) {
     const hz = (thick || 0.0028) * 0.5;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let pi = 0; pi < polys.length; pi++) {
+      for (let i = 0; i < polys[pi].length; i++) {
+        const px = polys[pi][i][0], py = polys[pi][i][1];
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+      }
+    }
+    const spanX = (maxX - minX) || 1, spanY = (maxY - minY) || 1;
     const p = [], n = [], u = [], idx = [];
     for (let pi = 0; pi < polys.length; pi++) {
       const pts = polys[pi];
@@ -364,18 +373,18 @@ window.MedBot = window.MedBot || {};
       for (let i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; }
       cx /= pts.length; cy /= pts.length;
       const topC = p.length / 3;
-      p.push(cx, cy, hz); n.push(0, 0, 1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+      p.push(cx, cy, hz); n.push(0, 0, 1); u.push((cx - minX) / spanX, (cy - minY) / spanY);
       for (let i = 0; i < pts.length; i++) {
         p.push(pts[i][0], pts[i][1], hz); n.push(0, 0, 1);
-        u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+        u.push((pts[i][0] - minX) / spanX, (pts[i][1] - minY) / spanY);
       }
       for (let i = 0; i < pts.length; i++) idx.push(topC, topC + 1 + i, topC + 1 + ((i + 1) % pts.length));
 
       const botC = p.length / 3;
-      p.push(cx, cy, -hz); n.push(0, 0, -1); u.push((cx - 0.09) * 5.0, (cy + 0.20) * 2.5);
+      p.push(cx, cy, -hz); n.push(0, 0, -1); u.push((cx - minX) / spanX, (cy - minY) / spanY);
       for (let i = 0; i < pts.length; i++) {
         p.push(pts[i][0], pts[i][1], -hz); n.push(0, 0, -1);
-        u.push((pts[i][0] - 0.09) * 5.0, (pts[i][1] + 0.20) * 2.5);
+        u.push((pts[i][0] - minX) / spanX, (pts[i][1] - minY) / spanY);
       }
       for (let i = 0; i < pts.length; i++) idx.push(botC, botC + 1 + ((i + 1) % pts.length), botC + 1 + i);
 
@@ -875,7 +884,7 @@ window.MedBot = window.MedBot || {};
       wireSonarL:   buildTubeMesh(gl, [[0.273,0.164,0.074],[0.260,0.157,0.071],[0.246,0.148,0.071],[0.246,0.148,0.062]], 0.00090, 6),
       wireSonarC:   buildTubeMesh(gl, [[0.290,0.000,0.074],[0.272,0.000,0.071],[0.252,0.000,0.071],[0.252,0.000,0.062]], 0.00090, 6),
       wireSonarR:   buildTubeMesh(gl, [[0.273,-0.164,0.074],[0.260,-0.157,0.071],[0.246,-0.148,0.071],[0.246,-0.148,0.062]], 0.00090, 6),
-      wireWifiCoax: buildTubeMesh(gl, [[-0.264,0.184,0.115],[-0.250,0.176,0.110],[-0.248,0.175,0.074],[-0.165,0.172,0.072],[-0.160,0.168,0.062]], 0.00120, 6),
+      wireWifiCoax: buildTubeMesh(gl, [[-0.262,0.168,0.105],[-0.250,0.172,0.102],[-0.246,0.175,0.075],[-0.165,0.172,0.072],[-0.160,0.168,0.062]], 0.00120, 6),
 
       // ==================== 1:1 INTERNAL POWER BAY WIRING (TRUE AWG SILICONE GAUGES, EXACT PIN-TO-PIN & FLOOR-ROUTED!) ====================
       // 12 AWG (4.0 mm², Ø4.3 mm -> r=0.00215) Main Battery +12V & GND High-Current Bus Feeds (clears battery front edge x=+0.038 cleanly!)
@@ -948,13 +957,13 @@ window.MedBot = window.MedBot || {};
       wireLockPwr:  buildTubeMesh(gl, [[0.112,-0.095,0.078],[0.104,-0.094,0.132],[0.098,-0.092,0.205],[0.092,-0.092,0.244]], 0.00080, 6),
       wireSpkI2s:   buildTubeMesh(gl, [[0.145,0.050,0.078],[0.184,0.012,0.084],[0.190,-0.065,0.084],[0.190,-0.118,0.086]], 0.00082, 6),
       // Side Pocket Wiring: Off-the-Shelf M22 USB 3.0 Panel Cable -> RPi 5, M16 Pushbutton -> IRF520 Lock, 2× M8 LEDs -> Deck Grommet, & 2× VL53L0X ToF I2C!
-      wireSrvUsb:   buildTubeMesh(gl, [[-0.115,-0.162,0.128],[-0.115,-0.172,0.106],[-0.095,-0.176,0.082],[0.030,-0.176,0.082],[0.094,-0.174,0.086],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.00175, 7),
-      wireSrvBtn:   buildTubeMesh(gl, [[-0.048,-0.162,0.128],[-0.046,-0.173,0.104],[-0.025,-0.176,0.082],[0.075,-0.175,0.082],[0.102,-0.156,0.082],[0.114,-0.098,0.078]], 0.00090, 6),
-      wireSrvCtrl:  buildTubeMesh(gl, [[0.008,-0.162,0.132],[0.014,-0.170,0.112],[0.032,-0.174,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
-      wireSrvLed2:  buildTubeMesh(gl, [[0.040,-0.162,0.132],[0.038,-0.170,0.112],[0.035,-0.173,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
-      wireSrvUsbCap:buildTubeMesh(gl, [[-0.127,-0.162,0.152],[-0.134,-0.162,0.156],[-0.141,-0.162,0.153]], 0.00085, 6),
-      wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.114],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
-      wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.114],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
+      wireSrvUsb:   buildTubeMesh(gl, [[-0.118,-0.162,0.115],[-0.118,-0.172,0.098],[-0.098,-0.176,0.082],[0.030,-0.176,0.082],[0.094,-0.174,0.086],[0.152,-0.160,0.086],[0.196,-0.055,0.084],[0.198,0.030,0.084],[0.186,0.075,0.085]], 0.00175, 7),
+      wireSrvBtn:   buildTubeMesh(gl, [[-0.060,-0.162,0.114],[-0.056,-0.173,0.096],[-0.032,-0.176,0.082],[0.075,-0.175,0.082],[0.102,-0.156,0.082],[0.114,-0.098,0.078]], 0.00090, 6),
+      wireSrvCtrl:  buildTubeMesh(gl, [[-0.016,-0.162,0.119],[-0.008,-0.171,0.101],[0.024,-0.174,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
+      wireSrvLed2:  buildTubeMesh(gl, [[0.012,-0.162,0.119],[0.018,-0.171,0.101],[0.032,-0.173,0.084],[0.035,-0.168,0.063]], 0.00085, 6),
+      wireSrvUsbCap:buildTubeMesh(gl, [[-0.130,-0.162,0.139],[-0.136,-0.162,0.143],[-0.143,-0.162,0.140]], 0.00085, 6),
+      wireTofL:     buildTubeMesh(gl, [[-0.085,0.188,0.104],[-0.085,0.176,0.082],[0.028,0.174,0.080],[0.035,0.168,0.064]], 0.00072, 6),
+      wireTofR:     buildTubeMesh(gl, [[-0.085,-0.188,0.104],[-0.085,-0.176,0.082],[0.028,-0.174,0.080],[0.035,-0.168,0.064]], 0.00072, 6),
       // External 14.6V 4A LiFePO4 Charger Cable plugged into Rear XT60E-M port when charging!
       wireCharger:  buildTubeMesh(gl, [[-0.296,0.114,-0.034],[-0.336,0.118,-0.044],[-0.398,0.138,-0.095],[-0.460,0.165,-0.165]], 0.00230, 8),
       // Natural Mountain Proving Ground Meshes (Terrain Heightmap, Stream Water, Boulders, Conifers, Swaying Tall Grass)
@@ -1024,6 +1033,53 @@ window.MedBot = window.MedBot || {};
         for (let i = 1; i < nSlots; i++) {
           const rx0 = sx0 + i * pitch - ribW * 0.5, rx1 = rx0 + ribW;
           polys.push([[rx0, sy0], [rx1, sy0], [rx1, sy1], [rx0, sy1]]);
+        }
+        return buildMultiPolyPlate(gl, polys, 0.0028);
+      })(),
+      // Exact 1:1 Coplanar CNC Laser-Cut Brushed-Gold Side Pocket Covers WITH REAL PHYSICAL THROUGH-CUT VENTILATION SLOT STRIPS (Rear + Front Heat-Relief Zones!)
+      sideCoverL: (() => {
+        const xMin = -0.2645, xMax = 0.0935, yMin = 0.131, yMax = 0.193, vy0 = 0.145, vy1 = 0.179;
+        const rx0 = -0.232, rx1 = -0.172, fx0 = 0.032, fx1 = 0.074;
+        const rect = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]];
+        const polys = [
+          rect(xMin, rx0, yMin, yMax), rect(rx1, fx0, yMin, yMax), rect(fx1, xMax, yMin, yMax),
+          rect(rx0, rx1, yMin, vy0), rect(rx0, rx1, vy1, yMax),
+          rect(fx0, fx1, yMin, vy0), rect(fx0, fx1, vy1, yMax)
+        ];
+        // Rear-Left Vent Zone (5 exact 6.4 mm through-cut slots, 4 solid 7.0 mm ribs)
+        const rN = 5, rSlot = 0.0064, rRib = ((rx1 - rx0) - rN * rSlot) / (rN - 1);
+        for (let i = 0; i < rN - 1; i++) {
+          const a = rx0 + (i + 1) * rSlot + i * rRib;
+          polys.push(rect(a, a + rRib, vy0, vy1));
+        }
+        // Front-Left Vent Zone over HX711 & front 12V grommet (4 exact 5.6 mm through-cut slots, 3 solid 6.53 mm ribs)
+        const fN = 4, fSlot = 0.0056, fRib = ((fx1 - fx0) - fN * fSlot) / (fN - 1);
+        for (let i = 0; i < fN - 1; i++) {
+          const a = fx0 + (i + 1) * fSlot + i * fRib;
+          polys.push(rect(a, a + fRib, vy0, vy1));
+        }
+        return buildMultiPolyPlate(gl, polys, 0.0028);
+      })(),
+      sideCoverR: (() => {
+        const xMin = -0.2645, xMax = 0.0935, yMin = -0.193, yMax = -0.131, vy0 = -0.179, vy1 = -0.145;
+        const rx0 = -0.232, rx1 = -0.172, fx0 = 0.032, fx1 = 0.074;
+        const rect = (a, b, c, d) => [[a, c], [b, c], [b, d], [a, d]];
+        const polys = [
+          rect(xMin, rx0, yMin, yMax), rect(rx1, fx0, yMin, yMax), rect(fx1, xMax, yMin, yMax),
+          rect(rx0, rx1, yMin, vy0), rect(rx0, rx1, vy1, yMax),
+          rect(fx0, fx1, yMin, vy0), rect(fx0, fx1, vy1, yMax)
+        ];
+        // Rear-Right Vent Zone (5 exact 6.4 mm through-cut slots symmetrical to Rear-Left!)
+        const rN = 5, rSlot = 0.0064, rRib = ((rx1 - rx0) - rN * rSlot) / (rN - 1);
+        for (let i = 0; i < rN - 1; i++) {
+          const a = rx0 + (i + 1) * rSlot + i * rRib;
+          polys.push(rect(a, a + rRib, vy0, vy1));
+        }
+        // Front-Right Vent Zone over front-right 12V grommet & IRF520/Audio pass-through (4 exact 5.6 mm through-cut slots!)
+        const fN = 4, fSlot = 0.0056, fRib = ((fx1 - fx0) - fN * fSlot) / (fN - 1);
+        for (let i = 0; i < fN - 1; i++) {
+          const a = fx0 + (i + 1) * fSlot + i * fRib;
+          polys.push(rect(a, a + fRib, vy0, vy1));
         }
         return buildMultiPolyPlate(gl, polys, 0.0028);
       })()
@@ -1100,38 +1156,38 @@ window.MedBot = window.MedBot || {};
         ctx.strokeStyle = 'rgba(255,245,200,0.22)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, w - 4, h - 4);
       }, false),
 
-      // Brushed Anodized Gold Right Side Pocket CNC Cover Plate with Laser-Etched Markings for 4 Off-the-Shelf Drilled Panel Components!
-      sideCoverR: makeCanvasTex(gl, 1024, 192, (ctx, w, h) => {
+      // Slim Laser-Etched Brushed-Gold Service Legend Strip (mounted flush on outer margin of Right Side Cover beside the 4 buyable components!)
+      srvLabels: makeCanvasTex(gl, 512, 64, (ctx, w, h) => {
         const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, '#e5bc54'); g.addColorStop(0.32, '#cfa036'); g.addColorStop(0.68, '#dcb045'); g.addColorStop(1, '#b88622');
+        g.addColorStop(0, '#d8ac42'); g.addColorStop(0.5, '#cea037'); g.addColorStop(1, '#c4942e');
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-        for (let y = 0; y < h; y += 1) {
-          const a = (y % 3 === 0) ? 0.065 : ((y % 2 === 0) ? 0.03 : 0.045);
-          ctx.fillStyle = (y % 2 === 0) ? `rgba(255,250,225,${a})` : `rgba(85,52,10,${a * 0.75})`;
-          ctx.fillRect(0, y, w, 1);
-        }
-        for (let i = 0; i < 1200; i++) {
-          ctx.fillStyle = `rgba(255,248,210,${Math.random()*0.06})`;
-          ctx.fillRect(Math.random()*w, Math.random()*h, 8 + Math.random()*20, 1);
-        }
-        ctx.strokeStyle = 'rgba(255,245,200,0.22)'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, w - 4, h - 4);
-        // Subtle laser-etched service zone border & crisp dark-charcoal legend markings for each drilled hole (u maps -0.263..+0.093)
-        ctx.strokeStyle = 'rgba(22,18,12,0.48)'; ctx.lineWidth = 2;
-        ctx.strokeRect(320, 14, 608, 164);
-        ctx.fillStyle = 'rgba(20,16,10,0.84)';
-        ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
-        ctx.fillText('SERVICE PANEL • DIY MODULAR', 624, 34);
-        ctx.font = 'bold 19px monospace';
-        ctx.fillText('USB 3.0', 426, 168);
-        ctx.fillText('UNLOCK',  618, 168);
-        ctx.fillText('WI-FI',   779, 168);
-        ctx.fillText('ROS 2',   872, 168);
-        // Subtle drilled-hole calibration rings
-        for (const [hx, hr] of [[426, 36], [618, 28], [779, 18], [872, 18]]) {
-          ctx.beginPath(); ctx.arc(hx, 96, hr, 0, Math.PI * 2);
-          ctx.fillStyle = '#0a0c10'; ctx.fill();
-        }
+        ctx.strokeStyle = 'rgba(24,18,10,0.45)'; ctx.lineWidth = 2;
+        ctx.strokeRect(2, 2, w - 4, h - 4);
+        ctx.fillStyle = 'rgba(18,14,10,0.88)';
+        ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('USB 3.0', 106, 42);
+        ctx.fillText('UNLOCK',  267, 42);
+        ctx.fillText('WI-FI',   390, 42);
+        ctx.fillText('ROS 2',   467, 42);
       }, false),
+
+      // Fine Black Woven PVC / Stainless Dust-Filter Mesh Texture (32×32 fine micro-mesh with real alpha-cutout pores!)
+      ventMesh: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        const step = 8;
+        for (let y = 0; y < h; y += step) {
+          ctx.fillStyle = '#171b23';
+          ctx.fillRect(0, y, w, 3);
+          ctx.fillStyle = '#323a4a';
+          ctx.fillRect(0, y + 1, w, 1);
+        }
+        for (let x = 0; x < w; x += step) {
+          ctx.fillStyle = '#12161d';
+          ctx.fillRect(x, 0, 3, h);
+          ctx.fillStyle = '#394356';
+          ctx.fillRect(x + 1, 0, 1, h);
+        }
+      }, true),
 
       // Crinkled iridescent/metallic thermal foil (exact photo look!)
       foil: makeCanvasTex(gl, 512, 512, (ctx, w, h) => {
