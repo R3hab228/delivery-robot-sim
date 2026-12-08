@@ -149,6 +149,25 @@
       runHardwareAction('toggleEstop');
       appendLog('[NRF24L01+:RX] Принят экстренный радио-пакет 0xFF RADIO E-STOP (<5 мс)!');
       return;
+    } else if (actId === 'toggleWaterLeak') {
+      hw.waterLeakTest = !hw.waterLeakTest;
+      if (hw.waterLeakTest) {
+        A.playBuzzerAlert(2);
+        appendLog('[WATER:TEST] Подана тестовая влага на датчик протечки на дне отсека!');
+      } else {
+        if (P.sim.sensors && P.sim.sensors.waterLeak) {
+          P.sim.sensors.waterLeak.wetPct = 0;
+          P.sim.sensors.waterLeak.alarm = false;
+          P.sim.sensors.waterLeak.tripped = false;
+          P.sim.sensors.waterLeak.smsSent = false;
+        }
+        A.playSwitchToggle(true);
+        appendLog('[WATER:OK] Силовой отсек просушен вручную — защита XY-MOS сброшена.');
+      }
+    } else if (actId === 'toggleCliffBrake') {
+      hw.cliffBrakeOn = !hw.cliffBrakeOn;
+      A.playSwitchToggle(hw.cliffBrakeOn);
+      appendLog(`[CLIFF:TCRT5000] Авто-тормоз при обрыве под бампером: ${hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'}.`);
     }
     refreshInspector(true);
     const schMod = document.getElementById('schematicModal');
@@ -751,6 +770,22 @@
         sGsmVal.textContent = `${g.registered ? '2G ' + g.rssiDbm + 'dBm' : '2G OFF'} · NRF#${n.packetsRx} · Лог ${i219.currentA.toFixed(2)}А`;
         sGsmVal.style.color = (P.hw && P.hw.gsmTxT > 0) ? '#f59e0b' : (g.registered ? '#22c55e' : '#ef4444');
       }
+
+      const sCliffVal = document.getElementById('sCliffVal');
+      const cf = sim.sensors.cliff;
+      if (sCliffVal && cf) {
+        sCliffVal.textContent = `L ${cf.leftMm} · R ${cf.rightMm} мм${cf.alarm ? ' · ОБРЫВ!' : ' · OK'}`;
+        sCliffVal.style.color = cf.alarm ? '#ef4444' : '#22c55e';
+      }
+
+      const sWaterFanVal = document.getElementById('sWaterFanVal');
+      const wl = sim.sensors.waterLeak;
+      if (sWaterFanVal && wl) {
+        const rpm = Math.round(sim.bayFanRpm || 0);
+        const wTxt = wl.tripped ? `ПРОТЕЧКА ${Math.round(wl.wetPct)}%!` : (wl.alarm ? `Влага ${Math.round(wl.wetPct)}%` : 'Сухо 0%');
+        sWaterFanVal.textContent = `${wTxt} · ${rpm} об/м`;
+        sWaterFanVal.style.color = wl.tripped ? '#ef4444' : (wl.alarm ? '#f59e0b' : '#38bdf8');
+      }
     }
 
     // Sync Live Interactive SVG Electrical Schematic when open!
@@ -814,9 +849,10 @@
     document.getElementById('stSwitch').textContent = pwr ? 'ВКЛ 12V (КЛИК)' : 'ВЫКЛ OFF (КЛИК)';
     document.getElementById('stSwitch').setAttribute('fill', pwr ? '#22c55e' : '#ef4444');
 
-    setNode('nFan', 'clickable' + ((pwr && hw.rearFanOn) ? '' : ' off'));
-    document.getElementById('stFan').textContent = (pwr && hw.rearFanOn) ? '6500 об/м (КЛИК)' : 'СТОП (КЛИК)';
-    document.getElementById('stFan').setAttribute('fill', (pwr && hw.rearFanOn) ? '#38bdf8' : '#64748b');
+    const bayRpmLive = Math.round(sim.bayFanRpm || 0);
+    setNode('nFan', 'clickable' + (bayRpmLive > 100 ? '' : ' off'));
+    document.getElementById('stFan').textContent = bayRpmLive > 100 ? `${bayRpmLive} об/м (КЛИК)` : 'СТОП (КЛИК)';
+    document.getElementById('stFan').setAttribute('fill', bayRpmLive > 100 ? '#38bdf8' : '#64748b');
 
     setNode('nFuse', 'clickable' + (fl.fuseBlown ? ' fault' : ''));
     document.getElementById('stFuse').textContent = fl.fuseBlown ? 'ОБРЫВ! (КЛИК)' : '30A OK (КЛИК)';

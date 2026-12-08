@@ -288,10 +288,16 @@ window.MedBot = window.MedBot || {};
     const rpiVol = fanNorm > 0.01 ? Math.min(0.036, fanNorm * 0.018 * focusMul(['rpi5'])) : 0;
     rpiFanGain.gain.setTargetAtTime(rpiVol, now, 0.09);
 
-    // 5. Rear 40x40x10 mm 12V Exhaust Fan (6500 RPM, 7 blades, airflow through front PVC filter!)
-    const bayFanOn = pwrOn && hw.rearFanOn;
-    const bayVol = bayFanOn ? Math.min(0.032, 0.0085 * focusMul(['fanRear', 'bayclimate', 'powerbay'])) : 0;
-    bayFanGain.gain.setTargetAtTime(bayVol, now, 0.08);
+    // 5. Rear 40x40x10 mm 12V Brushless Exhaust Fan (Real 2850..6500 RPM curve, exact 7-blade BPF = RPM/60*7 Hz!)
+    const bayRpm = sim.bayFanRpm || 0;
+    const bayNorm = Math.min(1.15, bayRpm / 6500.0);
+    if (bayFanTone && bayFanFilter) {
+      const bpfHz = Math.max(90, (bayRpm / 60.0) * 7.0); // Exact 7-blade pass frequency (332 Hz @ 2850 RPM -> 758 Hz @ 6500 RPM!)
+      bayFanTone.frequency.setTargetAtTime(bpfHz, now, 0.06);
+      bayFanFilter.frequency.setTargetAtTime(420 + bayNorm * 580, now, 0.06);
+    }
+    const bayVol = bayRpm > 80 ? Math.min(0.036, (0.002 + bayNorm * 0.0082) * focusMul(['fanRear', 'bayclimate', 'powerbay'])) : 0;
+    bayFanGain.gain.setTargetAtTime(bayVol, now, 0.07);
 
     // 6. Slamtec RPLIDAR C1 10 Hz Optical Turret Hum
     const lidarOn = pwrOn && !faults.lidarFault;

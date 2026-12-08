@@ -253,6 +253,52 @@ window.MedBot = window.MedBot || {};
     return createMesh(gl, p, n, u, idx);
   }
 
+  // Sculpted Curved 3D-Printed PETG Wheel Mudguard / Splash Fender Arch (fits Ø150 mm off-road tires!)
+  function buildMudguardMesh(gl) {
+    const segs = 14;
+    const rIn = 0.086, rOut = 0.090, halfW = 0.040;
+    const aStart = -Math.PI * 0.44, aEnd = Math.PI * 0.56; // Covers front edge to extended rear mudflap!
+    const p = [], n = [], u = [], idx = [];
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const a0 = aStart + (aEnd - aStart) * t0;
+      const a1 = aStart + (aEnd - aStart) * t1;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      // Outer arch surface (in XZ wheel plane, width along Y)
+      let bs = p.length / 3;
+      p.push(
+        s0*rOut, -halfW, c0*rOut,  s1*rOut, -halfW, c1*rOut,
+        s1*rOut,  halfW, c1*rOut,  s0*rOut,  halfW, c0*rOut
+      );
+      n.push(s0,0,c0, s1,0,c1, s1,0,c1, s0,0,c0);
+      u.push(t0,0, t1,0, t1,1, t0,1);
+      idx.push(bs,bs+1,bs+2, bs,bs+2,bs+3);
+      // Inner arch surface
+      bs = p.length / 3;
+      p.push(
+        s0*rIn,  halfW, c0*rIn,  s1*rIn,  halfW, c1*rIn,
+        s1*rIn, -halfW, c1*rIn,  s0*rIn, -halfW, c0*rIn
+      );
+      n.push(-s0,0,-c0, -s1,0,-c1, -s1,0,-c1, -s0,0,-c0);
+      u.push(t0,1, t1,1, t1,0, t0,0);
+      idx.push(bs,bs+1,bs+2, bs,bs+2,bs+3);
+      // Side walls (left & right rim edges of fender)
+      for (const sgn of [-1, 1]) {
+        bs = p.length / 3;
+        const y = sgn * halfW;
+        if (sgn > 0) {
+          p.push(s0*rIn,y,c0*rIn, s0*rOut,y,c0*rOut, s1*rOut,y,c1*rOut, s1*rIn,y,c1*rIn);
+        } else {
+          p.push(s0*rOut,y,c0*rOut, s0*rIn,y,c0*rIn, s1*rIn,y,c1*rIn, s1*rOut,y,c1*rOut);
+        }
+        n.push(0,sgn,0, 0,sgn,0, 0,sgn,0, 0,sgn,0);
+        u.push(t0,0, t0,1, t1,1, t1,0);
+        idx.push(bs,bs+1,bs+2, bs,bs+2,bs+3);
+      }
+    }
+    return createMesh(gl, p, n, u, idx);
+  }
+
   function buildExtrusion2020(gl) {
     const c = 0.45, o = 0.50, sw = 0.16, sd = 0.30;
     const ring = [
@@ -517,7 +563,12 @@ window.MedBot = window.MedBot || {};
       streamWater:  buildStreamWaterMesh(gl),
       cone:         buildConeMesh(gl, 14),
       rock:         buildRockMesh(gl),
-      grassTuft:    buildGrassTuftMesh(gl)
+      grassTuft:    buildGrassTuftMesh(gl),
+      mudguard:     buildMudguardMesh(gl),
+      // New Sensor Harnesses: Bay Floor Water Leak Sensor + 2× Front TCRT5000 Cliff Sensors
+      wireWaterSens:buildTubeMesh(gl, [[-0.120,-0.024,-0.056],[-0.145,0.015,-0.056],[-0.172,0.064,-0.044]], 0.00072, 6),
+      wireCliffL:   buildTubeMesh(gl, [[0.264,0.135,0.060],[0.246,0.138,0.063],[0.246,0.148,0.068]], 0.00072, 6),
+      wireCliffR:   buildTubeMesh(gl, [[0.264,-0.135,0.060],[0.246,-0.138,0.063],[0.246,-0.148,0.068]], 0.00072, 6)
     };
 
     const textures = {
@@ -1253,6 +1304,76 @@ window.MedBot = window.MedBot || {};
         ctx.fillRect(w / 2 - 42, 342, 84, 28);
         ctx.fillStyle = '#475569'; ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
         ctx.fillText('MED SUPPLY', w / 2, 444);
+      }, false),
+
+      // Iconic Red Conductive-Comb Water Leak Sensor PCB (40 × 16 mm, mounted on power bay floor!)
+      waterSensor: makeCanvasTex(gl, 256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#b91c1c'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // 10 parallel gold-plated copper interdigitated water-sensing traces
+        ctx.fillStyle = '#eab308';
+        for (let i = 0; i < 10; i++) {
+          ctx.fillRect(16, 12 + i * 10.5, 168, 5);
+        }
+        // Small SMD transistor/resistor + LED on right header end
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(198, 28, 22, 34);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('WATER', 214, 92);
+        ctx.fillStyle = '#fde047'; ctx.fillText('S + -', 214, 112);
+      }, false),
+
+      // Classic Royal-Blue TCRT5000 IR Reflective Cliff Sensor Module PCB (32 × 14 mm)
+      tcrt5000: makeCanvasTex(gl, 256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#93c5fd'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, w - 8, h - 8);
+        // Blue trimpot potentiometer & LM393 comparator IC
+        ctx.fillStyle = '#2563eb'; ctx.fillRect(72, 26, 56, 56);
+        ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(100, 54, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(142, 34, 46, 42);
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('TCRT5000 CLIFF', w / 2, 110);
+      }, false),
+
+      // Authentic Center Brushless Hub Sticker for 40x40x10 mm 12V Rear Exhaust Fan
+      fanLabel: makeCanvasTex(gl, 256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#11161f'; ctx.fillRect(0, 0, w, h);
+        ctx.beginPath(); ctx.arc(w / 2, h / 2, 118, 0, Math.PI * 2);
+        ctx.fillStyle = '#18202c'; ctx.fill();
+        ctx.lineWidth = 6; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+        ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('BRUSHLESS', w / 2, 86);
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 34px monospace';
+        ctx.fillText('4010-12V', w / 2, 134);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 22px monospace';
+        ctx.fillText('0.12A · 6500RPM', w / 2, 174);
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 18px monospace';
+        ctx.fillText('DC FAN · CE', w / 2, 206);
+      }, false),
+
+      // Brushed 3.0 mm AMg2 Marine Aluminum Off-Road Skid-Plate Texture (with drainage slots & subtle scuffs!)
+      skidPlate: makeCanvasTex(gl, 512, 256, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#c6ced8'); g.addColorStop(0.5, '#aeb8c5'); g.addColorStop(1, '#98a3b2');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        // Brushed longitudinal metallic lines
+        for (let x = 0; x < w; x += 2) {
+          ctx.fillStyle = x % 4 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(20,30,45,0.06)';
+          ctx.fillRect(x, 0, 1, h);
+        }
+        // Milled oblong mud/water drainage slots
+        ctx.fillStyle = '#1e2430';
+        for (let i = 0; i < 4; i++) {
+          const sx = 66 + i * 108;
+          ctx.fillRect(sx, 78, 56, 18);
+          ctx.fillRect(sx, 152, 56, 18);
+        }
+        // Subtle machined border bevel & off-road pebble scuffs
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 5; ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.strokeStyle = 'rgba(40,48,58,0.22)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 18; i++) {
+          const x = (i * 79) % w, y = (i * 53) % h;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 22, y + 6); ctx.stroke();
+        }
       }, false),
 
       w3230: gl.createTexture(),

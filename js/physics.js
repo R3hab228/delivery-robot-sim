@@ -208,7 +208,9 @@ window.MedBot = window.MedBot || {};
     mainPower: true,       // Left-side red main power rocker switch
     estopPressed: false,   // Rear red E-Stop mushroom button (latched push/release -> cuts XY-MOS!)
     chargerPlugged: false, // Left-side XT60 14.6V 4A LiFePO4 smart charger
-    rearFanOn: true,       // Rear 40x40x10 mm 12V exhaust fan toggle
+    rearFanOn: true,       // Rear 40x40x10 mm 12V brushless exhaust fan (real RPM curve!)
+    waterLeakTest: false,  // Manual test trigger for bay floor Water Leak Sensor
+    cliffBrakeOn: true,    // Automatic cliff-edge braking via 2x TCRT5000 IR sensors
     wifiBlackout: false,   // Clinic Wi-Fi outage test -> SIM800L GSM + NRF24L01+ take over!
     gsmTxT: 0,             // Active 2A SIM800L SMS transmission burst timer (s)
     testPulseL: 0,         // 1-second bench test pulse for Left BTS7960
@@ -808,6 +810,8 @@ window.MedBot = window.MedBot || {};
       vOcv: 13.28, vPol: 0,
       soc: 95.0, voltage: 13.22, current: 0.7, powerW: 9,
       lidarRot: 0,
+      bayFanRpm: 2800,
+      bayFanAngle: 0,
       bellyHit: false, tipped: false, stalled: false, cleared: false, stabilityPct: 100,
       statusText: 'ГОТОВ К УПРАВЛЕНИЮ (WASD)',
       statusColor: '#e2e8f0',
@@ -914,6 +918,20 @@ window.MedBot = window.MedBot || {};
           currentA: 0.64,
           powerW: 8.5,
           r100Pct: 20
+        },
+        cliff: {
+          leftMm: 245,
+          rightMm: 245,
+          dropL: false,
+          dropR: false,
+          alarm: false,
+          logged: false
+        },
+        waterLeak: {
+          wetPct: 0,
+          alarm: false,
+          tripped: false,
+          smsSent: false
         },
         imu: {
           axG: 0, ayG: 0, azG: 1.0,
@@ -1219,6 +1237,29 @@ window.MedBot = window.MedBot || {};
     sim.bellyHit = (minClearM <= 0.004);
     sim.bellyLoadFrac = sim.bellyHit ? clamp((0.006 - minClearM) / 0.018, 0.35, 0.86) : 0;
 
+    // 3b. 2× Front Downward IR Cliff Sensors (TCRT5000 under front deck overhang -> Auto-Brake before drop-off!)
+    if (sim.sensors && sim.sensors.cliff) {
+      const cf = sim.sensors.cliff;
+      const pL = localToWorld(0.268,  0.135, 0.062);
+      const pR = localToWorld(0.268, -0.135, 0.062);
+      const dLm = Math.max(0.02, pL[2] - terrainHeightAt(pL[0], pL[1], blocks));
+      const dRm = Math.max(0.02, pR[2] - terrainHeightAt(pR[0], pR[1], blocks));
+      cf.leftMm = Math.round(dLm * 1000);
+      cf.rightMm = Math.round(dRm * 1000);
+      cf.dropL = !dyno.locked && cf.leftMm > 355;
+      cf.dropR = !dyno.locked && cf.rightMm > 355;
+      cf.alarm = hw.mainPower && (cf.dropL || cf.dropR);
+      if (cf.alarm && !cf.logged) {
+        cf.logged = true;
+        emitLog(`[CLIFF:TCRT5000] Обрыв под бампером (L:${cf.leftMm} / R:${cf.rightMm} мм)! ${hw.cliffBrakeOn ? 'Авто-тормоз (Shift = преодолеть).' : 'Авто-тормоз выкл.'}`);
+      } else if (!cf.alarm) {
+        cf.logged = false;
+      }
+      if (cf.alarm && hw.cliffBrakeOn && !input.turbo && cmdThr > 0.02) {
+        cmdThr = 0;
+      }
+    }
+
     // 4. REAL DISCRETE 50 Hz (20 ms) ESP32 HALL-ENCODER PID (616 ticks/rev) + Soft-Start PWM Slew Limiter!
     const vMaxCruise = 0.72 * effPwmCap;
     const vRefL = (cmdThr - cmdSteer * 1.05) * vMaxCruise;
@@ -1259,8 +1300,10 @@ window.MedBot = window.MedBot || {};
     if (hw.testPulseR > 0) hw.testPulseR = Math.max(0, hw.testPulseR - dt);
     if (hw.espRebootT > 0) hw.espRebootT = Math.max(0, hw.espRebootT - dt);
     if (hw.gsmTxT > 0) hw.gsmTxT = Math.max(0, hw.gsmTxT - dt);
-    const hwDriveCut = !hw.mainPower || hw.estopPressed || hw.chargerPlugged || hw.espRebootT > 0;
-    if (hwDriveCut || sim.tipped) {
+    const waterCut = !!(sim.sensors && sim.sensors.waterLeak && sim.sensors.waterLeak.tripped);
+    const cliffCut = !!(sim.sensors && sim.sensors.cliff && sim.sensors.cliff.alarm && hw.cliffBrakeOn && !input.turbo && input.throttle > 0.02);
+    const hwDriveCut = !hw.mainPower || hw.estopPressed || hw.chargerPlugged || hw.espRebootT > 0 || waterCut;
+    if (hwDriveCut || sim.tipped || cliffCut) {
       sim.pidIntL = 0; sim.pidIntR = 0;
     } else if (hw.testPulseL > 0 || hw.testPulseR > 0) {
       sim.pidIntL = 0; sim.pidIntR = 0;
@@ -1728,7 +1771,7 @@ window.MedBot = window.MedBot || {};
     // 9. True 2D Planar Rigid-Body Equations of Motion + Realistic Belly High-Centering Concrete Friction!
     const F_slope = totalW * Math.sin(sim.pitch) * 0.55;
     const F_slopeLat = -totalW * Math.sin(sim.roll) * 0.65;
-    const F_belly = sim.bellyHit ? (0.48 * totalW * sim.bellyLoadFrac * Math.tanh((sim.vFwd || cmdThr * 0.1) * 10.0)) : 0;
+    const F_belly = sim.bellyHit ? (0.30 * totalW * sim.bellyLoadFrac * Math.tanh((sim.vFwd || cmdThr * 0.1) * 10.0)) : 0;
     const F_drag = sim.vFwd * 10.0 + Math.sign(sim.vFwd) * (totalW * CONST.C_RR * 0.45);
 
     if (dyno.locked) {
@@ -1902,7 +1945,21 @@ window.MedBot = window.MedBot || {};
       faults.fuseOverloadT = Math.max(0, faults.fuseOverloadT - dt * 2);
     }
 
-    const btsRth = (hw.mainPower && hw.rearFanOn) ? 5.2 : 8.8;
+    // Real 40x40x10 mm 12V DC Brushless Exhaust Fan RPM Curve + Rotor Inertia + Voltage Scaling!
+    const btsHot = Math.max(sim.temp.btsL, sim.temp.btsR);
+    const dhtTNow = (sim.sensors && sim.sensors.dht22) ? sim.sensors.dht22.tempC : tAmb + 2;
+    let targetBayRpm = 0;
+    if (hw.mainPower && hw.rearFanOn) {
+      const thFrac = clamp(Math.max((btsHot - 32.0) / 24.0, (dhtTNow - 27.0) / 14.0), 0, 1);
+      const baseRpm = 2850 + thFrac * (6500 - 2850); // Real 4010 12V fan: 2850 RPM quiet idle -> 6500 RPM full load
+      const voltScale = clamp(vEff / 12.8, 0.72, 1.12); // Real DC fan RPM tracks LiFePO4 bus voltage sag/charge!
+      targetBayRpm = baseRpm * voltScale;
+    }
+    sim.bayFanRpm += (targetBayRpm - sim.bayFanRpm) * Math.min(1, dt * 2.4);
+    if (sim.bayFanRpm < 15) sim.bayFanRpm = 0;
+    sim.bayFanAngle += (sim.bayFanRpm * Math.PI * 2 / 60.0) * dt;
+
+    const btsRth = 8.8 - 3.9 * clamp(sim.bayFanRpm / 6500.0, 0, 1);
     sim.temp.btsL += (((iL * iL * 0.032 + 0.35 * iL) - (sim.temp.btsL - tAmb) / btsRth) / 8.5) * dt;
     sim.temp.btsR += (((iR * iR * 0.032 + 0.35 * iR) - (sim.temp.btsR - tAmb) / btsRth) / 8.5) * dt;
 
@@ -1930,7 +1987,7 @@ window.MedBot = window.MedBot || {};
         sim.soc = Math.min(100.0, sim.soc + ((4.0 * dt / 3600) / CONST.BAT_AH) * 100 * 60.0);
       }
     } else {
-      const fanDraw = hw.rearFanOn ? 1.8 : 0.0;
+      const fanDraw = 1.65 * Math.pow(sim.bayFanRpm / 6500.0, 2);
       sim.current = (sim.rpiPowerW / 0.88 + 2.4 + fanDraw) / vEff + iL + iR;
       if (hw.chargerPlugged) {
         sim.voltage = Math.min(14.55, vOcv + 0.52);
@@ -2069,6 +2126,34 @@ window.MedBot = window.MedBot || {};
           gsm.alertSmsLidSent = false;
         }
 
+        // Bay Floor Water Leak Sensor (Red conductive trace PCB at lowest rear drain pocket!)
+        const wl = sim.sensors.waterLeak;
+        if (wl) {
+          const ingress = (sim.env && sim.env.bellyInWater) || hw.waterLeakTest;
+          if (ingress) {
+            wl.wetPct = Math.min(100, wl.wetPct + (hw.waterLeakTest ? 48 : 26) * dt);
+          } else {
+            const dryRate = 4.5 + (sim.bayFanRpm / 6500) * 6.5;
+            wl.wetPct = Math.max(0, wl.wetPct - dryRate * dt);
+          }
+          wl.alarm = wl.wetPct >= 35;
+          if (wl.wetPct >= 55 && !wl.tripped) {
+            wl.tripped = true;
+            emitLog('[WATER:LEAK] ПРОТЕЧКА ВОДЫ В ОТСЕКЕ (>55%)! XY-MOS обесточил моторы для защиты BTS7960!');
+            if (gsm.registered && !wl.smsSent) {
+              wl.smsSent = true;
+              gsm.smsSent++;
+              hw.gsmTxT = 1.6;
+              gsm.lastSms = 'ALARM: WATER LEAK IN BAY!';
+              emitLog(`[SIM800L:SMS #${gsm.smsSent}] → +380XX***: "ТРЕВОГА IP54! Вода в силовом отсеке — моторы отключены!"`);
+            }
+          } else if (wl.wetPct < 12 && wl.tripped) {
+            wl.tripped = false;
+            wl.smsSent = false;
+            emitLog('[WATER:OK] Силовой отсек просушен — блокировка XY-MOS снята.');
+          }
+        }
+
         // MH Mini-360 #1 (4.10V dedicated to SIM800L + 1000uF cap) & #2 (5.02V clean ESP32 + sensors)
         m360.iGsm = gsm.txPeakA;
         m360.vGsm = !hw.mainPower ? 0.0 : (4.10 - (isTx ? 0.08 : 0.0));
@@ -2116,11 +2201,13 @@ window.MedBot = window.MedBot || {};
 
     if (!hw.mainPower) emitStatus(hw.chargerPlugged ? 'ПИТАНИЕ ВЫКЛ • ЗАРЯДКА XT60 (14.6В)' : 'ПИТАНИЕ ВЫКЛЮЧЕНО (ТУМБЛЕР)', hw.chargerPlugged ? '#22c55e' : '#94a3b8');
     else if (hw.estopPressed) emitStatus('E-STOP НАЖАТ! XY-MOS ОБЕСТОЧЕН', '#ef4444');
+    else if (sim.sensors && sim.sensors.waterLeak && sim.sensors.waterLeak.tripped) emitStatus('ПРОТЕЧКА ВОДЫ В ОТСЕКЕ! XY-MOS ВЫКЛ', '#ef4444');
     else if (hw.chargerPlugged) emitStatus(`ЗАРЯДКА XT60: 14.6В / 4.0А (${sim.soc.toFixed(0)}%)`, '#22c55e');
     else if (hw.espRebootT > 0) emitStatus('ПЕРЕЗАГРУЗКА ESP32-WROOM-32...', '#38bdf8');
     else if (sim.tipped) emitStatus('ОПРОКИДЫВАНИЕ НАЗАД!', '#ef4444');
     else if (faults.fuseBlown) emitStatus('АВАРИЯ: ПРЕДОХРАНИТЕЛЬ 30A!', '#ef4444');
     else if (faults.lidarFault) emitStatus('АВАРИЯ: ПОТЕРЯ RPLIDAR C1', '#ef4444');
+    else if (sim.sensors && sim.sensors.cliff && sim.sensors.cliff.alarm && hw.cliffBrakeOn) emitStatus(`ОБРЫВ ВПЕРЕДИ (TCRT5000 · ${Math.max(sim.sensors.cliff.leftMm, sim.sensors.cliff.rightMm)} мм)`, '#f59e0b');
     else if (sim.hri.yielding) emitStatus('HRI: УСТУПАЮ ПАЦИЕНТУ', '#facc15');
     else if (sim.hri.faceScanPct > 0 && !sim.hri.faceVerified) emitStatus(`FACE ID: СКАН ${Math.round(sim.hri.faceScanPct)}%`, '#38bdf8');
     else if (maxM > 92) emitStatus(`ПЕРЕГРЕВ ОБМОТОК (${maxM.toFixed(0)}°C)!`, '#ef4444');
@@ -2274,11 +2361,48 @@ window.MedBot = window.MedBot || {};
       actions: [{ id: 'chargeToggle', label: () => hw.chargerPlugged ? 'Выдернуть вилку XT60' : 'Подключить зарядку 14.6В 4А' }]
     },
     fanRear: {
-      title: 'Вытяжной кулер 40×40×10 мм 12V + проволочный гриль',
-      specs: '40 × 40 × 10 мм • 12В / 0.12А • ~6500 об/мин • ~70 грн',
-      desc: 'Протягивает холодный воздух через переднюю ПВХ-сетку сквозь радиаторы BTS7960 и DC-DC наружу. При выключении температура драйверов и датчика DHT22 начинает расти быстрее!',
-      live: () => `Кулер 40мм: ${(hw.mainPower && hw.rearFanOn) ? 'КРУТИТСЯ (6500 об/м)' : 'ОСТАНОВЛЕН'} • T отсека: ${sim.sensors && sim.sensors.dht22 ? sim.sensors.dht22.tempC.toFixed(1) : '24.8'}°C`,
+      title: 'Вытяжной кулер 40×40×10 мм 12V (7 лопастей + PWM-кривая RPM)',
+      specs: '40.0 × 40.0 × 10.0 мм (1:1) • 12В / 0.12А • 2850–6500 об/мин • ~70 грн',
+      desc: 'Точный бесколлекторный кулер 4010 с 7-лопастной крыльчаткой, 4 стойками статора, антивибрационными шайбами и хромированным грилем. Обороты плавно зависят от температуры BTS7960/DHT22 и реального напряжения АКБ!',
+      live: () => {
+        const rpm = Math.round(sim.bayFanRpm || 0);
+        const bpf = Math.round((rpm / 60) * 7);
+        const dhtT = sim.sensors && sim.sensors.dht22 ? sim.sensors.dht22.tempC.toFixed(1) : '24.8';
+        return `${rpm > 20 ? rpm + ' об/мин (' + bpf + ' Гц BPF)' : 'ОСТАНОВЛЕН (0 об/м)'} • T отсека: ${dhtT}°C`;
+      },
       actions: [{ id: 'toggleRearFan', label: () => hw.rearFanOn ? 'Выключить вытяжной кулер' : 'Включить вытяжной кулер' }]
+    },
+    skidPlate: {
+      title: 'Внедорожная защита днища (Skid-Plate 3.0 мм) + 6× Брызговики PETG',
+      specs: 'Алюминий АМг2 3.0 мм (скольжение μ=0.30) + 6× PETG крыльев над колёсами',
+      desc: 'Наклонная передняя лыжа защищает передний свес и днище от ударов о гранитные валуны и ступеньки, снижая риск вывешивания. Шесть 3D-печатных брызговиков над ступицами отсекают грязь и брызги воды при переходе ручья.',
+      live: () => `Клиренс: ${sim.liveClearanceMm} мм • Вода под колёсами: ${sim.env ? sim.env.waterDepthMm : 0} мм • Защита: OK`
+    },
+    waterSensor: {
+      title: 'Датчик протечки воды в силовом отсеке (Water Leak PCB)',
+      specs: '40 × 16 мм • Позолоченные дорожки • АЦП ESP32 (0–100%) • ~25 грн',
+      desc: 'Установлен в самой нижней задней точке днища силового отсека. При пробое герметичности IP54 в глубоком ручье (>55% влаги) мгновенно размыкает ключ XY-MOS, защищая драйверы BTS7960 от КЗ, и отправляет SMS через SIM800L.',
+      live: () => {
+        const wl = sim.sensors && sim.sensors.waterLeak;
+        if (!wl) return 'СУХО (0%)';
+        return `${wl.tripped ? 'АВАРИЯ: ПРОТЕЧКА!' : (wl.alarm ? 'ВЛАГА!' : 'СУХО')} (${Math.round(wl.wetPct)}%) • XY-MOS: ${wl.tripped ? 'ОТКЛЮЧЁН' : 'OK'}`;
+      },
+      actions: [
+        { id: 'toggleWaterLeak', label: () => hw.waterLeakTest ? 'Убрать воду и просушить отсек' : 'Имитировать протечку воды!' }
+      ]
+    },
+    cliffSensor: {
+      title: '2× Датчики обрыва под передним бампером (IR TCRT5000)',
+      specs: '2× (32 × 14 мм) • ИК 950 нм вниз • Авто-тормоз при обрыве >110 мм • ~50 грн пара',
+      desc: 'Бюджетные ИК-датчики отражения под левым и правым свесом переднего бампера. Видят край лестницы, яму или обрыв вниз, куда не достают RPLIDAR и HC-SR04 — автоматически тормозят робота (удерживай Shift для принудительного съезда).',
+      live: () => {
+        const cf = sim.sensors && sim.sensors.cliff;
+        if (!cf) return 'L: 245 мм · R: 245 мм · OK';
+        return `L: ${cf.leftMm} мм • R: ${cf.rightMm} мм • ${cf.alarm ? 'ОБРЫВ!' : 'ОПОРА OK'} • Авто-тормоз: ${hw.cliffBrakeOn ? 'ВКЛ' : 'ВЫКЛ'}`;
+      },
+      actions: [
+        { id: 'toggleCliffBrake', label: () => hw.cliffBrakeOn ? 'Выключить авто-тормоз обрыва' : 'Включить авто-тормоз обрыва' }
+      ]
     },
     voltmeter: {
       title: 'Цифровой мини-вольтметр 0.28" Red LED',

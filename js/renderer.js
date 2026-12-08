@@ -345,6 +345,31 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.cyl, M.m4Mul(baseW, M.m4Scale(0.026, 0.026, 0.032)), [0.18,0.20,0.24,1], 0.85, 0.22, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
       queuePart(meshes.hexNut, M.m4Mul(baseW, M.m4Scale(0.014, 0.014, 0.042)), [0.86,0.90,0.94,1], 0.95, 0.14, sim.temp.motors[idx]*0.7, 0, null, true, 'wheel');
       addPickable('wheel', [w.x, w.y, w.z], 0.095);
+
+      // Sculpted Curved 3D-Printed PETG Wheel Mudguard / Splash Fender + Aluminum Mounting Stay (moves with wheel, stays upright!)
+      const fenderM = M.m4Mul(M.m4Trans(w.x, w.y, w.z), M.m4RotZ(sim.yaw));
+      const inSign = idx < 3 ? -1 : 1;
+      queuePart(meshes.mudguard, fenderM, [0.92,0.94,0.96,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, true, 'skidPlate');
+      // CNC aluminum stay arm + M3 bolt linking mudguard arch to inner wheel motor hub
+      queuePart(meshes.bevBox, M.boxAt(fenderM, 0, inSign * 0.044, 0.044, 0.012, 0.004, 0.088), [0.80,0.84,0.88,1], 0.90, 0.22, T_AMB+2, 0, null, false, 'skidPlate');
+      queuePart(meshes.hexNut, M.boxAt(fenderM, 0, inSign * 0.046, 0.085, 0.006, 0.006, 0.004, Math.PI/2, 0, 0), [0.86,0.90,0.94,1], 0.95, 0.16, T_AMB+2, 0, null, false, 'skidPlate');
+      // Rubber motor axle dust boot on inner side of hub
+      queuePart(meshes.cyl, M.boxAt(fenderM, 0, inSign * 0.042, 0, 0.028, 0.028, 0.014, Math.PI/2, 0, 0), [0.06,0.07,0.08,1], 0.05, 0.84, sim.temp.motorCase[idx], 0, null, false, 'wheel');
+
+      // Live 3D Water / Mud Spray Droplets kicked up behind tire when wading through stream or mud!
+      if (w.onWet && Math.abs(w.omega) > 1.2 && !viewState.thermalView) {
+        const dirSgn = w.omega >= 0 ? -1 : 1;
+        const isMud = MB.Physics.sim.env && MB.Physics.sim.env.onMud && !(MB.Physics.sim.env.waterDepthMm > 4);
+        const dropCol = isMud ? [0.36, 0.28, 0.18, 1] : [0.76, 0.92, 1.0, 1];
+        const sp = Math.min(1.0, Math.abs(w.omega) / 8.0);
+        for (let di = 0; di < 5; di++) {
+          const ph = ((sim.simTime * (4.2 + sp * 3.5) + idx * 0.37 + di * 0.20) % 1.0);
+          const dx = dirSgn * (0.065 + ph * 0.14 * sp);
+          const dy = Math.sin(di * 4.1 + idx) * 0.028;
+          const dz = -0.02 + ph * (0.095 * sp) - ph * ph * 0.095;
+          queuePart(meshes.flatBox, M.boxAt(fenderM, dx, dy, dz, 0.012, 0.012, 0.012, ph * 3, di, ph * 2), dropCol, 0.12, 0.25, null, isMud ? 0.0 : 0.28, null, false);
+        }
+      }
     }
 
     function buildDrawQueue() {
@@ -694,6 +719,53 @@ window.MedBot = window.MedBot || {};
         }
       }
 
+      // Exact 1:1 Rear 40×40×10 mm 12V DC Brushless Exhaust Fan (open shroud, 4 corner M3 bolts, 4 stator struts, spinning 7-blade impeller, hub sticker & chrome wire guard!)
+      function queueRearFan4010(parentM, xCenter) {
+        const fy = 0.060, fz = 0.005;
+        const rpmT = T_AMB + 6 + (sim.bayFanRpm || 0) * 0.0012;
+        // 40×40×10 mm open square PBT shroud frame (4 perimeter walls around circular airflow tunnel!)
+        queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy, fz + 0.0185, 0.010, 0.040, 0.0035), [0.10,0.11,0.14,1], 0.18, 0.48, rpmT, 0, null, true, 'fanRear');
+        queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy, fz - 0.0185, 0.010, 0.040, 0.0035), [0.10,0.11,0.14,1], 0.18, 0.48, rpmT, 0, null, true, 'fanRear');
+        queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy + 0.0185, fz, 0.010, 0.0035, 0.040), [0.10,0.11,0.14,1], 0.18, 0.48, rpmT, 0, null, true, 'fanRear');
+        queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy - 0.0185, fz, 0.010, 0.0035, 0.040), [0.10,0.11,0.14,1], 0.18, 0.48, rpmT, 0, null, true, 'fanRear');
+        // 4 corner mounting ears + black rubber anti-vibration pads + M3 stainless hex socket bolts
+        for (const [cyF, czF] of [[-0.016,-0.016],[0.016,-0.016],[-0.016,0.016],[0.016,0.016]]) {
+          queuePart(meshes.bevBox, M.boxAt(parentM, xCenter, fy + cyF, fz + czF, 0.011, 0.008, 0.008), [0.08,0.09,0.11,1], 0.14, 0.55, rpmT, 0, null, false, 'fanRear');
+          queuePart(meshes.cyl, M.boxAt(parentM, xCenter - 0.0062, fy + cyF, fz + czF, 0.0042, 0.0042, 0.003, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, rpmT, 0, null, false, 'fanRear');
+          queuePart(meshes.cyl, M.boxAt(parentM, xCenter + 0.0058, fy + cyF, fz + czF, 0.0040, 0.0040, 0.002, 0, Math.PI/2, 0), C_STL, 0.95, 0.16, rpmT, 0, null, false, 'fanRear');
+        }
+        // 4 diagonal rear stator support struts (exhaust side)
+        for (let si = 0; si < 4; si++) {
+          const sa = (si / 4) * Math.PI * 2 + Math.PI / 4;
+          queuePart(meshes.flatBox, M.boxAt(parentM, xCenter - 0.0042, fy + Math.cos(sa)*0.011, fz + Math.sin(sa)*0.011, 0.0018, 0.014, 0.0022, sa, 0, 0), [0.11,0.12,0.15,1], 0.18, 0.50, rpmT, 0, null, false, 'fanRear');
+        }
+        // Central brushless motor hub (Ø16×9 mm) + authentic printed 4010-12V 6500RPM hub label!
+        queuePart(meshes.cyl, M.boxAt(parentM, xCenter, fy, fz, 0.0155, 0.0155, 0.0095, 0, Math.PI/2, 0), [0.07,0.08,0.10,1], 0.22, 0.40, rpmT + 3, 0, null, true, 'fanRear');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xCenter - 0.0050, fy, fz, 0.0010, 0.0135, 0.0135), [1,1,1,1], 0.16, 0.36, rpmT + 3, 0.05, tex.fanLabel, false, 'fanRear');
+        queuePart(meshes.flatBox, M.boxAt(parentM, xCenter + 0.0050, fy, fz, 0.0010, 0.0125, 0.0125), [1,1,1,1], 0.16, 0.36, rpmT + 3, 0.05, tex.fanLabel, false, 'fanRear');
+        // 7 pitched aerodynamic impeller blades spinning at exact physical sim.bayFanAngle!
+        const ang = sim.bayFanAngle || 0.4;
+        for (let fb = 0; fb < 7; fb++) {
+          const ba = ang + (fb / 7) * Math.PI * 2;
+          const byB = fy + Math.cos(ba) * 0.0122;
+          const bzB = fz + Math.sin(ba) * 0.0122;
+          queuePart(meshes.flatBox, M.boxAt(parentM, xCenter + 0.0008, byB, bzB, 0.0058, 0.0112, 0.0026, ba + 0.42, 0.28, 0), [0.17,0.19,0.23,1], 0.18, 0.46, rpmT, 0, null, false, 'fanRear');
+        }
+        // Open Chrome Wire Finger Guard Grille (proud by 3.5 mm so spinning 7-blade impeller is clearly visible!)
+        const gx = xCenter - 0.0085;
+        for (const gr of [0.036, 0.025, 0.014]) {
+          // 12-segment thin chrome wire ring (real wire finger guard — never opaque!)
+          for (let k = 0; k < 12; k++) {
+            const a0 = (k / 12) * Math.PI * 2;
+            const segLen = (Math.PI * gr) / 6.0;
+            queuePart(meshes.cyl, M.boxAt(parentM, gx, fy + Math.cos(a0)*(gr*0.5), fz + Math.sin(a0)*(gr*0.5), 0.0014, 0.0014, segLen, a0, 0, 0), C_STL, 0.96, 0.12, T_AMB+4, 0, null, false, 'fanRear');
+          }
+        }
+        // 2 crossed diagonal chrome wire guard ribs
+        queuePart(meshes.cyl, M.boxAt(parentM, gx + 0.0008, fy, fz, 0.0014, 0.0014, 0.044,  Math.PI/4, 0, 0), C_STL, 0.96, 0.12, T_AMB+4, 0, null, false, 'fanRear');
+        queuePart(meshes.cyl, M.boxAt(parentM, gx + 0.0008, fy, fz, 0.0014, 0.0014, 0.044, -Math.PI/4, 0, 0), C_STL, 0.96, 0.12, T_AMB+4, 0, null, false, 'fanRear');
+      }
+
       // Lower Black Powder-Coated 2.0 mm Sheet-Metal Power Bay (Real Bent Steel/Aluminum + M4 Rivets + Interactive Hardware!)
       const pwrOn = P.hw ? P.hw.mainPower : true;
       const estopOn = P.hw ? P.hw.estopPressed : false;
@@ -722,12 +794,8 @@ window.MedBot = window.MedBot || {};
           queuePart(meshes.wireCharger, mHull, [0.10,0.12,0.15,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'xt60');
         }
         queuePart(meshes.bevBox, M.boxAt(mHull, -0.18, 0.172, -0.025, 0.016, 0.008, 0.022, swTilt, 0, 0), pwrOn ? C_RED : [0.36,0.09,0.10,1], 0.10, 0.35, T_AMB+3, pwrOn ? 0.55 : 0, null, false, 'powerSwitch');
-        queuePart(meshes.bevBox, M.boxAt(mHull, -0.261, 0.06, 0.005, 0.008, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'fanRear');
-        // Chromed wire finger-guard grille rings over rear 40mm exhaust fan
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2655, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'fanRear');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2658, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'fanRear');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2662, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'fanRear');
-        queuePart(meshes.cyl, M.boxAt(mHull, -0.2665, 0.06, 0.005, 0.015, 0.015, 0.0022, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'fanRear');
+        // Exact 1:1 40×40×10 mm 12V Brushless Exhaust Fan mounted flush on rear hull wall (visible spinning blades through chrome wire guard!)
+        queueRearFan4010(mHull, -0.262);
         queuePart(meshes.cyl, M.boxAt(mHull, estopX, -0.08, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.1, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
         // Front Intake Louver Slots + Black PVC Dust-Filter Mesh directly facing BTS7960 L/R & DC-DC!
         for (const vy of [0.095, 0.0, -0.095]) {
@@ -760,10 +828,6 @@ window.MedBot = window.MedBot || {};
             queuePart(meshes.flatBox, M.boxAt(chM, 0.2172, vy, -0.014, 0.0014, 0.060, 0.040), [1,1,1,1], 0.12, 0.72, T_AMB+5, 0, tex.ventMesh, false, 'powerbay');
           }
           queuePart(meshes.bevBox, M.boxAt(chM, -0.259, 0, -0.005, 0.0028, 0.340, 0.125), [1,1,1,1], 0.72, 0.34, T_AMB+3, 0, tex.hullBlack, true, 'powerbay');
-          queuePart(meshes.bevBox, M.boxAt(chM, -0.261, 0.06, 0.005, 0.006, 0.044, 0.044), [0.16,0.18,0.22,1], 0.45, 0.42, T_AMB+8, 0, null, true, 'powerbay');
-          queuePart(meshes.cyl, M.boxAt(chM, -0.2650, 0.06, 0.005, 0.036, 0.036, 0.0018, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
-          queuePart(meshes.cyl, M.boxAt(chM, -0.2654, 0.06, 0.005, 0.031, 0.031, 0.0020, 0, Math.PI/2, 0), [0.05,0.06,0.08,1], 0.2, 0.8, T_AMB+8, 0, null, false, 'powerbay');
-          queuePart(meshes.cyl, M.boxAt(chM, -0.2658, 0.06, 0.005, 0.020, 0.020, 0.0020, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'powerbay');
           queuePart(meshes.flatBox, M.boxAt(chM, -0.2615, 0.0, -0.036, 0.002, 0.195, 0.056), [1,1,1,1], 0.45, 0.32, T_AMB+3, 0.06, tex.rearPlate, false, 'powerbay');
           // Black EPDM rubber splash-seal gasket cord around upper perimeter of black steel hull
           for (const sy of [0.169, -0.169]) queuePart(meshes.flatBox, M.boxAt(chM, -0.02, sy, 0.058, 0.48, 0.004, 0.003), [0.05,0.06,0.08,1], 0.04, 0.88, T_AMB+2, 0, null, false, 'powerbay');
@@ -1104,18 +1168,16 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.cyl, M.boxAt(chM, 0.045, 0.098, 0.038, 0.0085, 0.0085, 0.015, 0, Math.PI/2, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+6, 0, null, true, 'terminals');
         queuePart(meshes.cyl, M.boxAt(chM, 0.188, 0.046, 0.014, 0.0082, 0.0082, 0.014, 0.3, 0.1, 0), [0.08,0.09,0.11,1], 0.18, 0.48, T_AMB+8, 0, null, true, 'terminals');
 
-        // Rear 40×40×10 mm 12V Exhaust Brushless Fan (7 curved blades + 4 M3 mounting screws!) + E-Stop + XT60 + Main Switch!
-        queuePart(meshes.bevBox, M.boxAt(chM, -0.246, 0.060, 0.005, 0.010, 0.040, 0.040), [0.12,0.14,0.17,1], 0.18, 0.50, T_AMB+8, 0, null, true, 'fanRear');
-        for (const [fyS, fzS] of [[-0.016,-0.016],[0.016,-0.016],[-0.016,0.016],[0.016,0.016]]) {
-          queuePart(meshes.cyl, M.boxAt(chM, -0.240, 0.060+fyS, 0.005+fzS, 0.0036, 0.0036, 0.003, 0, Math.PI/2, 0), C_STL, 0.94, 0.18, T_AMB+6, 0, null, false, 'fanRear');
-        }
-        queuePart(meshes.cyl, M.boxAt(chM, -0.245, 0.060, 0.005, 0.016, 0.016, 0.011, 0, Math.PI/2, 0), [0.06,0.07,0.09,1], 0.20, 0.42, T_AMB+8, 0, null, false, 'fanRear');
-        queuePart(meshes.cyl, M.boxAt(chM, -0.2392, 0.060, 0.005, 0.011, 0.011, 0.001, 0, Math.PI/2, 0), [0.85,0.88,0.92,1], 0.15, 0.40, T_AMB+8, 0, null, false, 'fanRear');
-        const fanAngle = rearFanSpin ? sim.lidarRot * 1.6 : 0.4;
-        for (let fb = 0; fb < 7; fb++) {
-          const ba = fanAngle + (fb / 7) * Math.PI * 2;
-          queuePart(meshes.flatBox, M.boxAt(chM, -0.245, 0.060 + Math.cos(ba)*0.0115, 0.005 + Math.sin(ba)*0.0115, 0.004, 0.011, 0.0045, ba + 0.35, 0, 0), [0.18,0.20,0.24,1], 0.15, 0.50, T_AMB+8, 0, null, false, 'fanRear');
-        }
+        // Rear 40×40×10 mm 12V Brushless Exhaust Fan (1:1 scale, real RPM spinning blades + chrome wire guard!) + E-Stop + XT60 + Main Switch!
+        queueRearFan4010(chM, -0.252);
+
+        // Red Bay-Floor Water Leak Sensor PCB (40×16 mm with gold sensing combs at lowest rear drain pocket!)
+        const wlSens = sim.sensors && sim.sensors.waterLeak;
+        addPickable('waterSensor', M.m4Pt(chM, [-0.105, -0.024, -0.056]), 0.028, 3);
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.105, -0.024, -0.0585, 0.040, 0.016, 0.0020), [1,1,1,1], 0.24, 0.36, T_AMB+4, 0, tex.waterSensor, true, 'waterSensor');
+        queuePart(meshes.flatBox, M.boxAt(chM, -0.120, -0.024, -0.0565, 0.004, 0.004, 0.0025), (wlSens && wlSens.alarm) ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'waterSensor');
+        queuePart(meshes.wireWaterSens, chM, [0.16,0.72,0.96,1], 0.08, 0.48, T_AMB+4, 0, null, false, 'waterSensor');
+
         queuePart(meshes.bevBox, M.boxAt(chM, -0.238, -0.080, 0.015, 0.032, 0.028, 0.030), [0.16,0.18,0.22,1], 0.15, 0.48, T_AMB+4, 0, null, true, 'estop');
         queuePart(meshes.cyl, M.boxAt(chM, estopX, -0.080, 0.015, 0.028, 0.028, 0.016, 0, Math.PI/2, 0), C_RED, 0.10, 0.32, T_AMB+2, estopOn ? 0.55 : 0, null, true, 'estop');
         queuePart(meshes.bevBox, M.boxAt(chM, -0.220, 0.158, -0.025, 0.022, 0.018, 0.014), [0.95,0.78,0.08,1], 0.14, 0.35, T_AMB+3, 0, null, false, 'xt60');
@@ -1198,6 +1260,68 @@ window.MedBot = window.MedBot || {};
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.015, -0.219, 0.060, 0.62, 0.0028, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck, 0.324,  0,     0.060, 0.0028, 0.44, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
       queuePart(meshes.flatBox, M.boxAt(mDeck,-0.294,  0,     0.060, 0.0028, 0.44, 0.013), [1,1,1,1], 0.86, 0.24, T_AMB+2, 0, tex.goldGrain);
+
+      // ==================== OFF-ROAD ARMOR, CLIFF SENSORS, HEADLIGHTS, GRAB HANDLES & REALISM HARDWARE ====================
+      // 1) Front 3.0 mm Brushed Aluminum Off-Road Skid-Plate (protects front belly & glides smoothly over granite rocks!)
+      addPickable('skidPlate', M.m4Pt(mHull, [0.235, 0, -0.042]), 0.085, 2);
+      // Sloped front bash plate (angle ~34 deg) + flat under-belly glide plate + side gusset brackets + 6× M4 countersunk bolts
+      queuePart(meshes.bevBox, M.boxAt(mHull, 0.236, 0, -0.042, 0.118, 0.295, 0.0045, 0, -0.58, 0), [1,1,1,1], 0.90, 0.26, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
+      queuePart(meshes.bevBox, M.boxAt(mHull, 0.115, 0, -0.066, 0.168, 0.295, 0.0040), [1,1,1,1], 0.90, 0.28, T_AMB+1, 0, tex.skidPlate, true, 'skidPlate');
+      for (const sY of [-0.115, 0, 0.115]) {
+        queuePart(meshes.cyl, M.boxAt(mHull, 0.272, sY, -0.018, 0.007, 0.007, 0.003, 0, -0.58, 0), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+        queuePart(meshes.cyl, M.boxAt(mHull, 0.195, sY, -0.068, 0.007, 0.007, 0.003), C_STL, 0.96, 0.14, T_AMB+1, 0, null, false, 'skidPlate');
+      }
+      for (const s of [1, -1]) {
+        queuePart(meshes.bevBox, M.boxAt(mHull, 0.238, s * 0.142, -0.025, 0.075, 0.004, 0.032, 0, -0.35, 0), C_ALU, 0.88, 0.24, T_AMB+1, 0, null, false, 'skidPlate');
+      }
+
+      // 2) 2× Front Downward IR Cliff Sensors (TCRT5000 under front-left & front-right deck overhang!)
+      const cfS = sim.sensors && sim.sensors.cliff;
+      for (let ci = 0; ci < 2; ci++) {
+        const s = ci === 0 ? 1 : -1;
+        const cDrop = cfS ? (ci === 0 ? cfS.dropL : cfS.dropR) : false;
+        addPickable('cliffSensor', M.m4Pt(mDeck, [0.268, s * 0.135, 0.056]), 0.034, 3);
+        // 3D-printed PETG under-deck bracket + royal-blue TCRT5000 PCB (32×14 mm)
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.268, s * 0.135, 0.062, 0.034, 0.018, 0.004), [1,1,1,1], 0.06, 0.56, T_AMB+2, 0, tex.petg, false, 'cliffSensor');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.268, s * 0.135, 0.058, 0.032, 0.014, 0.0022), [1,1,1,1], 0.20, 0.40, T_AMB+4, 0, tex.tcrt5000, false, 'cliffSensor');
+        // Twin downward-facing IR emitter (dark blue) & phototransistor (black) diodes + red trigger LED
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.278, s * 0.135 - 0.003, 0.053, 0.005, 0.005, 0.007), [0.10,0.22,0.68,1], 0.15, 0.18, T_AMB+5, 0, null, false, 'cliffSensor');
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.278, s * 0.135 + 0.003, 0.053, 0.005, 0.005, 0.007), [0.05,0.06,0.08,1], 0.15, 0.18, T_AMB+5, 0, null, false, 'cliffSensor');
+        queuePart(meshes.flatBox, M.boxAt(mDeck, 0.260, s * 0.135, 0.056, 0.003, 0.003, 0.002), cDrop ? [1.0,0.16,0.16,1] : [0.14,0.92,0.46,1], 0.1, 0.2, null, pwrOn ? 0.95 : 0, null, false, 'cliffSensor');
+        // Downward IR beam preview when Cliff Alarm triggers or LiDAR beams are visible!
+        if (!thermal && pwrOn && (cDrop || viewState.showLidar)) {
+          const dRay = cfS ? Math.min(0.45, (ci === 0 ? cfS.leftMm : cfS.rightMm) / 1000) : 0.24;
+          const pTop = M.m4Pt(mDeck, [0.278, s * 0.135, 0.050]);
+          queuePart(meshes.cyl, M.boxAt(I, pTop[0], pTop[1], pTop[2] - dRay * 0.5, 0.004, 0.004, dRay), cDrop ? [1.0,0.16,0.16,1] : [0.98,0.65,0.12,1], 0.1, 0.2, null, 0.92, null, false);
+        }
+      }
+      queuePart(meshes.wireCliffL, mDeck, [0.22,0.58,0.96,1], 0.08, 0.48, T_AMB+3, 0, null, false, 'cliffSensor');
+      queuePart(meshes.wireCliffR, mDeck, [0.22,0.58,0.96,1], 0.08, 0.48, T_AMB+3, 0, null, false, 'cliffSensor');
+
+      // 3) 2× Real 3W Front Aluminum-Finned LED Headlights (under front golden deck lip, light up bright 6000K in Night/Fog!)
+      const hlOn = pwrOn && (cfg.weather === 'night' || cfg.weather === 'fog');
+      for (const s of [1, -1]) {
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.314, s * 0.122, 0.044, 0.024, 0.024, 0.026, 0, Math.PI/2, 0), [0.10,0.12,0.15,1], 0.72, 0.28, T_AMB+8, 0, null, true);
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.326, s * 0.122, 0.044, 0.022, 0.022, 0.005, 0, Math.PI/2, 0), C_ALU, 0.92, 0.18, T_AMB+8, 0, null, false);
+        queuePart(meshes.cyl, M.boxAt(mDeck, 0.3285, s * 0.122, 0.044, 0.017, 0.017, 0.002, 0, Math.PI/2, 0), hlOn ? [1.0,0.98,0.90,1] : [0.76,0.82,0.88,1], 0.15, 0.08, T_AMB+10, hlOn ? 1.0 : 0.12, null, false);
+        queuePart(meshes.bevBox, M.boxAt(mDeck, 0.310, s * 0.122, 0.059, 0.012, 0.018, 0.010), C_ALU, 0.88, 0.24, T_AMB+4, 0, null, false);
+      }
+
+      // 4) 4× Molded Black Rubber Shock-Absorbing Corner Bumpers + Rear Matte-Black Aluminum Carrying Grab Handle + 12× M4 Deck Bolts!
+      for (const [cxB, cyB] of [[0.324, 0.219],[0.324, -0.219],[-0.294, 0.219],[-0.294, -0.219]]) {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, cxB, cyB, 0.062, 0.024, 0.024, 0.018), [0.06,0.07,0.08,1], 0.04, 0.86, T_AMB+1, 0, null, true);
+      }
+      // Heavy-duty black anodized rear carrying grab handle (for lifting the 15.4 kg robot!)
+      queuePart(meshes.cyl, M.boxAt(mDeck, -0.320, 0, 0.064, 0.012, 0.012, 0.18, Math.PI/2, 0, 0), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, true);
+      for (const hy of [-0.084, 0.084]) {
+        queuePart(meshes.bevBox, M.boxAt(mDeck, -0.307, hy, 0.064, 0.028, 0.014, 0.014), [0.11,0.12,0.15,1], 0.72, 0.30, T_AMB+1, 0, null, false);
+      }
+      // 12× Stainless M4 Button-Head Fasteners neatly lining the 3.0 mm gold sheet-metal deck flanges!
+      for (const bxM of [-0.24, -0.13, -0.02, 0.09, 0.20, 0.29]) {
+        for (const s of [1, -1]) {
+          queuePart(meshes.cyl, M.boxAt(mDeck, bxM, s * 0.208, 0.070, 0.006, 0.006, 0.0024), C_STL, 0.96, 0.14, T_AMB+2, 0, null, false);
+        }
+      }
 
       // Live Addressable WS2812B Status LED Strips in Aluminum Diffuser Channels (Front + Rear: Turn Signals, Brake, Status!)
       const ledBlink = Math.sin(sim.simTime * 11.0) > 0;
