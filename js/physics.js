@@ -65,6 +65,7 @@ window.MedBot = window.MedBot || {};
     icePacksIn: true,
     pidEnabled: true,
     lidTargetOpen: false,
+    showPeople: false,     // Living clinic HRI people (Nurse + Patient) — OFF by default, toggleable!
     dynoLoadPct: 35,       // 0..100% eddy-current magnetic brake load on roller dyno
     wearMult: 25           // 1 (real-time) | 25 (demo) | 100 (endurance stress test)
   };
@@ -103,10 +104,10 @@ window.MedBot = window.MedBot || {};
     lidarFault: false
   };
 
-  // Living Clinic HRI Characters (Active in 'clinic' mode: Nurse at Post 1 + Walking Patient!)
+  // Living Clinic HRI Characters (Active in 'clinic' mode only when cfg.showPeople is toggled ON!)
   const people = [
-    { id: 'nurse',   role: 'nurse',   name: 'Медсестра Анна', x: 2.04, y: 0.44, z: 0.125, yaw: -2.4, walkPhase: 0, dir: 1, active: true },
-    { id: 'patient', role: 'patient', name: 'Пациент',        x: -0.22, y: -0.95, z: 0.0,  yaw: 1.57, walkPhase: 0, dir: 1, active: true }
+    { id: 'nurse',   role: 'nurse',   name: 'Медсестра Анна', x: 2.04, y: 0.44, z: 0.125, yaw: -2.4, walkPhase: 0, dir: 1, active: false },
+    { id: 'patient', role: 'patient', name: 'Пациент',        x: -0.22, y: -0.95, z: 0.0,  yaw: 1.57, walkPhase: 0, dir: 1, active: false }
   ];
 
   function clearAllFaults() {
@@ -344,7 +345,7 @@ window.MedBot = window.MedBot || {};
       }
     }
     // Also raycast 3D clinic people (Nurse & Walking Patient) as dynamic LiDAR cylinders!
-    if (cfg.obsType === 'clinic') {
+    if (cfg.obsType === 'clinic' && cfg.showPeople) {
       for (let i = 0; i < people.length; i++) {
         const pe = people[i];
         if (!pe.active) continue;
@@ -421,7 +422,7 @@ window.MedBot = window.MedBot || {};
         }
       }
     }
-    if (cfg.obsType === 'clinic') {
+    if (cfg.obsType === 'clinic' && cfg.showPeople) {
       for (let i = 0; i < people.length; i++) {
         const pe = people[i];
         if (!pe.active) continue;
@@ -666,12 +667,18 @@ window.MedBot = window.MedBot || {};
     }
 
     // 0b. Update Living Clinic HRI Characters (Walking Patient + Nurse at Post 1 + Face ID Verification!)
-    const clinicActive = (cfg.obsType === 'clinic');
+    const clinicActive = (cfg.obsType === 'clinic' && cfg.showPeople);
     people[0].active = clinicActive;
     people[1].active = clinicActive;
     sim.hri.yielding = false;
     sim.hri.sawPatient = false;
     sim.hri.sawNurse = false;
+    if (!clinicActive) {
+      sim.hri.faceScanPct = 0;
+      sim.hri.faceVerified = false;
+      sim.hri.patientDist = 99;
+      sim.hri.nurseDist = 99;
+    }
 
     if (clinicActive) {
       const nurse = people[0], pat = people[1];

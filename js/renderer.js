@@ -330,8 +330,8 @@ window.MedBot = window.MedBot || {};
         queuePart(meshes.cyl, M.boxAt(I, lastWp.x, lastWp.y, lgz, 0.24, 0.24, 0.010), [0.66, 0.33, 0.97, 1], 0.1, 0.3, null, 0.90, null, false);
       }
 
-      // Living 3D Clinic Characters (Nurse Anna at Post 1 + Walking Patient in Corridor!)
-      if (cfg.obsType === 'clinic' && P.people) {
+      // Living 3D Clinic Characters (Nurse Anna at Post 1 + Walking Patient in Corridor — optional!)
+      if (cfg.obsType === 'clinic' && cfg.showPeople && P.people) {
         for (const pe of P.people) {
           if (!pe.active) continue;
           const pm = M.m4Mul(M.m4Trans(pe.x, pe.y, pe.z), M.m4RotZ(pe.yaw));

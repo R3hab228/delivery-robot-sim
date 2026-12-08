@@ -329,7 +329,7 @@
 
   // Live YOLOv8 / Face ID Screen Bounding Boxes projected onto 3D Nurse & Walking Patient!
   function syncAiBoxes() {
-    if (P.cfg.obsType !== 'clinic' || document.body.classList.contains('hud-hidden')) {
+    if (P.cfg.obsType !== 'clinic' || !P.cfg.showPeople || document.body.classList.contains('hud-hidden')) {
       aiOverlay.innerHTML = '';
       return;
     }
@@ -679,6 +679,14 @@
     P.cfg.icePacksIn = e.target.checked;
     P.sim.temp.pcmKJ = P.cfg.icePacksIn ? 420.0 : 0.0;
     if (P.cfg.icePacksIn) P.sim.temp.boxCold = 3.8;
+  });
+  document.getElementById('chkPeople').addEventListener('change', e => {
+    P.cfg.showPeople = e.target.checked;
+    const on = P.cfg.showPeople && P.cfg.obsType === 'clinic';
+    P.people[0].active = on;
+    P.people[1].active = on;
+    appendLog(`[HRI] Люди в клинике: ${P.cfg.showPeople ? 'ВКЛ (Медсестра + Пациент)' : 'ВЫКЛ'}`);
+    A.playClick(P.cfg.showPeople ? 660 : 420);
   });
 
   // Voice & Mic
